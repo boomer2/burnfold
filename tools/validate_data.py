@@ -2,13 +2,24 @@
 """Burnfold M0 data + localization validator (draft).
 
 Runs without Godot so CI can gate PRs cheaply. Exit code 1 on any ERROR.
-Usage: python3 tools/validate_data.py [--strict]   (--strict turns WARN into ERROR)
+Usage: python3 tools/validate_data.py [--strict] [--strings PATH] [--fonts DIR]
+  --strict   turns WARN into ERROR
+  --strings  check another strings.csv (test fixtures); --fonts: another font folder
+Glyph check needs fontTools: pip install -r tools/requirements.txt
 """
 import csv, json, re, sys, unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA, LOC = ROOT / "data", ROOT / "localization"
+STRINGS, FONTS = LOC / "strings.csv", ROOT / "fonts"
+# M0-11: each language is checked against its own Fusion Pixel 12px file (game/core/ui_fonts.gd).
+LANG_FONT = {
+    "en": "fusion-pixel-12px-proportional-latin.otf",
+    "ko": "fusion-pixel-12px-proportional-ko.otf",
+    "ja": "fusion-pixel-12px-proportional-ja.otf",
+    "zh_Hans": "fusion-pixel-12px-proportional-zh_hans.otf",
+}
 LANGS = ["en", "ko", "ja", "zh_Hans"]
 PH = re.compile(r"\{[a-z_]+\}")
 # Display-width budgets (CJK full-width = 2) for the 640x360 UI at 12px; TBD in M0-10.
@@ -22,6 +33,7 @@ REQUIRED = {
     "factions": ["id", "name_key", "kind", "mvp"],
 }
 errors, warns = [], []
+GLOSSARY = []
 def err(m): errors.append(m)
 def warn(m): warns.append(m)
 
@@ -94,7 +106,7 @@ def width(s):
     return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
 
 def check_loc(d):
-    hdr, strings = read_csv(LOC / "strings.csv")
+    hdr, strings = read_csv(STRINGS)
     if hdr != ["keys"] + LANGS:
         err(f"strings.csv header {hdr} != {['keys'] + LANGS}")
     keys = set()
@@ -113,6 +125,7 @@ def check_loc(d):
             if budget and width(v) > budget:
                 warn(f"strings.csv {k} [{lg}]: display width {width(v)} > budget {budget} (overflow risk)")
     ghdr, gloss = read_csv(LOC / "glossary.csv")
+    GLOSSARY.extend(gloss)
     gids = set()
     for g in gloss:
         gids.add(g["term_id"])
@@ -138,31 +151,43 @@ def check_loc(d):
         warn(f"{len(missing)} data name/desc keys not yet in strings.csv (M0 draft; error after M0-10): {', '.join(missing[:8])}...")
     return strings
 
-def check_glyphs(strings):
-    fonts = list((ROOT / "fonts").glob("*.ttf")) + list((ROOT / "fonts").glob("*.otf"))
-    if not fonts:
-        warn("glyph check skipped: no font in fonts/ yet (Fusion Pixel 12px added in M0-12)")
-        return
+def check_glyphs(strings, gloss):
+    """Every character of every string (strings.csv + glossary.csv) must exist in that language's font."""
     try:
         from fontTools.ttLib import TTFont
     except ImportError:
-        warn("glyph check skipped: pip install fonttools"); return
-    cmap = set()
-    for f in fonts:
-        cmap |= set(TTFont(f).getBestCmap().keys())
-    for r in strings:
-        for lg in LANGS:
-            miss = {c for c in r[lg] if not c.isspace() and ord(c) not in cmap}
-            if miss:
-                err(f"strings.csv {r['keys']} [{lg}]: glyphs missing from font: {''.join(sorted(miss))}")
+        err("glyph check needs fontTools: pip install -r tools/requirements.txt"); return
+    cmaps = {}
+    for lg in LANGS:
+        path = FONTS / LANG_FONT[lg]
+        if not path.exists():
+            err(f"font for {lg} missing: {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}"); continue
+        cmaps[lg] = set(TTFont(path).getBestCmap().keys())
+    for src, rows, key in (("strings.csv", strings, "keys"), ("glossary.csv", gloss, "term_id")):
+        for r in rows:
+            for lg, cmap in cmaps.items():
+                miss = {c for c in r.get(lg, "") if c not in "\t\n\r" and ord(c) not in cmap}
+                if miss:
+                    codes = " ".join(f"U+{ord(c):04X}" for c in sorted(miss))
+                    err(f"{src} {r[key]} [{lg}]: characters missing from {LANG_FONT[lg]}: {''.join(sorted(miss))} ({codes})")
+
+def _opt(name):
+    if name in sys.argv:
+        i = sys.argv.index(name)
+        if i + 1 < len(sys.argv):
+            return Path(sys.argv[i + 1]).resolve()
+    return None
 
 def main():
+    global STRINGS, FONTS
     strict = "--strict" in sys.argv
+    STRINGS = _opt("--strings") or STRINGS
+    FONTS = _opt("--fonts") or FONTS
     d = load_json()
     ids = check_items(d)
     check_refs(d, ids)
     strings = check_loc(d)
-    check_glyphs(strings)
+    check_glyphs(strings, GLOSSARY)
     for w in warns: print("WARN ", w)
     for e in errors: print("ERROR", e)
     n_err = len(errors) + (len(warns) if strict else 0)

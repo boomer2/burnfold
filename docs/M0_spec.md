@@ -17,9 +17,10 @@
 | M0-08 저장 시스템 스텁 | **완료(로컬)** | `SaveService`(game/core/save_service.gd) + `Saves` 오토로드(user://saves/slot_N.json). 원자적 쓰기, 전투 중 `UI_SAVE_BLOCKED_COMBAT`, 버전 다르면 마이그레이션 훅, 아이언맨 플래그 자리. 테스트 9개 |
 | M0-09 현지화 파이프라인 | **완료(로컬)** | strings.csv → Godot Translation 4개 등록(project.godot), `Localization`(game/core/localization.gd) + `L10n` 오토로드(언어 선택을 user://settings.cfg에 저장, 처음엔 OS 언어), 영어 대체, 누락 키 검출, `{name}` 치환, 씬·코드 표시 문자열 금지 검사. 테스트 10개 |
 | M0-12 Fusion Pixel 폰트·기본 테마 | **완료(로컬)** | 공식 릴리스 2026.11.10의 12px proportional OTF 4개(latin·ko·ja·zh_hans, 원본 그대로) + `fonts/OFL.txt`·`fonts/LICENSES/`·`fonts/README.md`(출처·SHA-256). 프로젝트 테마 기본 폰트 12px, 안티앨리어싱·힌팅·서브픽셀·시스템 대체 끔. 언어 바꾸면 폰트도 교체. 부트 화면에 4개 언어 줄. 테스트 7개 |
+| M0-11 글리프 검사 | **완료(로컬)** | `validate_data.py`가 strings.csv·glossary.csv의 모든 글자를 언어별 폰트 cmap으로 검사(fontTools 4.65.0, `tools/requirements.txt`), Godot `GlyphCheck`가 `Font.has_char`로 같은 검사. 폰트에 없는 글자 1개(U+20000) 픽스처에서 둘 다 실패. CI·야간에 `--strict`로 실행. 검증기 경고 0. GUT 5개 + Python 3개 |
 | M0-15 일부 | 완료 | `.github/CODEOWNERS`(`* @boomer2`, Stefan 계정 확인됨 2026-11-19) |
 | 번역 키 | 보강 | 데이터 이름·설명 키 36개를 4개 언어로 추가(AI 번역), 검증 경고는 글리프 검사 생략 1개만 |
-| 나머지 | 대기 | 테스트 합계 42개 통과. 다음 권장 묶음: M0-09 현지화 파이프라인 + M0-12 Fusion Pixel 폰트 + M0-11 글리프 검사(M0-10은 M0-05가 먼저 필요) |
+| 나머지 | 대기 | GUT 64개 + 검증기 Python 3개 통과. 남은 작업: M0-02, M0-05, M0-10, M0-13, M0-14, M0-15, M0-16. 다음 권장 묶음: M0-05 검증 이중화 + M0-10 현지화 자동 검사 + M0-16 디버그 부트 화면 |
 
 저장소 업로드: Stefan 결정(2026-11-19)으로 **M0가 끝날 때까지 로컬 커밋만**, 끝나면 한 번에 올려요.
 
@@ -157,6 +158,8 @@ burnfold/
 ### M0-11 글리프(폰트에 없는 글자) 검사
 - 설명: Fusion Pixel 12px 폰트 파일 기준으로 strings.csv 4개 언어 전체 문자가 폰트에 있는지 검사(fontTools). Godot 런타임에서도 화면 스크린샷 없이 `Font.has_char` 검사.
 - 완료 조건: 폰트에 없는 글자 1개를 넣은 픽스처에서 실패. CI에서 실행.
+- 구현 메모(2026-11-19 완료): 언어마다 그 언어 폰트 파일로 검사(Python `LANG_FONT`와 Godot `UiFonts.FONT_BY_LOCALE`가 같은지 테스트가 확인). 폰트 파일이 없거나 fontTools가 없으면 경고가 아니라 오류. 검증기 옵션 `--strings 경로`·`--fonts 폴더`(픽스처용). 픽스처: `tests/fixtures/loc_missing_glyph/strings.csv`. 검증기 자체 테스트: `python3 -m unittest discover -s tools/tests`.
+- 새로 복제한 폴더의 첫 가져오기 오류 대응(2026-11-19): project.godot이 가져온 뒤에야 생기는 파일(번역 4개, 테마 폰트)을 가리켜서 첫 `--import` 때 "Cannot open file" 오류가 약 20줄 나옴(한 번만, 동작에는 영향 없음). `tools/import.sh`가 처음 한 번은 그 두 설정을 뺀 project.godot으로 가져온 뒤 원본을 되돌림(override.cfg는 가져오기 단계에서 무시돼서 쓸 수 없음). CI·야간·`run_tests.sh`가 이 스크립트를 씀. 편집기로 새 복제본을 처음 열 때는 같은 오류가 한 번 보일 수 있음.
 - 의존: M0-12 · 추정: 0.5일
 
 ### M0-12 Fusion Pixel 폰트와 기본 테마
