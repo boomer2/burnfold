@@ -1,0 +1,47 @@
+class_name CqbUnit
+extends RefCounted
+## One CQB combatant (M1-03). Plain state only: every change goes through CqbBattle.apply().
+## Numbers (HP, AP, cells per AP, species modifiers) come from data via CqbBattle; nothing is hard-coded here.
+
+enum Side { PLAYER, ENEMY }
+
+var id: String = ""
+var side: int = Side.PLAYER
+var species: String = "human"
+var weapon: String = ""
+var enemy_type: String = ""      # cqb_enemies.id for enemies, "" for the player's crew
+var max_hp: int = 0
+var hp: int = 0
+var stance: String = "normal"
+var ap: int = 0
+var cell: Vector2i = Vector2i.ZERO
+var captain: bool = false
+var target: bool = false        # the bounty target
+var downed: bool = false
+var restrained: bool = false
+var dead: bool = false
+
+## Species: cells per AP change in non-stealth stances (Turgan -1, confirmed v1.2.9).
+var move_cells_per_ap_delta: int = 0
+## Species: limb injuries ignored per battle (Turgan 1). M1-06 spends these when injuries exist.
+var injury_ignores_left: int = 0
+
+## Per-turn bookkeeping.
+var acted_this_turn: bool = false   # any AP spent or action taken; stance is locked afterwards
+var move_left: int = 0              # cells already paid for by the last move AP this turn
+
+
+## True while the unit can take actions at all.
+func can_act() -> bool:
+	return not dead and not downed and not restrained
+
+
+## Snapshot used for replay comparison and saves. Keys are sorted by Godot's JSON writer when needed.
+func to_dict() -> Dictionary:
+	return {
+		"id": id, "side": side, "species": species, "weapon": weapon, "enemy_type": enemy_type,
+		"max_hp": max_hp, "hp": hp, "stance": stance, "ap": ap, "cell": [cell.x, cell.y],
+		"captain": captain, "target": target, "downed": downed, "restrained": restrained, "dead": dead,
+		"move_cells_per_ap_delta": move_cells_per_ap_delta, "injury_ignores_left": injury_ignores_left,
+		"acted_this_turn": acted_this_turn, "move_left": move_left,
+	}
