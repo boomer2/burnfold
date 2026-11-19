@@ -27,6 +27,10 @@ var injuries: Array[Dictionary] = []   # {"part", "type", "stabilized"} (M1-06)
 var downed_turn: int = -1               # turn the unit went down (M1-06), -1 when not downed
 var downed_turns_left: int = 0          # turn ends left before death while downed
 var stun: int = 0                # nonlethal damage taken; M1-07 turns it into knock-outs and surrender
+var knocked_out: bool = false   # nonlethal damage took HP - stun to the capture threshold (M1-07)
+var surrendered: bool = false   # gave up (M1-07); waits to be restrained
+var escorting: String = ""      # crew: id of the restrained unit this unit leads (M1-07)
+var escorted_by: String = ""    # restrained unit: id of its escort, "" if nobody holds it
 var alerted: bool = false       # enemies: woken by noise or by seeing the crew (M1-04); the AI uses it in M1-08
 
 ## Species: cells per AP change in non-stealth stances (Turgan -1, confirmed v1.2.9).
@@ -41,7 +45,7 @@ var move_left: int = 0              # cells already paid for by the last move AP
 
 ## True while the unit can take actions at all.
 func can_act() -> bool:
-	return not dead and not downed and not restrained
+	return not dead and not downed and not restrained and not knocked_out and not surrendered
 
 
 ## Snapshot used for replay comparison and saves. Keys are sorted by Godot's JSON writer when needed.
@@ -50,7 +54,8 @@ func to_dict() -> Dictionary:
 		"id": id, "side": side, "species": species, "weapon": weapon, "enemy_type": enemy_type,
 		"max_hp": max_hp, "hp": hp, "stance": stance, "ap": ap, "cell": [cell.x, cell.y],
 		"captain": captain, "target": target, "downed": downed, "restrained": restrained, "dead": dead, "alerted": alerted,
-		"ammo": ammo, "accuracy_trait_pct": accuracy_trait_pct, "traits": traits.duplicate(), "stun": stun,
+		"ammo": ammo, "accuracy_trait_pct": accuracy_trait_pct, "traits": traits.duplicate(), "stun": stun, "knocked_out": knocked_out, "surrendered": surrendered,
+		"escorting": escorting, "escorted_by": escorted_by,
 		"injuries": injuries.duplicate(true), "downed_turn": downed_turn, "downed_turns_left": downed_turns_left,
 		"move_cells_per_ap_delta": move_cells_per_ap_delta, "injury_ignores_left": injury_ignores_left,
 		"acted_this_turn": acted_this_turn, "move_left": move_left,

@@ -111,3 +111,10 @@ CQB_PART_LEFT_LEG,Left leg,왼다리,左脚,左腿
 CQB_PART_RIGHT_LEG,Right leg,오른다리,右脚,右腿
 CQB_INJURY_BLEED,Bleeding,출혈,出血,流血
 CQB_INJURY_FRACTURE,Fracture,골절,骨折,骨折
+CQB_OUTCOME_CAPTURED,Target captured,목표 생포,標的を確保,目标已活捉
+CQB_OUTCOME_KILLED,Target killed,목표 사살,標的を殺害,目标已击毙
+CQB_OUTCOME_ESCAPED,Target escaped,목표 도주,標的が逃走,目标已逃脱
+CQB_OUTCOME_WIPED,Squad down,분대 전멸,部隊全滅,小队全灭
+CQB_OUTCOME_EXTRACTED,Withdrew,철수,撤退,撤离
+CQB_OUTCOME_CAPTAIN_DEAD,Captain killed,함장 사망,艦長死亡,舰长阵亡
+CQB_CAPTURE_WARNING,Capture-only: this shot could kill the target.,생포 전용: 이 사격은 목표를 죽일 수 있어요.,生け捕り限定：この射撃は標的を殺すおそれ。,仅限活捉：此次射击可能击毙目标。
