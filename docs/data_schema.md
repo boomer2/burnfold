@@ -1,0 +1,171 @@
+# Burnfold — 데이터 스키마 (schema_version 1, M0 초안)
+
+모든 게임 내용은 `data/*.json`과 `localization/*.csv`에 있어요. 코드는 이 파일을 읽기만 하고 숫자를 하드코딩하지 않아요.
+검증: `python3 tools/validate_data.py` (M0-05, M0-10에서 보강)
+
+## 공통 규칙
+
+| 규칙 | 내용 |
+|---|---|
+| 파일 머리 | 모든 JSON은 `_meta` 객체로 시작: `schema`(문자열), `schema_version`(정수), `tuning`(`"TBD"` 또는 확정 범위 설명), 선택 `note` |
+| 목록형 파일 | 항목은 `items` 배열. 각 항목은 `id`(소문자 snake_case, 파일 안에서 유일) |
+| 표시 문자열 | 데이터에 문장을 쓰지 않음. `name_key`·`desc_key`로 `strings.csv` 키를 가리킴 |
+| 키 이름 | 대문자 snake_case, 접두사로 분류: `UI_`, `SYS_`, `WPN_`, `SPECIES_`, `TRAIT_`, `CONTRACT_`, `FACTION_`, `EVT_`, `CQB_`, `INTJ_`(감탄사, 용어집) |
+| 단계 표시 | `mvp`(불리언). MVP가 아니면 `phase`(`"vertical_slice"` 등) 또는 `post_mvp: true` |
+| 확정값 | 기획서에서 확정된 값은 `confirmed: "v0.x"` 또는 `decision: "v1.x"`를 붙임. 검증기가 값 변경을 막음 |
+| 자리표시 숫자 | `_meta.tuning`이 `TBD`이면 숫자는 전부 임시값 |
+| 시간 단위 | 함선전은 초(`_sec`), CQB는 턴. 1턴 = 2.0초(`cqb_rules.time`) |
+
+## ship_systems.json — 함선 시스템 (`schema: ship_system`)
+
+| 필드 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| id | string | ✔ | 예: `reactor`, `pdc`, `fold_drive` |
+| name_key | string | ✔ | `SYS_*_NAME` |
+| category | enum | ✔ | `core` / `weapon_mount` / `defense` / `subsystem` / `boarding` / `utility` |
+| replaces_ftl | string\|null |  | 대응하는 FTL 시스템(참고용) |
+| max_level | int | ✔ | 최대 레벨 |
+| mvp_max_level | int |  | MVP에서의 상한(예: ECM 2) |
+| power_per_level | int[] | ✔ | 레벨별 전력 소모, 길이 = max_level |
+| heat_per_sec_per_level | number |  | 레벨당 초당 열 |
+| effects | object |  | 시스템별 효과. 값이 배열이면 레벨별 |
+| cqb_room | object |  | CQB에서 이 방의 오브젝트와 점령 시 효과(`object`, `on_captured`) |
+| mvp | bool | ✔ | |
+| decision | string |  | 결정 버전(예: `v1.1`) |
+
+## weapons.json — 함선 무기 (`schema: weapon`)
+
+| 필드 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| id | string | ✔ | `rail_light`, `torpedo_emp` 등 |
+| name_key | string | ✔ | `WPN_*_NAME` |
+| type | enum | ✔ | `railgun` / `torpedo` |
+| system | ref | ✔ | `ship_systems.id` (예: `railgun_mount`, `torpedo_bay`) |
+| power | int | ✔ | 필요 전력 |
+| charge_sec | number | ✔ | 장전 시간(초) |
+| damage | int | ✔ | 선체 피해 |
+| armor_pierce | int |  | 장갑 관통 |
+| pdc_interceptable | bool | ✔ | PDC가 요격 가능한가(어뢰 true, 레일건 false) |
+| ammo_per_shot | int |  | 탄약 소모(어뢰) |
+| heat_per_shot | number |  | 발사당 열 |
+| on_hit | object[] |  | 명중 효과(예: EMP의 시스템 정지) |
+| capture_friendly | bool |  | 생포 계약에 안전한가(EMP 어뢰) |
+| price_cr | int |  | 상점 가격 |
+| mvp | bool | ✔ | |
+
+## crew_species.json — 종족 (`schema: crew_species`)
+
+| 필드 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| id | string | ✔ | `human`, `turgan`, `vask`, `silik`, `karmak`, `pell` |
+| name_key | string | ✔ | `SPECIES_*_NAME` |
+| recruitable | bool | ✔ | 영입 가능(human, turgan, silik, karmak만 true. 검증기가 확인) |
+| mvp | bool | ✔ | MVP 종족: human, turgan, vask |
+| post_mvp | bool |  | MVP 이후 추가 |
+| spawn_weight | int | ✔ | 등장 가중치. 외계 종족 합계 25% 이하 |
+| speech | enum | ✔ | `common` / `interjection_only` / `pictograph_only` |
+| interjection_ids | ref[] | ✔ | `glossary.csv`의 `INTJ_*` (4개 언어 같은 표기) |
+| pictograph_set | string |  | 그림문자 세트 id(바스크) |
+| modifiers | object |  | `max_hp`, `high_g_strain_mult`(투르간 0.5), `zero_g_move_penalty`, `vent_movement` 등 |
+| roles | enum[] |  | `crew` / `target` / `npc` / `merchant` |
+
+## crew_traits.json — 승무원 특성 (`schema: crew_trait`)
+
+| 필드 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| id | string | ✔ | `steady_hands` 등 |
+| name_key / desc_key | string | ✔ | `TRAIT_*_NAME` / `TRAIT_*_DESC` |
+| polarity | enum | ✔ | `positive` / `negative` / `mixed` |
+| effects | object | ✔ | 수치 효과(예: `cqb_accuracy_pct`) |
+| species_allowed | string[] | ✔ | `["*"]` 또는 종족 id 목록 |
+| mvp | bool | ✔ | |
+
+## contracts.json — 계약 (`schema: contract_type`)
+
+`items`(계약 형태), `tiers`(등급), `issuers`(발주처) 세 부분이에요.
+
+**items**
+| 필드 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| id | enum | ✔ | `capture_only` / `dead_or_alive` / `kill_only` |
+| name_key | string | ✔ | `CONTRACT_*_NAME` |
+| outcome_multipliers | object | ✔ | `capture`, `kill`, `destroy` 보상 배율. **확정**: 생포 전용 생포 ×1.5 / 생사 무관 생포 ×1.5·사살 ×1.0·격침 ×0.6 / 사살 전용 사살 ×1.2 |
+| on_kill / on_capture | string |  | 계약 위반 처리 |
+| notoriety_on_breach | int |  | 위반 시 악명 증가 |
+| mvp | bool | ✔ | |
+
+**tiers**: `tier`(C/B/A/S), `base_reward_cr`([최소, 최대]), `deadline_jumps`, `license_required` — 전부 TBD
+
+**issuers**: `faction`(ref `factions.id`), `contract_tag`(`warrant` / `black_contract`), `notoriety_change_on_success`(행정청 수배 계약 -3, v1.2)
+
+## factions.json — 세력 (`schema: faction`)
+
+| 필드 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| id | string | ✔ | `administration`, `reclaimers_guild`, `malek_concern`, `quiet_hand`, `pier_seven_union` |
+| name_key | string | ✔ | `FACTION_*_NAME` |
+| kind | enum | ✔ | `government` / `guild` / `syndicate` |
+| issues | string[] |  | 내는 계약 종류 |
+| hostile_at_notoriety | int |  | 이 악명부터 적대(행정청 50) |
+| controls_jump_registry | bool |  | 점프 좌표 등록 통제(행정청) |
+| broker_fee_pct | int |  | 중개 수수료(길드) |
+| player_member | bool |  | 플레이어 소속 여부 |
+| focus | string |  | 신디케이트 성격 |
+| mvp | bool | ✔ | |
+
+신디케이트별 평판 게이지는 없어요(아웃로즈와 차별화).
+
+## notoriety.json — 악명 규칙 (`schema: notoriety_rules`)
+
+| 필드 | 형식 | 설명 |
+|---|---|---|
+| range | [int,int] | 0–100 |
+| stages[] | `id`, `min`, `max`, `effects` | clean 0–24 / watched 25–49 / warned 50–74 / bounty_listed 75–99 / public_enemy 100 |
+| increases[] | `id`, `delta`, `mvp`, 선택 `also`, `decision` | 미등록 점프 +1과 다음 성계 검문 확률 +20%p(v1.1) 등 |
+| decreases[] | `id`, `delta` 또는 `cost_cr_per_point`, `mvp`, `phase`, `decision` | 행정청 계약 성공 -3(v1.2, MVP), 뇌물 기록 세탁 1점당 20cr(v1.2, 버티컬 슬라이스), 사면 계약 -15, 라이벌 인계 -10 |
+| inspection | `base_chance_pct`, `registered_jump_add_pct`, `per_notoriety_point_add_pct`, `max_chance_pct` | 검문 확률 공식 |
+
+## cqb_rules.json — CQB 규칙 (`schema: cqb_rules`)
+
+| 블록 | 주요 필드 | 상태 |
+|---|---|---|
+| time | `ship_seconds_per_cqb_turn` = 2.0 | 확정 v0.2 |
+| squad | `min_size` 1, `max_size` 4, `captain_can_join` | 확정 |
+| grid | `cell_px` 16, `ship_tile_px` 64 | 확정 |
+| action_points | `per_turn`, `move_cost`, `shoot_cost`, `reload_cost` | TBD |
+| downed | `turns_before_death` = 2 | 확정 v0.4 |
+| recall_beacon | `cost_cr` = 250 | 확정 v0.4 |
+| breach | `entries[]`: `airlock`, `hull_cut`(2턴, 방 선택, 감압 위험) | MVP |
+| decompression | `pressure_to_zero_turns`, `suffocation_damage_per_turn_no_suit`, `first_turn_push_cells_toward_breach` | MVP, 수치 TBD |
+| vacuum_suit | `mvp_variants` 1, `air_turns` | MVP |
+| zero_g | `phase: vertical_slice` | v1.0 결정 |
+| high_g_combat | `threshold_g`, `move_ap_add`, `accuracy_pct` | MVP 이후 |
+
+## localization/strings.csv — 번역 문자열
+
+- 헤더: `keys,en,ko,ja,zh_Hans` (Godot CSV 번역 형식, 첫 열 이름은 `keys`)
+- UTF-8, 쉼표 구분, 쉼표·따옴표가 있으면 큰따옴표로 감쌈
+- 자리표시자: `{소문자_이름}`. 4개 언어의 자리표시자 집합이 같아야 함
+- 빈 칸 금지. 아직 번역이 없으면 영어를 넣지 말고 PR에서 막음
+- 표시 폭 예산(전각 = 2, 640×360·12px 기준, M0-10에서 실측 후 조정):
+
+| 키 접두사 | 예산 |
+|---|---|
+| UI_MENU_ | 24 |
+| SYS_, 기타 UI_ | 24 / 48 |
+| CONTRACT_ | 32 |
+| FACTION_ | 28 |
+| SPECIES_ | 20 |
+| CQB_ | 60 |
+| EVT_ | 120 |
+
+## localization/glossary.csv — 용어집
+
+| 필드 | 설명 |
+|---|---|
+| term_id | `TERM_*` 또는 `INTJ_*` |
+| type | `translate`(언어별 지정 번역) / `fixed`(4개 언어 같은 표기: 외계 감탄사, Δv) |
+| en, ko, ja, zh_Hans | 언어별 표기 |
+| note | 번역 메모 |
+
+검사: `fixed`는 4개 언어가 같아야 함. `translate`는 영어 문장에 용어가 있으면 다른 언어 문장에도 지정 번역이 있어야 함(M0에서는 경고, M0-10 이후 오류).

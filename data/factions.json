@@ -1,0 +1,10 @@
+{
+  "_meta": {"schema": "faction", "schema_version": 1, "tuning": "TBD", "note": "Syndicate names are working names (GDD ch.1). No per-syndicate reputation gauge (avoid Outlaws similarity)."},
+  "items": [
+    {"id": "administration", "name_key": "FACTION_ADMINISTRATION_NAME", "kind": "government", "issues": ["warrant", "pardon"], "hostile_at_notoriety": 50, "controls_jump_registry": true, "mvp": true},
+    {"id": "reclaimers_guild", "name_key": "FACTION_RECLAIMERS_GUILD_NAME", "kind": "guild", "issues": ["license", "brokerage"], "broker_fee_pct": 10, "player_member": true, "mvp": true},
+    {"id": "malek_concern", "name_key": "FACTION_MALEK_CONCERN_NAME", "kind": "syndicate", "focus": "smuggling_transport", "issues": ["black_contract"], "mvp": true},
+    {"id": "quiet_hand", "name_key": "FACTION_QUIET_HAND_NAME", "kind": "syndicate", "focus": "information_hits", "issues": ["black_contract"], "mvp": false},
+    {"id": "pier_seven_union", "name_key": "FACTION_PIER_SEVEN_UNION_NAME", "kind": "syndicate", "focus": "dock_labor_extortion", "issues": ["black_contract"], "mvp": false}
+  ]
+}

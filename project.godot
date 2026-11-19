@@ -1,0 +1,45 @@
+; Engine configuration file.
+; Burnfold — Godot 4.7.2-stable, GDScript only (no C#/.NET). See docs/M0_spec.md.
+
+config_version=5
+
+[application]
+
+config/name="Burnfold"
+config/description="Space bounty-hunter career roguelite (working title). M0 skeleton."
+run/main_scene="res://game/scenes/boot/boot.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[autoload]
+
+Data="*res://game/autoload/data.gd"
+Rng="*res://game/autoload/rng.gd"
+GameClock="*res://game/autoload/game_clock.gd"
+Saves="*res://game/autoload/saves.gd"
+
+[debug]
+
+gdscript/warnings/untyped_declaration=1
+gdscript/warnings/inferred_declaration=0
+
+[display]
+
+window/size/viewport_width=640
+window/size/viewport_height=360
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="viewport"
+window/stretch/aspect="keep"
+window/stretch/scale_mode="integer"
+
+[internationalization]
+
+locale/fallback="en"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0
+2d/snap/snap_2d_transforms_to_pixel=true
+2d/snap/snap_2d_vertices_to_pixel=true

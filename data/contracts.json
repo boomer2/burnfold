@@ -1,0 +1,20 @@
+{
+  "_meta": {"schema": "contract_type", "schema_version": 1, "tuning": "multipliers confirmed (GDD v0.5); base rewards TBD"},
+  "items": [
+    {"id": "capture_only", "name_key": "CONTRACT_CAPTURE_ONLY_NAME", "outcome_multipliers": {"capture": 1.5, "kill": 0.0, "destroy": 0.0}, "on_kill": "contract_breach", "notoriety_on_breach": 3, "mvp": true},
+    {"id": "dead_or_alive", "name_key": "CONTRACT_DEAD_OR_ALIVE_NAME", "outcome_multipliers": {"capture": 1.5, "kill": 1.0, "destroy": 0.6}, "on_kill": "ok", "notoriety_on_breach": 0, "mvp": true},
+    {"id": "kill_only", "name_key": "CONTRACT_KILL_ONLY_NAME", "outcome_multipliers": {"capture": 0.0, "kill": 1.2, "destroy": 1.2}, "on_capture": "not_accepted", "notoriety_on_breach": 0, "mvp": true}
+  ],
+  "tiers": [
+    {"tier": "C", "base_reward_cr": [80, 120], "deadline_jumps": 6, "license_required": "C"},
+    {"tier": "B", "base_reward_cr": [180, 260], "deadline_jumps": 6, "license_required": "B"},
+    {"tier": "A", "base_reward_cr": [350, 500], "deadline_jumps": 7, "license_required": "A"},
+    {"tier": "S", "base_reward_cr": [700, 1000], "deadline_jumps": 8, "license_required": "S"}
+  ],
+  "issuers": [
+    {"faction": "administration", "contract_tag": "warrant", "notoriety_change_on_success": -3},
+    {"faction": "malek_concern", "contract_tag": "black_contract", "notoriety_change_on_success": 0},
+    {"faction": "quiet_hand", "contract_tag": "black_contract", "notoriety_change_on_success": 0},
+    {"faction": "pier_seven_union", "contract_tag": "black_contract", "notoriety_change_on_success": 0}
+  ]
+}

@@ -1,0 +1,19 @@
+term_id,type,en,ko,ja,zh_Hans,note
+TERM_TITLE,translate,Burnfold,번폴드,バーンフォールド,燃跃,"Title. EN logo stays. ZH = meaning translation, needs native check"
+TERM_ADMINISTRATION,translate,the Administration,행정청,行政庁,行政厅,Central government
+TERM_RECLAIMER,translate,Reclaimer,회수인,回収人,回收人,Player's profession (licensed bounty hunter)
+TERM_WARRANT,translate,warrant,영장,令状,通缉令,Administration contract
+TERM_BLACK_CONTRACT,translate,black contract,검은 계약,ブラック契約,黑契约,Syndicate contract
+TERM_FOLD_JUMP,translate,fold jump,접힘 점프,フォールドジャンプ,折跃,Only non-real tech
+TERM_JUMP_LIMIT,translate,jump limit,점프 한계선,ジャンプ限界線,跃迁极限线,
+TERM_PDC,translate,PDC,PDC,PDC,近防炮,Point defense cannon
+TERM_NOTORIETY,translate,notoriety,악명,悪名,恶名,
+TERM_DELTA_V,fixed,Δv,Δv,Δv,Δv,Keep symbol
+INTJ_TURGAN_HRAK,fixed,Hrak!,Hrak!,Hrak!,Hrak!,Turgan interjection. Never translate
+INTJ_TURGAN_DUMMOK,fixed,Dummok.,Dummok.,Dummok.,Dummok.,Turgan: resigned sigh
+INTJ_TURGAN_OHRR,fixed,Ohrr...,Ohrr...,Ohrr...,Ohrr...,Turgan: impressed
+INTJ_SILIK_TSK,fixed,Tsk-tsk!,Tsk-tsk!,Tsk-tsk!,Tsk-tsk!,Silik (post-MVP)
+INTJ_SILIK_KIKIRR,fixed,Kikirr!,Kikirr!,Kikirr!,Kikirr!,Silik (post-MVP)
+INTJ_KARMAK_VEHTA,fixed,Vehta!,Vehta!,Vehta!,Vehta!,Karmak duel call (post-MVP)
+INTJ_KARMAK_SHAAL,fixed,Shaal.,Shaal.,Shaal.,Shaal.,Karmak (post-MVP)
+INTJ_PELL_OM,fixed,Om.,Om.,Om.,Om.,Pell (post-MVP)

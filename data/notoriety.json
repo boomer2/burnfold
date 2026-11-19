@@ -1,0 +1,27 @@
+{
+  "_meta": {"schema": "notoriety_rules", "schema_version": 1, "tuning": "TBD", "note": "GDD 악명 section + v1.1/v1.2 decisions. MVP: number only, no rival pursuit."},
+  "range": [0, 100],
+  "stages": [
+    {"id": "clean", "min": 0, "max": 24, "effects": {}},
+    {"id": "watched", "min": 25, "max": 49, "effects": {"inspection_chance_add_pct": 10, "guild_shop_price_mult": 1.1}},
+    {"id": "warned", "min": 50, "max": 74, "effects": {"administration_hostile": true, "restrict_capture_only_tier_min": "A"}},
+    {"id": "bounty_listed", "min": 75, "max": 99, "effects": {"bounty_on_captain_tier": ["B", "A"], "rival_pursuit": true}},
+    {"id": "public_enemy", "min": 100, "max": 100, "effects": {"bounty_on_captain_tier": ["S"], "elite_hunter_team": true, "some_hubs_refuse_docking": true}}
+  ],
+  "increases": [
+    {"id": "unregistered_jump", "delta": 1, "decision": "v1.1", "also": {"next_system_inspection_chance_add_pct": 20}, "mvp": true},
+    {"id": "civilian_death", "delta": 5, "mvp": true},
+    {"id": "capture_only_target_killed", "delta": 3, "mvp": true},
+    {"id": "released_target_for_bribe", "delta": 4, "mvp": true},
+    {"id": "attacked_administration", "delta": 10, "mvp": true},
+    {"id": "black_market_trade", "delta": 1, "mvp": true},
+    {"id": "detention_facility_raid", "delta": 10, "mvp": false}
+  ],
+  "decreases": [
+    {"id": "administration_warrant_success", "delta": -3, "decision": "v1.2", "mvp": true},
+    {"id": "bribe_record_laundering", "cost_cr_per_point": 20, "max_points_per_visit": 10, "decision": "v1.2", "mvp": false, "phase": "vertical_slice"},
+    {"id": "pardon_contract_success", "delta": -15, "mvp": false},
+    {"id": "rival_captured_and_handed_over", "delta": -10, "mvp": false}
+  ],
+  "inspection": {"base_chance_pct": 10, "registered_jump_add_pct": 5, "per_notoriety_point_add_pct": 0.2, "max_chance_pct": 80}
+}

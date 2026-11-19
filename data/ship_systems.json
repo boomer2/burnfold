@@ -1,0 +1,130 @@
+{
+  "_meta": {
+    "schema": "ship_system",
+    "schema_version": 1,
+    "tuning": "TBD",
+    "note": "All numbers are placeholders for M1-M2 tuning via headless sims. Source of truth: GDD v1.2 ch.7."
+  },
+  "items": [
+    {
+      "id": "bridge", "name_key": "SYS_BRIDGE_NAME", "category": "subsystem", "replaces_ftl": "piloting",
+      "max_level": 3, "power_per_level": [0, 0, 0], "heat_per_sec_per_level": 0.0,
+      "effects": {"evasion_pct_per_level": [5, 10, 15], "captain_command_bonus": true},
+      "cqb_room": {"object": "helm_console", "on_captured": "evasion_zero_and_no_escape"},
+      "mvp": true
+    },
+    {
+      "id": "reactor", "name_key": "SYS_REACTOR_NAME", "category": "system", "replaces_ftl": "reactor",
+      "max_level": 8, "power_per_level": [0, 0, 0, 0, 0, 0, 0, 0], "heat_per_sec_per_level": 0.5,
+      "effects": {"power_output_per_level": 1, "starting_level": 4},
+      "cqb_room": {"object": "reactor_core", "on_damaged": "radiation_cells"},
+      "mvp": true
+    },
+    {
+      "id": "main_drive", "name_key": "SYS_MAIN_DRIVE_NAME", "category": "system", "replaces_ftl": "engines",
+      "max_level": 6, "power_per_level": [1, 1, 1, 1, 1, 1], "heat_per_sec_per_level": 0.8,
+      "effects": {"evasion_pct_per_level": [5, 10, 15, 20, 25, 30], "delta_v_budget_per_level": 10, "high_g_stages": [1, 2, 3]},
+      "cqb_room": {"object": "drive_control", "on_sabotaged": "block_escape"},
+      "mvp": true
+    },
+    {
+      "id": "radiators", "name_key": "SYS_RADIATORS_NAME", "category": "system", "replaces_ftl": null,
+      "max_level": 4, "power_per_level": [1, 1, 1, 1], "heat_per_sec_per_level": 0.0,
+      "effects": {"cooling_per_sec_per_level": 1.5, "deployed_cooling_mult": 2.0, "deployed_hit_area_mult": 1.25},
+      "cqb_room": {"object": "radiator_control"},
+      "mvp": true
+    },
+    {
+      "id": "pdc", "name_key": "SYS_PDC_NAME", "category": "system", "replaces_ftl": "shields",
+      "max_level": 4, "power_per_level": [1, 1, 1, 1], "heat_per_sec_per_level": 0.3,
+      "effects": {"intercepts_per_cycle_per_level": 1, "cycle_sec": 4.0, "can_intercept": ["torpedo", "drone", "boarding_pod"], "cannot_intercept": ["railgun"]},
+      "cqb_room": {"object": "pdc_magazine", "on_damaged": "explosion_risk_cell"},
+      "mvp": true
+    },
+    {
+      "id": "armor", "name_key": "SYS_ARMOR_NAME", "category": "hull", "replaces_ftl": "shields",
+      "max_level": 5, "power_per_level": [0, 0, 0, 0, 0], "heat_per_sec_per_level": 0.0,
+      "effects": {"damage_reduction_per_level": 1, "repair": "dock_only"},
+      "cqb_room": {"object": "armor_breach_cell", "on_destroyed": "hull_breach_risk"},
+      "mvp": true
+    },
+    {
+      "id": "ecm", "name_key": "SYS_ECM_NAME", "category": "system", "replaces_ftl": "shields",
+      "decision": "v1.1: separate power-consuming system",
+      "max_level": 3, "mvp_max_level": 2, "power_per_level": [1, 1, 1], "heat_per_sec_per_level": 0.4,
+      "effects": {"torpedo_hit_chance_reduction_pct_per_level": 15, "enemy_railgun_lock_delay_sec_per_level": 1.0, "enables_electronic_boarding_hack": true},
+      "cqb_room": {"object": "ecm_console", "on_captured": "reveal_our_position_to_enemy_sensors"},
+      "mvp": true
+    },
+    {
+      "id": "railgun_mount", "name_key": "SYS_RAILGUN_MOUNT_NAME", "category": "system", "replaces_ftl": "weapons",
+      "max_level": 4, "power_per_level": [1, 1, 1, 1], "heat_per_sec_per_level": 0.2,
+      "effects": {"weapon_slots": 1, "charge_speed_mult_per_level": 0.1},
+      "cqb_room": {"object": "weapon_console", "sabotage_priority": 1},
+      "mvp": true
+    },
+    {
+      "id": "torpedo_bay", "name_key": "SYS_TORPEDO_BAY_NAME", "category": "system", "replaces_ftl": "weapons",
+      "max_level": 4, "power_per_level": [1, 1, 1, 1], "heat_per_sec_per_level": 0.1,
+      "effects": {"weapon_slots": 1, "reload_speed_mult_per_level": 0.1},
+      "cqb_room": {"object": "torpedo_rack", "on_damaged": "explosion_risk_cell", "sabotage_priority": 1},
+      "mvp": true
+    },
+    {
+      "id": "sensors", "name_key": "SYS_SENSORS_NAME", "category": "subsystem", "replaces_ftl": "sensors",
+      "max_level": 3, "power_per_level": [0, 0, 0], "heat_per_sec_per_level": 0.0,
+      "effects": {"see_enemy_interior_level": 2, "clue_detection_bonus_per_level": 1, "tracking_signal_accuracy_per_level": 1},
+      "cqb_room": {"object": "sensor_array", "on_boarding": "reveal_enemy_positions"},
+      "mvp": true
+    },
+    {
+      "id": "life_support", "name_key": "SYS_LIFE_SUPPORT_NAME", "category": "system", "replaces_ftl": "oxygen",
+      "max_level": 3, "power_per_level": [1, 1, 1], "heat_per_sec_per_level": 0.1,
+      "effects": {"repressurize_pct_per_sec_per_level": 2.0},
+      "cqb_room": {"object": "atmo_processor", "on_breach": "room_decompression"},
+      "mvp": true
+    },
+    {
+      "id": "medbay", "name_key": "SYS_MEDBAY_NAME", "category": "system", "replaces_ftl": "medbay",
+      "max_level": 3, "power_per_level": [1, 1, 1], "heat_per_sec_per_level": 0.1,
+      "effects": {"heal_hp_per_sec_per_level": 1.0},
+      "cqb_room": {"object": "med_bed"},
+      "mvp": true
+    },
+    {
+      "id": "boarding_tube", "name_key": "SYS_BOARDING_TUBE_NAME", "category": "system", "replaces_ftl": "teleporter",
+      "max_level": 3, "power_per_level": [1, 1, 1], "heat_per_sec_per_level": 0.0,
+      "effects": {"boarders_per_level": [2, 3, 4], "reattach_cooldown_sec": 20.0, "requires_target_not_high_g": true},
+      "cqb_room": {"object": "breach_collar", "role": "extraction_point"},
+      "mvp": true
+    },
+    {
+      "id": "grapple_harpoon", "name_key": "SYS_GRAPPLE_HARPOON_NAME", "category": "system", "replaces_ftl": "tractor_beam",
+      "max_level": 2, "power_per_level": [1, 1], "heat_per_sec_per_level": 0.1,
+      "effects": {"enemy_evasion_reduction_pct": 15, "enemy_jump_charge_delay_sec": 5.0, "assists_boarding_tube_attach": true},
+      "cqb_room": {"object": "harpoon_anchor"},
+      "mvp": true
+    },
+    {
+      "id": "fold_drive", "name_key": "SYS_FOLD_DRIVE_NAME", "category": "subsystem", "replaces_ftl": "ftl_drive",
+      "max_level": 3, "power_per_level": [0, 0, 0], "heat_per_sec_per_level": 2.0,
+      "effects": {"charge_sec_per_level": [30, 24, 18], "requires_jump_limit": true, "charging_evasion_penalty_pct": 10, "fuel_in_system": 1, "fuel_between_systems": [2, 3]},
+      "cqb_room": {"object": "fold_core"},
+      "mvp": true
+    },
+    {
+      "id": "brig", "name_key": "SYS_BRIG_NAME", "category": "system", "replaces_ftl": null,
+      "max_level": 3, "power_per_level": [1, 1, 1], "heat_per_sec_per_level": 0.0,
+      "effects": {"prisoner_slots_per_level": [1, 2, 3]},
+      "cqb_room": {"object": "cell", "event": "prisoner_escape"},
+      "mvp": true
+    },
+    {
+      "id": "escape_pod", "name_key": "SYS_ESCAPE_POD_NAME", "category": "subsystem", "replaces_ftl": null,
+      "max_level": 1, "power_per_level": [0], "heat_per_sec_per_level": 0.0,
+      "effects": {"captain_survives_ship_loss": true},
+      "cqb_room": {"object": "pod_bay", "destructible_by_intruders": true},
+      "mvp": true
+    }
+  ]
+}

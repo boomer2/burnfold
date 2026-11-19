@@ -1,0 +1,35 @@
+keys,en,ko,ja,zh_Hans
+UI_GAME_TITLE,Burnfold,번폴드,バーンフォールド,燃跃
+UI_STORE_SUBTITLE,Bounty Hunter Roguelite,Bounty Hunter Roguelite,Bounty Hunter Roguelite,Bounty Hunter Roguelite
+UI_MENU_NEW_CAREER,New Career,새 커리어,新しいキャリア,新的生涯
+UI_MENU_CONTINUE,Continue,이어 하기,続ける,继续
+UI_MENU_SETTINGS,Settings,설정,設定,设置
+UI_MENU_QUIT,Quit,종료,終了,退出
+UI_LANGUAGE,Language,언어,言語,语言
+UI_PAUSE,Paused,일시 정지,一時停止,已暂停
+UI_CREDITS_AMOUNT,{amount} cr,{amount} cr,{amount} cr,{amount} cr
+UI_NOTORIETY_VALUE,Notoriety: {value},악명: {value},悪名: {value},恶名: {value}
+UI_JUMP_CHARGE,Fold charge {pct}%,접힘 충전 {pct}%,フォールド充電 {pct}%,折跃充能 {pct}%
+UI_HEAT_WARNING,Heat critical. Deploy radiators.,열 위험. 방열판을 펴세요.,熱が危険域です。放熱板を展開してください。,热量危急。请展开散热板。
+UI_SAVE_BLOCKED_COMBAT,You can't save during combat.,전투 중에는 저장할 수 없어요.,戦闘中はセーブできません。,战斗中无法保存。
+UI_REPORT_TRANSLATION,Report translation,번역 신고,翻訳を報告,报告翻译问题
+CONTRACT_CAPTURE_ONLY_NAME,Capture Only,생포 전용,生け捕り限定,仅限活捉
+CONTRACT_DEAD_OR_ALIVE_NAME,Dead or Alive,생사 무관,生死不問,死活不论
+CONTRACT_KILL_ONLY_NAME,Kill Only,사살 전용,殺害限定,仅限击杀
+CONTRACT_REWARD_LINE,Reward: {amount} cr x{mult},보상: {amount} cr ×{mult},報酬: {amount} cr ×{mult},赏金: {amount} cr ×{mult}
+FACTION_ADMINISTRATION_NAME,The Administration,행정청,行政庁,行政厅
+FACTION_RECLAIMERS_GUILD_NAME,Reclaimers' Guild,회수인 조합,回収人組合,回收人公会
+FACTION_MALEK_CONCERN_NAME,Malek Concern,말레크 상회,マレク商会,马雷克商会
+FACTION_QUIET_HAND_NAME,The Quiet Hand,조용한 손,静かな手,无声之手
+FACTION_PIER_SEVEN_UNION_NAME,Pier Seven Union,칠번 부두 연합,第七埠頭連合,七号码头联合会
+SPECIES_HUMAN_NAME,Human,인간,人間,人类
+SPECIES_TURGAN_NAME,Turgan,투르간,トゥルガン,图尔干
+SPECIES_VASK_NAME,Vask,바스크,ヴァスク,瓦斯克
+SYS_PDC_NAME,PDC,PDC,PDC,近防炮
+SYS_ECM_NAME,ECM,ECM,ECM,电子对抗
+SYS_FOLD_DRIVE_NAME,Fold Drive,접힘 드라이브,フォールドドライブ,折跃引擎
+SYS_BOARDING_TUBE_NAME,Boarding Tube,강습 튜브,強襲チューブ,突击接舷管
+EVT_INSPECTION_START,"Administration inspection. Have your registry ready, {captain}.","행정청 검문이에요. 등록증 준비하세요, {captain}.",行政庁の臨検です。登録証を用意してください、{captain}。,行政厅检查。请准备好登记证，{captain}。
+EVT_TURGAN_BANTER_HIGHG,{interj} Six G is a nap where I come from.,{interj} 우리 행성에선 6G면 낮잠 자는 수준이야.,{interj} 俺の故郷じゃ6Gなんて昼寝みたいなもんだ。,{interj} 在我老家，六个G就跟打盹一样。
+EVT_UNREGISTERED_JUMP_WARN,Unregistered coordinates. Notoriety +{delta}.,미등록 좌표예요. 악명 +{delta}.,未登録座標です。悪名 +{delta}。,未登记坐标。恶名 +{delta}。
+CQB_DOWNED,{name} is down. {turns} turns left.,{name} 쓰러짐. {turns}턴 남음.,{name}が倒れた。残り{turns}ターン。,{name}倒下了。剩余{turns}回合。
