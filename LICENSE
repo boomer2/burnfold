@@ -1,0 +1,11 @@
+Burnfold (working title)
+Copyright (c) 2026 Stefan (@boomer2). All rights reserved.
+
+This repository is private and proprietary. No permission is granted to copy, modify, distribute,
+or use any part of it without the written permission of the copyright holder.
+(Placeholder chosen during M0; Stefan may replace it with a different license later.)
+
+Third-party components keep their own licenses:
+- fonts/  Fusion Pixel 12px (and the fonts it is built from): SIL Open Font License 1.1, see fonts/OFL.txt
+  and fonts/LICENSES/.
+- addons/gut/  GUT (Godot Unit Test) 9.7.1: MIT License, see addons/gut/LICENSE.md.

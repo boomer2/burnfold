@@ -1,0 +1,39 @@
+# Burnfold editor settings (M0-02). Godot 4 and most editors read this file.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# GDScript and Godot text resources: tabs (Godot's default, see docs/STYLE_GDSCRIPT.md)
+[*.{gd,tscn,tres,godot,cfg}]
+indent_style = tab
+indent_size = 4
+
+[*.py]
+indent_size = 4
+
+[*.sh]
+indent_size = 2
+
+# Two trailing spaces are a line break in Markdown
+[*.md]
+trim_trailing_whitespace = false
+
+# Data and strings: keep exactly as written (cells may hold spaces)
+[*.csv]
+trim_trailing_whitespace = false
+insert_final_newline = false
+
+# Vendored code and binary assets are left alone
+[{addons/**,fonts/**}]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_style = unset
+indent_size = unset

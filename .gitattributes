@@ -1,9 +1,15 @@
-# Same bytes on every OS (M0-13: the sim report hashes data files; Godot/GUT/CSV also expect LF).
+# Same bytes on every OS (M0-13: the sim report hashes data files; Godot, GUT, CSV and shell scripts expect LF).
+# Checked by tools/tests/test_repo_files.py. After changing this file run: git add --renormalize .
 * text=auto eol=lf
+*.sh text eol=lf
+*.gd text eol=lf
+*.csv text eol=lf
+*.json text eol=lf
 *.otf binary
 *.ttf binary
 *.png binary
 *.jpg binary
+*.webp binary
 *.wav binary
 *.ogg binary
 *.zip binary

@@ -8,24 +8,37 @@ A space bounty-hunter career roguelite: FTL-style ship combat × tactical close-
 ## 구조 / Layout
 | 경로 Path | 내용 Contents |
 |---|---|
-| `docs/M0_spec.md` | M0 작업 명세 (KO) / M0 task breakdown |
-| `docs/data_schema.md` | 데이터 스키마 / data schema |
+| `game/core/` | 순수 로직 클래스(데이터, RNG, 시간, 저장, 현지화, 폰트) / pure logic classes |
+| `game/autoload/` | 얇은 오토로드(Data, Rng, GameClock, Saves, L10n) / thin autoloads |
+| `game/scenes/boot/` | 디버그 부트 화면 / debug boot screen |
+| `game/sim/` | 헤드리스 시드 시뮬 / headless seeded sims |
 | `data/*.json` | 모든 게임 내용 (숫자는 tuning TBD) / all game content, placeholder numbers |
-| `localization/` | `strings.csv` (en/ko/ja/zh_Hans), `glossary.csv` |
-| `tools/validate_data.py` | 데이터·현지화 검증 / data + localization validator |
+| `localization/` | `strings.csv` (en/ko/ja/zh_Hans), `glossary.csv`, `display_budgets.json` |
+| `fonts/` | Fusion Pixel 12px (SIL OFL 1.1) |
+| `tests/unit/`, `tests/fixtures/` | GUT 테스트와 픽스처 / GUT tests and fixtures |
+| `tools/` | 검증기, 테스트·시뮬·CI 스크립트, Python 테스트 / validator, scripts, Python tests |
+| `docs/M0_spec.md` | M0 작업 명세 (KO) / M0 task breakdown |
+| `docs/data_schema.md` | 데이터 스키마·번역 규칙 / data schema, localization rules |
+| `docs/STYLE_GDSCRIPT.md` | GDScript 스타일 가이드 / style guide |
 | `docs/CONTRIBUTING.md` | 작업 규약 (AI 에이전트 필독) / contribution rules (required for AI agents) |
-| `.github/workflows/ci.yml` | PR·main 푸시: 테스트 + 짧은 시뮬 (초안, 미검증) / PR + main: tests + short sim (draft, untested) |
-| `.github/workflows/nightly.yml` | 매일 03:00 KST 긴 시뮬 + 수동 실행 (초안, 미검증) / nightly long sims + manual (draft, untested) |
+| `.github/workflows/ci.yml` | PR 체크: `ci / validate-data`, `ci / godot-tests` (테스트 + 짧은 시뮬) / PR checks |
+| `.github/workflows/nightly.yml` | 매일 03:00 KST 긴 시뮬 + 수동 실행 / nightly long sim + manual |
+
+## 준비 / Setup
+- Godot **4.7.2-stable** (공식 빌드 / official build). 스크립트는 `GODOT=/path/to/godot`로 지정, 없으면 PATH의 `godot`. Linux CI는 `tools/install_godot.sh`(SHA-512 확인).
+- Python 3.12+: `pip install -r tools/requirements.txt` (fontTools, 글리프 검사 / glyph check).
+- 처음 받은 뒤 한 번 / once after cloning: `GODOT=/path/to/godot tools/import.sh` (첫 가져오기 오류 없이 / error-free first import).
 
 ## 실행 / Run
 ```bash
-python3 tools/validate_data.py          # 데이터·번역 검증 / validate data + strings
-GODOT=/path/to/godot tools/run_tests.sh # GUT 9.7.1 헤드리스 테스트 / headless tests
+python3 tools/validate_data.py --strict   # 데이터·번역·글리프·표시 폭 검증 / validate data + strings
+python3 -m unittest discover -s tools/tests  # 검증기·저장소 파일 테스트 / validator + repo tests
+GODOT=/path/to/godot tools/run_tests.sh   # GUT 9.7.1 헤드리스 테스트 / headless tests
 GODOT=/path/to/godot tools/sim.sh short   # 시드 시뮬(PR용, 결정론 확인) / seeded sim, determinism checked
 GODOT=/path/to/godot tools/sim.sh long    # 야간용 긴 시뮬 / nightly long sim
 tools/ci_local.sh                         # 워크플로를 act로 로컬 실행 / run the workflows locally with act
 ```
-엔진 / Engine: Godot **4.7.2-stable 고정 / pinned**, **GDScript만 / GDScript only** (C# 없음). 테스트 / Tests: GUT 9.x.
+엔진 / Engine: Godot **4.7.2-stable 고정 / pinned**, **GDScript만 / GDScript only** (C# 없음, 정적 타입 필수 / static typing required). 테스트 / Tests: GUT 9.7.1. 부트 화면 / boot screen: `godot --path .`
 
 ### CI 사용량 / CI minutes
 GitHub Free 비공개 저장소는 월 약 2,000분(Linux) 무료예요. 잡마다 분 단위로 올림해서 과금돼요. Free private repos get ~2,000 Linux minutes/month; each job is rounded up to whole minutes.
@@ -45,6 +58,8 @@ GitHub Free라 보호 브랜치가 없어요. 규칙은 약속으로 지켜요. 
 - main 직접 푸시 금지, 항상 PR. Never push to main; always open a PR.
 - 한 작업 = 한 PR, CI 초록 + Stefan 승인 후 Stefan이 squash merge. One task per PR; Stefan merges after green CI + approval.
 - 코드에 문자열·숫자 하드코딩 금지 — 키와 데이터 파일만. No hardcoded strings or numbers.
+- 코드 스타일 / Code style: `docs/STYLE_GDSCRIPT.md`, `.editorconfig`.
 
 ## 라이선스 / License
-비공개 저장소, 모든 권리 보유. Private, all rights reserved. 폰트 Fusion Pixel은 SIL OFL 1.1 (`fonts/OFL.txt`).
+비공개·독점, 모든 권리 보유(`LICENSE`, M0 임시 문구 — Stefan이 나중에 바꿀 수 있음). Private and proprietary, all rights reserved (placeholder).
+제3자 / Third party: 폰트 Fusion Pixel은 SIL OFL 1.1 (`fonts/OFL.txt`), GUT는 MIT (`addons/gut/LICENSE.md`).

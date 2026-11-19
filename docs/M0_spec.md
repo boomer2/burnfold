@@ -9,7 +9,7 @@
 | 작업 | 상태 | 메모 |
 |---|---|---|
 | M0-01 프로젝트 골격 | **완료(로컬)** | Godot 4.7.2-stable 공식 Linux 빌드(SHA-512 일치)로 헤드리스 가져오기·부팅 오류 0 확인 |
-| M0-02 저장소 기본 파일 | 일부 | README·.gitignore 있음. .editorconfig·스타일 가이드·작업 템플릿 남음 |
+| M0-02 저장소 기본 파일 | **완료(로컬)** | `.editorconfig`(GDScript 탭, LF, UTF-8), `docs/STYLE_GDSCRIPT.md`, `LICENSE`(독점·모든 권리 보유 임시 문구 + 폰트 OFL·GUT MIT 안내), README 정리(구조·준비·실행 명령), `.gitattributes` 점검(CRLF로 저장돼 있던 CSV 2개를 LF로 정리). 정적 타입 누락을 경고 → **오류**로(`untyped_declaration=2`, 일부러 넣은 타입 없는 변수에서 실패 확인). 작업 명세 템플릿은 M0-15에서. Python 9개 |
 | M0-03 GUT·헤드리스 러너 | **완료(로컬)** | GUT 9.7.1, `tools/run_tests.sh`, 스모크 테스트 5개 통과, 실패 시 종료 코드 1 확인 |
 | M0-04 데이터 레지스트리 | **완료(로컬)** | `game/core/data_registry.gd` + `Data` 오토로드, 테스트 11개(픽스처 4종), 헤드리스 부팅 시 데이터 오류면 종료 코드 1 |
 | M0-06 결정론적 RNG | **완료(로컬)** | `SeededRng`(game/core/rng.gd), 스트림 6개, 상태 JSON 저장·복원, 전역 randi() 금지 검사 테스트. 테스트 10개 |
@@ -114,6 +114,7 @@ burnfold/
 - 설명: README, `.gitignore`, `.editorconfig`, GDScript 스타일 가이드(정적 타입 필수, `class_name` 규칙), `docs/tasks/_template.md`.
 - 완료 조건: 파일이 있고 README에 로컬 실행 명령 3개(테스트·시뮬·데이터 검증)가 적혀 있음.
 - 의존: M0-01 · 추정: 0.25일
+- 구현 메모(2026-11-19, 완료): `tools/tests/test_repo_files.py`가 필수 파일, LF·파일 끝 줄바꿈, 줄 끝 공백, GDScript 탭 들여쓰기, 정적 타입 오류 설정, 오토로드에 class_name 없음, LICENSE 안내, README 명령 3개, git에 CRLF로 저장된 파일 없음을 검사(addons·fonts 제외). 파일 끝 줄바꿈이 없던 픽스처 4개 보정(검사 결과 변화 없음).
 
 ### M0-03 GUT 설치와 헤드리스 테스트 러너
 - 설명: GUT를 `addons/gut/`에 고정 버전으로 추가. `tools/run_tests.sh` 작성. 예제 테스트 1개.
