@@ -1,0 +1,35 @@
+{
+  "_meta": {
+    "schema": "display_budgets",
+    "schema_version": 1,
+    "note": "M0-10 display-width budgets for the 640x360 UI with Fusion Pixel 12px. Budget = units x unit_px (full-width CJK char = 2 units = 12 px). Width is measured in pixels with each language's own font after filling placeholders with the worst-case samples below. First matching rule wins; every strings.csv key must match one. Checked by tools/validate_data.py (font advance widths) and tests/unit/test_loc_budgets.gd (Godot Font.get_string_size)."
+  },
+  "unit_px": 6,
+  "font_size": 12,
+  "rules": [
+    {"match": "^UI_MENU_", "units": 24, "where": "main menu button"},
+    {"match": "^UI_DEBUG_", "units": 100, "where": "debug boot screen line (600 px of 640)"},
+    {"match": "^UI_", "units": 48, "where": "HUD / dialog line"},
+    {"match": "^CONTRACT_.*_NAME$", "units": 32, "where": "contract list"},
+    {"match": "^CONTRACT_", "units": 48, "where": "contract detail line"},
+    {"match": "^FACTION_", "units": 28, "where": "faction name"},
+    {"match": "^SPECIES_", "units": 20, "where": "crew card"},
+    {"match": "^SYS_", "units": 24, "where": "system panel"},
+    {"match": "^WPN_", "units": 24, "where": "weapon slot"},
+    {"match": "^TRAIT_.*_NAME$", "units": 24, "where": "crew card"},
+    {"match": "^TRAIT_.*_DESC$", "units": 80, "where": "tooltip, wraps"},
+    {"match": "^CQB_", "units": 60, "where": "CQB log line"},
+    {"match": "^EVT_", "units": 120, "where": "event dialog, wraps to 2 lines"}
+  ],
+  "placeholder_samples": {
+    "amount": "9,999,999",
+    "captain": "Annabel Okonkwo",
+    "delta": "+15",
+    "interj": "Kikirr!",
+    "mult": "1.5",
+    "name": "Annabel Okonkwo",
+    "pct": "100",
+    "turns": "99",
+    "value": "100"
+  }
+}

@@ -19,6 +19,7 @@
 | M0-12 Fusion Pixel 폰트·기본 테마 | **완료(로컬)** | 공식 릴리스 2026.11.10의 12px proportional OTF 4개(latin·ko·ja·zh_hans, 원본 그대로) + `fonts/OFL.txt`·`fonts/LICENSES/`·`fonts/README.md`(출처·SHA-256). 프로젝트 테마 기본 폰트 12px, 안티앨리어싱·힌팅·서브픽셀·시스템 대체 끔. 언어 바꾸면 폰트도 교체. 부트 화면에 4개 언어 줄. 테스트 7개 |
 | M0-11 글리프 검사 | **완료(로컬)** | `validate_data.py`가 strings.csv·glossary.csv의 모든 글자를 언어별 폰트 cmap으로 검사(fontTools 4.65.0, `tools/requirements.txt`), Godot `GlyphCheck`가 `Font.has_char`로 같은 검사. 폰트에 없는 글자 1개(U+20000) 픽스처에서 둘 다 실패. CI·야간에 `--strict`로 실행. 검증기 경고 0. GUT 5개 + Python 3개 |
 | M0-05 데이터 검증 이중화 | **완료(로컬)** | `tools/data_rules.py`(Python)가 `DataRegistry`(Godot)와 같은 규칙·같은 오류 문장. 정답 목록 `tests/fixtures/expected_errors.json`(8가지 경우)과 두 쪽이 정확히 같은지 테스트. 규칙 추가: `_meta.schema`, id·키 형식, enum, power_per_level 길이, 외계 종족 25%. 새 픽스처 2개(확정값 변경, 스키마 위반). GUT 2개 + Python 4개 |
+| M0-10 현지화 자동 검사 | **완료(로컬)** | 누락 키(데이터 키 포함)·빈 번역·키 형식·자리표시자 불일치·깨진 자리표시자·용어집(고정 감탄사, 번역 용어)·표시 폭을 전부 오류로. 폭은 언어별 폰트로 실제 픽셀을 잼(`localization/display_budgets.json`, Python + Godot). 일부러 깨뜨린 경우 11가지가 각각 정확히 그 오류만 냄. Python 2개 + GUT 4개 |
 | M0-15 일부 | 완료 | `.github/CODEOWNERS`(`* @boomer2`, Stefan 계정 확인됨 2026-11-19) |
 | 번역 키 | 보강 | 데이터 이름·설명 키 36개를 4개 언어로 추가(AI 번역), 검증 경고는 글리프 검사 생략 1개만 |
 | 나머지 | 대기 | GUT 64개 + 검증기 Python 3개 통과. 남은 작업: M0-02, M0-05, M0-10, M0-13, M0-14, M0-15, M0-16. 다음 권장 묶음: M0-05 검증 이중화 + M0-10 현지화 자동 검사 + M0-16 디버그 부트 화면 |
@@ -155,6 +156,7 @@ burnfold/
 ### M0-10 현지화 자동 검사
 - 설명: 검증기에 누락 키(데이터의 `name_key`·`desc_key`가 strings.csv에 없음), 자리표시자 불일치, 용어집(고정 감탄사는 4개 언어 동일, 번역 용어 일관성), 표시 폭 예산(전각 = 2) 검사를 오류 수준으로 올림.
 - 완료 조건: 각 검사마다 일부러 깨뜨린 픽스처로 실패 확인. 예산표가 `docs/data_schema.md`에 있음.
+- 구현 메모(2026-11-19 완료): 폭 예산을 글자 수가 아니라 픽셀로 재도록 바꿈(단위 = 6px, 전각 = 12px). 자리표시자는 가장 긴 예시 값으로 채워서 잼. 깨뜨린 경우는 픽스처 파일을 통째로 복사하는 대신 `tests/fixtures/loc_cases/cases.json`에 '어느 키의 어느 언어를 무엇으로 바꾸면 어떤 오류가 나야 하는지'로 적어 둠(원본이 바뀌어도 픽스처가 낡지 않음). 검증기 옵션 `--glossary`·`--budgets`. 이제 경고는 하나도 없어서 `--strict`와 결과가 같음.
 - 의존: M0-05, M0-09 · 추정: 0.5일
 
 ### M0-11 글리프(폰트에 없는 글자) 검사

@@ -1,0 +1,28 @@
+{
+  "_comment": "M0-10 broken-on-purpose localization cases. Each case copies localization/strings.csv and glossary.csv to a temp folder, applies ONE change, runs tools/validate_data.py on it and expects exactly the listed errors (substrings) and nothing else. Run by tools/tests/test_loc_checks.py.",
+  "cases": [
+    {"name": "missing_data_key", "file": "strings", "op": "delete", "key": "SYS_PDC_NAME",
+     "expect": ["data key 'SYS_PDC_NAME' (ship_systems.pdc.name_key) is missing"]},
+    {"name": "missing_translation", "file": "strings", "op": "set", "key": "UI_PAUSE", "lang": "zh_Hans", "value": "",
+     "expect": ["UI_PAUSE [zh_Hans]: missing translation"]},
+    {"name": "placeholder_mismatch", "file": "strings", "op": "set", "key": "UI_CREDITS_AMOUNT", "lang": "ja", "value": "{amout} cr",
+     "expect": ["UI_CREDITS_AMOUNT [ja]: placeholders ['{amout}'] != en ['{amount}']"]},
+    {"name": "malformed_placeholder", "file": "strings", "op": "set", "key": "UI_NOTORIETY_VALUE", "lang": "ko", "value": "악명: {value",
+     "expect": ["UI_NOTORIETY_VALUE [ko]: malformed placeholder {", "UI_NOTORIETY_VALUE [ko]: placeholders [] != en ['{value}']"]},
+    {"name": "width_overflow", "file": "strings", "op": "set", "key": "UI_MENU_QUIT", "lang": "ko", "value": "게임을 완전히 끝내고 바탕 화면으로 돌아가기",
+     "expect": ["UI_MENU_QUIT [ko]: width"]},
+    {"name": "width_overflow_after_placeholder", "file": "strings", "op": "set", "key": "SPECIES_HUMAN_NAME", "lang": "en", "value": "Human",
+     "then": {"key": "SPECIES_HUMAN_NAME", "lang": "ja", "value": "人間（地球系の移民の子孫たち）"},
+     "expect": ["SPECIES_HUMAN_NAME [ja]: width"]},
+    {"name": "glossary_term_not_used", "file": "strings", "op": "set", "key": "FACTION_ADMINISTRATION_NAME", "lang": "ko", "value": "관리청",
+     "expect": ["FACTION_ADMINISTRATION_NAME [ko]: glossary TERM_ADMINISTRATION: lacks term '행정청'"]},
+    {"name": "fixed_term_translated_in_string", "file": "strings", "op": "set", "key": "UI_HEAT_WARNING", "lang": "en", "value": "Hrak! Heat critical.",
+     "expect": ["UI_HEAT_WARNING [ko]: fixed term 'Hrak!'", "UI_HEAT_WARNING [ja]: fixed term 'Hrak!'", "UI_HEAT_WARNING [zh_Hans]: fixed term 'Hrak!'"]},
+    {"name": "interjection_translated_in_glossary", "file": "glossary", "op": "set", "key": "INTJ_TURGAN_HRAK", "lang": "ko", "value": "흐락!",
+     "expect": ["glossary.csv INTJ_TURGAN_HRAK: fixed term must be identical in all languages"]},
+    {"name": "interjection_marked_translate", "file": "glossary", "op": "set", "key": "INTJ_TURGAN_OHRR", "lang": "type", "value": "translate",
+     "expect": ["glossary.csv INTJ_TURGAN_OHRR: interjections are never translated", "crew_species.json: turgan.interjection_ids: 'INTJ_TURGAN_OHRR' must be a fixed glossary term"]},
+    {"name": "unknown_key_prefix", "file": "strings", "op": "add", "row": ["MISC_HELLO", "Hello", "안녕", "こんにちは", "你好"],
+     "expect": ["MISC_HELLO: unknown prefix", "MISC_HELLO: no display budget rule matches"]}
+  ]
+}

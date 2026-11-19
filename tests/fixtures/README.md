@@ -15,3 +15,5 @@ temp folder under `user://`, overlay the fixture files, then load it with `DataR
 | loc_missing_glyph (M0-11) | `strings.csv` with 3 rows; `UI_TEST_MISSING_GLYPH` zh_Hans has U+20000 (CJK Ext. B), not in Fusion Pixel | `characters missing from fusion-pixel-12px-proportional-zh_hans.otf` (Python `--strings` and Godot `GlyphCheck.audit_csv`) |
 
 **Golden list (M0-05):** `expected_errors.json` holds the exact (sorted) errors for real data, a missing folder and every `data_*` fixture. `tools/tests/test_data_rules.py` (Python) and `tests/unit/test_data_registry.gd` (Godot) must both match it. A new `data_*` folder must be added there too (tested).
+
+**Localization cases (M0-10):** `loc_cases/cases.json` lists 11 one-change mutations of strings.csv / glossary.csv (missing data key, empty translation, placeholder mismatch, malformed placeholder, width overflow x2, glossary term, fixed term in a sentence, translated interjection, interjection marked translate, unknown key prefix). `tools/tests/test_loc_checks.py` applies each to a temp copy and expects exactly the listed errors.
