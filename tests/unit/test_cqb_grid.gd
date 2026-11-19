@@ -149,7 +149,7 @@ func test_all_pairs_on_the_m1_map_match_bfs_and_stay_fast() -> void:
 	gut.p("all pairs: %d paths in %d ms" % [pairs, ms])
 	assert_eq(mismatches, 0)
 	assert_gt(pairs, 10000)
-	# M1-02 target is 1 s on the dev box; the guard is looser for slower CI runners.
+	# M1-02 target is 1.5 s on the dev box (Q5, confirmed v1.2.10); the guard is looser for slower CI runners.
 	assert_lt(ms, 3000, "all-pairs pathfinding too slow")
 
 
