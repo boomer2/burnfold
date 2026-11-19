@@ -15,6 +15,7 @@
 | M0-06 결정론적 RNG | **완료(로컬)** | `SeededRng`(game/core/rng.gd), 스트림 6개, 상태 JSON 저장·복원, 전역 randi() 금지 검사 테스트. 테스트 10개 |
 | M0-07 게임 시간 유틸 | **완료(로컬)** | `GameTime`(game/core/time.gd), 턴 길이는 cqb_rules.json에서 읽음, 일시 정지, 상태 저장. 테스트 7개 |
 | M0-08 저장 시스템 스텁 | **완료(로컬)** | `SaveService`(game/core/save_service.gd) + `Saves` 오토로드(user://saves/slot_N.json). 원자적 쓰기, 전투 중 `UI_SAVE_BLOCKED_COMBAT`, 버전 다르면 마이그레이션 훅, 아이언맨 플래그 자리. 테스트 9개 |
+| M0-09 현지화 파이프라인 | **완료(로컬)** | strings.csv → Godot Translation 4개 등록(project.godot), `Localization`(game/core/localization.gd) + `L10n` 오토로드(언어 선택을 user://settings.cfg에 저장, 처음엔 OS 언어), 영어 대체, 누락 키 검출, `{name}` 치환, 씬·코드 표시 문자열 금지 검사. 테스트 10개 |
 | M0-15 일부 | 완료 | `.github/CODEOWNERS`(`* @boomer2`, Stefan 계정 확인됨 2026-11-19) |
 | 번역 키 | 보강 | 데이터 이름·설명 키 36개를 4개 언어로 추가(AI 번역), 검증 경고는 글리프 검사 생략 1개만 |
 | 나머지 | 대기 | 테스트 합계 42개 통과. 다음 권장 묶음: M0-09 현지화 파이프라인 + M0-12 Fusion Pixel 폰트 + M0-11 글리프 검사(M0-10은 M0-05가 먼저 필요) |
@@ -144,6 +145,7 @@ burnfold/
 ### M0-09 현지화 파이프라인
 - 설명: `strings.csv`를 Godot Translation으로 가져오기. 설정에서 언어 전환. 코드·씬에 문자열 직접 쓰기 금지(키만).
 - 완료 조건: 4개 로케일 전환이 헤드리스 테스트로 확인됨. `zh_Hans` 코드 동작 확인(안 되면 `zh_CN`으로 바꾸고 문서 갱신). 자리표시자 `{name}` 형식 치환 유틸.
+- 구현 메모(2026-11-19 완료): `zh_Hans` 코드는 Godot 4.7.2에서 그대로 동작(바꿀 필요 없음). OS 언어 `zh_CN`·`zh`·`zh_TW`도 `zh_Hans`로, `ko_KR`→`ko`, 지원하지 않는 언어(fr 등)는 `en`. CSV 빈 칸은 가져오기에서 빠지고 영어로 대체됨. 없는 키는 키 이름이 그대로 보이고 경고 1회. 지원 언어 이외로 바꾸면 오류, 언어는 그대로. `L10n.locale_changed` 신호는 M0-12 폰트 교체가 씀. 테스트가 game/ 안의 .tscn `text = "..."`와 .gd `.text = "..."`에 키가 아닌 문장이 있으면 실패.
 - 의존: M0-01 · 추정: 0.5일
 
 ### M0-10 현지화 자동 검사
