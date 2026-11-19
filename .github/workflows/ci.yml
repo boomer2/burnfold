@@ -1,25 +1,32 @@
-# DRAFT — UNTESTED. Written before the repo existed (2026-11-19). Make it pass in task M0-14.
-# Decisions (GDD v1.2.1): GDScript only, Godot pinned to 4.7.2-stable, GitHub Free (merge rules by
-# convention, no branch protection), every PR runs tests + short sim, long sims run in nightly.yml.
-# Keep the job names stable: "ci / validate-data" and "ci / godot-tests" are the checks the PR
-# template asks for (they look like required checks, but GitHub Free cannot enforce them).
-# Budget: GitHub Free includes US$12/month of Actions compute for private repos (~2,000 ubuntu
-# minutes). Estimated ~5 billed minutes per run (validate ~1 + godot ~4, rounded up per job).
-# Assumed 60 PRs x 2 runs + 60 main pushes = ~900 min/month; nightly.yml adds up to ~450.
+# PR checks (M0-14). Checked locally with actionlint 1.7.12 and act 0.2.98 (tools/ci_local.sh); first
+# real GitHub run happens after Stefan creates the private repo.
+# Decisions: GDScript only, Godot pinned to 4.7.2-stable, GitHub Free (merge rules by convention, no
+# branch protection), every PR runs tests + short sim, long sims run in nightly.yml.
+# Keep the job names stable: "ci / validate-data" and "ci / godot-tests" are the checks the PR template
+# asks for (they look like required checks, but GitHub Free cannot enforce them).
+# Minutes (free tier: 2,000 min/month on Linux, private repo, budget US$0 = stop at the limit):
+# - Runs on pull requests only. No separate run after merging to main: the PR run already tested the
+#   merge result, and nightly.yml tests main every night that has new commits (and keeps the Godot cache
+#   warm for PRs, since caches made on main are shared with every PR).
+# - A newer push to the same PR cancels the older run (concurrency).
+# - godot-tests waits for validate-data, so broken data costs ~1 billed minute, not 2.
+# - Godot comes from the cache (key = version); a miss downloads ~60 MB once and checks SHA-512.
+# Expected: ~2 billed minutes per run (each job rounds up to 1 minute). See README "CI minutes".
 name: ci
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
-  GODOT_VERSION: "4.7.2"   # pinned (Stefan decision); bump only via its own PR approved by Stefan
+  GODOT_VERSION: "4.7.2"   # pinned (Stefan decision); bump only via its own PR approved by Stefan (also tools/install_godot.sh)
 
 jobs:
   validate-data:
@@ -27,16 +34,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install validator deps (fontTools for the glyph check, M0-11)
+          cache: pip
+          cache-dependency-path: tools/requirements.txt
+      - name: Install validator deps (fontTools for the glyph check)
         run: pip install -r tools/requirements.txt
-      - name: Validate data + localization + glyphs (warnings fail too)
+      - name: Validate data + localization + glyphs + display width (warnings fail too)
         run: python3 tools/validate_data.py --strict
       - name: Validator self-tests (broken fixtures must fail)
-        run: python3 -m unittest discover -s tools/tests -v
+        run: python3 -m unittest discover -s tools/tests
 
   godot-tests:
     name: godot-tests
@@ -44,50 +53,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - name: Skip until project.godot exists (M0-01)
-        id: gate
-        run: |
-          if [ -f project.godot ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "run=false" >> "$GITHUB_OUTPUT"; echo "No project.godot yet - skipping."; fi
-      - name: Cache Godot
-        if: steps.gate.outputs.run == 'true'
-        uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - name: Cache Godot ${{ env.GODOT_VERSION }}
+        uses: actions/cache@v6
         with:
           path: ~/godot
-          key: godot-${{ env.GODOT_VERSION }}-linux
-      - name: Install Godot (headless-capable Linux build)
-        if: steps.gate.outputs.run == 'true'
-        run: |
-          mkdir -p ~/godot
-          if [ ! -x ~/godot/godot ]; then
-            # Verify the exact asset name on github.com/godotengine/godot/releases before first run.
-            curl -fsSL -o /tmp/godot.zip \
-              "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-            unzip -q /tmp/godot.zip -d ~/godot
-            mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
-          fi
-          ~/godot/godot --version
-      - name: Import project
-        if: steps.gate.outputs.run == 'true'
-        run: GODOT=~/godot/godot tools/import.sh  # first import without errors on a fresh checkout
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Install Godot ${{ env.GODOT_VERSION }}-stable (SHA-512 checked)
+        run: tools/install_godot.sh
+      - name: Import project (error-free on a fresh checkout)
+        run: GODOT="$HOME/godot/godot" tools/import.sh
       - name: Headless boot (Data autoload exits 1 on bad data)
-        if: steps.gate.outputs.run == 'true'
         run: ~/godot/godot --headless --path . --quit
-      - name: GUT unit tests (GUT 9.7.1 vendored in addons/gut)
-        if: steps.gate.outputs.run == 'true'
-        run: GODOT=~/godot/godot tools/run_tests.sh
-      - name: Short sim (5 seeds x 50 runs, target < 1 min)
-        if: steps.gate.outputs.run == 'true' && hashFiles('game/sim/sim_runner.gd') != ''
-        run: |
-          for s in 1 2 3 4 5; do
-            ~/godot/godot --headless --path . -- --sim --scenario smoke --seed $s --runs 50 --out sim_out/seed_$s.json
-          done
-      - name: Upload reports
-        if: always() && steps.gate.outputs.run == 'true'
-        uses: actions/upload-artifact@v4
+      - name: GUT unit tests (JUnit -> reports/junit.xml)
+        run: GODOT="$HOME/godot/godot" tools/run_tests.sh
+      - name: Short sim (5 seeds x 50 contracts + 10-day economy, determinism checked)
+        run: GODOT="$HOME/godot/godot" tools/sim.sh short
+      - name: Upload reports (JUnit + sim JSON, 7 days)
+        if: always()
+        uses: actions/upload-artifact@v7
         with:
-          name: reports
-          path: |
-            reports/
-            sim_out/
+          name: ci-reports-${{ github.run_number }}
+          path: reports/
           retention-days: 7
+          if-no-files-found: ignore

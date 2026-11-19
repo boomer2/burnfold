@@ -21,11 +21,22 @@ A space bounty-hunter career roguelite: FTL-style ship combat × tactical close-
 ```bash
 python3 tools/validate_data.py          # 데이터·번역 검증 / validate data + strings
 GODOT=/path/to/godot tools/run_tests.sh # GUT 9.7.1 헤드리스 테스트 / headless tests
-godot --headless --path . -- --sim --seed 1 --runs 100   # 시뮬 (M0-13 이후) / sim (after M0-13)
+GODOT=/path/to/godot tools/sim.sh short   # 시드 시뮬(PR용, 결정론 확인) / seeded sim, determinism checked
+GODOT=/path/to/godot tools/sim.sh long    # 야간용 긴 시뮬 / nightly long sim
+tools/ci_local.sh                         # 워크플로를 act로 로컬 실행 / run the workflows locally with act
 ```
 엔진 / Engine: Godot **4.7.2-stable 고정 / pinned**, **GDScript만 / GDScript only** (C# 없음). 테스트 / Tests: GUT 9.x.
 
-CI 예산 / CI budget: GitHub Free 비공개 저장소 월 약 2,000분 중 예상 약 1,350분 (PR 1회 약 5분, 야간 약 15분). ~1,350 of ~2,000 free minutes/month estimated.
+### CI 사용량 / CI minutes
+GitHub Free 비공개 저장소는 월 약 2,000분(Linux) 무료예요. 잡마다 분 단위로 올림해서 과금돼요. Free private repos get ~2,000 Linux minutes/month; each job is rounded up to whole minutes.
+
+| 항목 / Item | 계산 / Math | 분 / Min |
+|---|---|---|
+| PR 실행 / PR runs (`ci.yml`) | PR 60개 × 실행 3회 × 2분(잡 2개, 각 1분 미만 → 1분) | 360 |
+| 야간 / Nightly (`nightly.yml`) | 새 커밋 있는 날 22일 × 2분 + 없는 날 8일 × 1분 | 52 |
+| **합계 / Total** | | **약 410분 (무료의 약 20%) / ~410 (~20%)** |
+
+로컬 측정(act, 2026-11-19): 검증 잡 단계 합계 약 8초, Godot 잡 약 13초(가져오기 6초, GUT 5초, 시뮬 0.5초). main 푸시 실행은 없애서(PR이 이미 합친 결과를 검사, 야간이 main 검사) 이전 추정 1,350분보다 크게 줄었어요. 실제 GitHub 실행 시간은 저장소 업로드 후 확인. Measured locally with act; real GitHub timings to be confirmed after upload.
 
 > **추가 요금 0 / No extra charges:** 무료 한도에 닿으면 CI가 멈추게 하기로 했어요. **Stefan이 GitHub Settings → Billing and licensing → Budgets and alerts(메뉴 이름은 GitHub 화면에서 확인)에서 Actions 예산을 US$0으로, 한도 도달 시 사용 중지로 직접 설정해야 해요.** 저장소 파일로는 설정할 수 없어요. Stefan must set an Actions budget of $0 with "stop usage when budget limit is reached" in GitHub billing settings himself.
 
