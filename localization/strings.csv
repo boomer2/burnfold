@@ -33,3 +33,39 @@ EVT_INSPECTION_START,"Administration inspection. Have your registry ready, {capt
 EVT_TURGAN_BANTER_HIGHG,{interj} Six G is a nap where I come from.,{interj} 우리 행성에선 6G면 낮잠 자는 수준이야.,{interj} 俺の故郷じゃ6Gなんて昼寝みたいなもんだ。,{interj} 在我老家，六个G就跟打盹一样。
 EVT_UNREGISTERED_JUMP_WARN,Unregistered coordinates. Notoriety +{delta}.,미등록 좌표예요. 악명 +{delta}.,未登録座標です。悪名 +{delta}。,未登记坐标。恶名 +{delta}。
 CQB_DOWNED,{name} is down. {turns} turns left.,{name} 쓰러짐. {turns}턴 남음.,{name}が倒れた。残り{turns}ターン。,{name}倒下了。剩余{turns}回合。
+SPECIES_SILIK_NAME,Silik,실리크,シリク,西利克
+SPECIES_KARMAK_NAME,Karmak,카르마크,カルマク,卡尔马克
+SPECIES_PELL_NAME,Pell,펠,ペル,佩尔
+TRAIT_STEADY_HANDS_NAME,Steady Hands,침착한 손,落ち着いた手,稳手
+TRAIT_STEADY_HANDS_DESC,+10% accuracy in close combat.,근접 전투 명중률 +10%.,近接戦闘の命中率+10%。,近身战斗命中率+10%。
+TRAIT_GREASE_MONKEY_NAME,Grease Monkey,기름쟁이,油まみれ,油猴子
+TRAIT_GREASE_MONKEY_DESC,Repairs 30% faster.,수리 속도 30% 증가.,修理速度30%アップ。,修理速度提高30%。
+TRAIT_G_HARDENED_NAME,G-Hardened,고G 단련,高G慣れ,耐高过载
+TRAIT_G_HARDENED_DESC,Takes 25% less strain from high-g burns.,고G 연소 부담 25% 감소.,高G噴射の負担を25%軽減。,高过载推进负担减少25%。
+TRAIT_VACUUM_TRAINED_NAME,Vacuum Trained,진공 훈련,真空訓練済み,真空受训
+TRAIT_VACUUM_TRAINED_DESC,Suit air lasts 2 more turns.,우주복 공기가 2턴 더 버팀.,宇宙服の空気が2ターン長持ち。,宇航服空气多维持2回合。
+TRAIT_EX_ADMIN_NAME,Ex-Administration,전직 행정청,元行政庁,前行政厅人员
+TRAIT_EX_ADMIN_DESC,Passes inspections more often. Syndicates pay 10% less.,검문 통과 확률 상승. 신디케이트 보상 10% 감소.,検問を通過しやすい。シンジケートの報酬-10%。,更易通过检查。辛迪加报酬减少10%。
+TRAIT_DEBT_RUNNER_NAME,Debt Runner,빚쟁이 도망자,借金逃げ,躲债人
+TRAIT_DEBT_RUNNER_DESC,Debt collectors may show up at any port.,어느 항구에서든 빚 수금원이 나타날 수 있음.,どの港でも借金取りが現れるかもしれない。,任何港口都可能出现讨债人。
+TRAIT_JITTERY_NAME,Jittery,안절부절,そわそわ,神经紧张
+TRAIT_JITTERY_DESC,"-10% accuracy, but acts first more often.","명중률 -10%, 대신 먼저 행동하기 쉬움.",命中率-10%、ただし先に動きやすい。,命中率-10%，但更容易先行动。
+TRAIT_CHATTERBOX_NAME,Chatterbox,수다쟁이,おしゃべり,话痨
+TRAIT_CHATTERBOX_DESC,Starts twice as much crew banter.,승무원 잡담이 두 배로 늘어남.,乗員の雑談が2倍に増える。,船员闲聊次数翻倍。
+SYS_BRIDGE_NAME,Bridge,함교,艦橋,舰桥
+SYS_REACTOR_NAME,Reactor,원자로,リアクター,反应堆
+SYS_MAIN_DRIVE_NAME,Main Drive,주 드라이브,メインドライブ,主推进器
+SYS_RADIATORS_NAME,Radiators,방열판,ラジエーター,散热板
+SYS_ARMOR_NAME,Armor,장갑,装甲,装甲
+SYS_RAILGUN_MOUNT_NAME,Railgun Mount,레일건 포좌,レールガン砲座,磁轨炮座
+SYS_TORPEDO_BAY_NAME,Torpedo Bay,어뢰실,魚雷室,鱼雷舱
+SYS_SENSORS_NAME,Sensors,센서,センサー,传感器
+SYS_LIFE_SUPPORT_NAME,Life Support,생명 유지,生命維持,生命维持
+SYS_MEDBAY_NAME,Medbay,의무실,医務室,医疗舱
+SYS_GRAPPLE_HARPOON_NAME,Grapple Harpoon,그래플 하푼,グラップル銛,抓钩鱼叉
+SYS_BRIG_NAME,Brig,구치실,営倉,禁闭室
+SYS_ESCAPE_POD_NAME,Escape Pod,탈출정,脱出ポッド,逃生舱
+WPN_RAIL_LIGHT_NAME,Light Railgun,경 레일건,軽レールガン,轻型磁轨炮
+WPN_RAIL_HEAVY_NAME,Heavy Railgun,중 레일건,重レールガン,重型磁轨炮
+WPN_TORPEDO_STD_NAME,Torpedo,어뢰,魚雷,鱼雷
+WPN_TORPEDO_EMP_NAME,EMP Torpedo,EMP 어뢰,EMP魚雷,EMP鱼雷

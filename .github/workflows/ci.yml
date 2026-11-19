@@ -67,6 +67,9 @@ jobs:
       - name: Import project
         if: steps.gate.outputs.run == 'true'
         run: ~/godot/godot --headless --path . --import || ~/godot/godot --headless --path . --editor --quit
+      - name: Headless boot (Data autoload exits 1 on bad data)
+        if: steps.gate.outputs.run == 'true'
+        run: ~/godot/godot --headless --path . --quit
       - name: GUT unit tests (GUT 9.7.1 vendored in addons/gut)
         if: steps.gate.outputs.run == 'true'
         run: GODOT=~/godot/godot tools/run_tests.sh

@@ -27,7 +27,8 @@ tools/run_tests.sh                  # all GUT tests pass (after M0-03)
   Report accidental pushes to `main`; fix with a revert PR, never a force push.
 
 ## 리뷰 / Review
-- `.github/CODEOWNERS`가 모든 PR에 Stefan 리뷰를 자동 요청해요(합치기를 막지는 않음). CODEOWNERS auto-requests Stefan's review; it does not block merges on GitHub Free.
+- 업로드: M0가 끝날 때까지 로컬 커밋만, 끝나면 Stefan이 한 번에 올려요. Until M0 is done, commits stay local; Stefan pushes once.
+- `.github/CODEOWNERS`(@boomer2 = Stefan)가 모든 PR에 Stefan 리뷰를 자동 요청해요(합치기를 막지는 않음). CODEOWNERS auto-requests Stefan's review; it does not block merges on GitHub Free.
 
 ## 기술 기준 / Tech baseline
 - Godot **4.7.2-stable** 고정, **GDScript만**(C# 없음), 정적 타입 필수. Pinned Godot 4.7.2, GDScript only, static typing.

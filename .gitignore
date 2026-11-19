@@ -13,7 +13,7 @@ reports/
 sim_out/
 # .NET (in case C# is ever used)
 .mono/
-data_*/
+/data_*/
 mono_crash.*.json
 # Python
 __pycache__/

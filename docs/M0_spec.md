@@ -11,8 +11,12 @@
 | M0-01 프로젝트 골격 | **완료(로컬)** | Godot 4.7.2-stable 공식 Linux 빌드(SHA-512 일치)로 헤드리스 가져오기·부팅 오류 0 확인 |
 | M0-02 저장소 기본 파일 | 일부 | README·.gitignore 있음. .editorconfig·스타일 가이드·작업 템플릿 남음 |
 | M0-03 GUT·헤드리스 러너 | **완료(로컬)** | GUT 9.7.1, `tools/run_tests.sh`, 스모크 테스트 5개 통과, 실패 시 종료 코드 1 확인 |
-| M0-15 일부 | 완료 | `.github/CODEOWNERS`(`* @boomer2`, Stefan 계정인지 확인 필요) |
-| 나머지 | 대기 | 다음 권장: M0-04 데이터 레지스트리 |
+| M0-04 데이터 레지스트리 | **완료(로컬)** | `game/core/data_registry.gd` + `Data` 오토로드, 테스트 11개(픽스처 4종), 헤드리스 부팅 시 데이터 오류면 종료 코드 1 |
+| M0-15 일부 | 완료 | `.github/CODEOWNERS`(`* @boomer2`, Stefan 계정 확인됨 2026-11-19) |
+| 번역 키 | 보강 | 데이터 이름·설명 키 36개를 4개 언어로 추가(AI 번역), 검증 경고는 글리프 검사 생략 1개만 |
+| 나머지 | 대기 | 다음 권장: M0-06 결정론적 RNG(또는 M0-05 검증 이중화 마무리) |
+
+저장소 업로드: Stefan 결정(2026-11-19)으로 **M0가 끝날 때까지 로컬 커밋만**, 끝나면 한 번에 올려요.
 
 Godot 실행 파일은 저장소 밖(`/workspace/tools/godot/`, AI 어시스턴트 컴퓨터)에 둬요. 로컬에서는 `GODOT=<경로> tools/run_tests.sh`.
 
@@ -108,6 +112,7 @@ burnfold/
 ### M0-04 데이터 레지스트리(DataRegistry)
 - 설명: `game/core/data_registry.gd`. 시작 시 `data/*.json`을 읽어 id로 조회(`get_item("weapons", "rail_light")`). `_meta.schema_version` 확인.
 - 완료 조건: 8개 데이터 파일을 모두 읽음. 없는 id 조회 시 명확한 오류. 단위 테스트 5개 이상.
+- 구현 메모(2026-11-19 완료): `DataRegistry`(RefCounted, Node 의존 없음)가 파일 존재·JSON 파싱·`_meta.schema_version`·필수 필드·중복 id·참조(무기→시스템, 발주처→세력, 특성→종족)·확정값(계약 배율, 영입 가능 종족, 1턴 = 2초, 빈사 2턴, 비콘 250cr)을 검사. 오류 형식 `파일: 키: 이유`. 조회: `get_item`, `has_item`, `ids`, `get_doc`, 분류별 `weapon()`·`ship_system()`·`species()`·`crew_trait()`·`contract()`·`faction()`·`cqb_rules()`·`notoriety_rules()`. `Data` 오토로드는 시작 시 `res://data`를 읽고 오류를 `push_error`로 출력, 디버그에서는 assert로 멈추고 헤드리스(CI)에서는 종료 코드 1. 테스트 픽스처는 `tests/fixtures/`(Godot 가져오기 제외용 `.gdignore`). 내보내기 빌드에서 `data/*.json`을 포함하는 설정은 M1 내보내기 작업에서 확인.
 - 의존: M0-03 · 추정: 0.5일
 
 ### M0-05 데이터 검증 이중화
