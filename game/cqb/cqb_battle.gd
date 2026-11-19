@@ -125,7 +125,13 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 		if err != "":
 			return "squad[%d]: %s" % [i, err]
 	var counts: Dictionary = {}
-	for e: Dictionary in grid.spawns["enemies"]:
+	var foes: Array = grid.spawns["enemies"]
+	if setup.has("enemies"):
+		var err_e: String = _enemy_override(setup["enemies"])
+		if err_e != "":
+			return err_e
+		foes = _override_spawns(setup["enemies"])
+	for e: Dictionary in foes:
 		var etype: String = str(e["enemy"])
 		var def: Dictionary = reg.cqb_enemy(etype)
 		if def.is_empty():
@@ -141,6 +147,8 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 		u.target = bool(def["is_target"])
 		u.max_hp = int(def["max_hp"])
 		u.cell = e["cell"]
+		u.ai_profile = str(def["ai_profile"])
+		u.patrol = (e["patrol"] as Array[Vector2i]).duplicate()
 		var err: String = _add_unit(u, reg.species(u.species).get("modifiers", {}))
 		if err != "":
 			return err
@@ -148,6 +156,38 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 	first_aid_kits = int(rules["downed"]["first_aid_kits_per_squad"])
 	_begin_side(CqbUnit.Side.PLAYER)
 	return ""
+
+
+## Checks setup "enemies" (sim and test scenarios replace the map's enemy spawns):
+## [{"enemy": id, "cell": [x, y], "patrol": [[x, y], ...]}]. Cells must be walkable and free.
+func _enemy_override(list: Variant) -> String:
+	if not list is Array:
+		return "enemies must be an array"
+	var used: Dictionary = {}
+	for u: CqbUnit in units:
+		used[u.cell] = true
+	for i: int in (list as Array).size():
+		var e: Variant = list[i]
+		if not e is Dictionary or not _is_cell(e.get("cell")):
+			return "enemies[%d]: needs enemy and cell" % i
+		var c: Vector2i = CqbAction.cell(e["cell"])
+		if not grid.is_walkable(c) or used.has(c):
+			return "enemies[%d]: cell %s not walkable or taken" % [i, c]
+		used[c] = true
+		for pc: Variant in e.get("patrol", []):
+			if not _is_cell(pc) or not grid.is_walkable(CqbAction.cell(pc)):
+				return "enemies[%d]: bad patrol cell" % i
+	return ""
+
+
+func _override_spawns(list: Array) -> Array:
+	var out: Array = []
+	for e: Dictionary in list:
+		var patrol: Array[Vector2i] = []
+		for pc: Variant in e.get("patrol", []):
+			patrol.append(CqbAction.cell(pc))
+		out.append({"enemy": str(e.get("enemy", "")), "cell": CqbAction.cell(e["cell"]), "patrol": patrol})
+	return out
 
 
 func _add_unit(u: CqbUnit, mods: Dictionary) -> String:
@@ -416,6 +456,7 @@ func _begin_side(side: int, res: Dictionary = {}) -> void:
 			if u.hp == 0:
 				_on_zero_hp(u, res)
 	if side == CqbUnit.Side.ENEMY and not over:
+		_spot_checks(res)
 		_capture_checks(res)
 	for u: CqbUnit in units:
 		u.acted_this_turn = false
@@ -511,6 +552,7 @@ func _do_shoot(u: CqbUnit, target_id: String) -> Dictionary:
 		_apply_hit(t, res)
 	if t.side == CqbUnit.Side.ENEMY and not t.dead:
 		t.alerted = true
+		t.alert_cell = u.cell
 	res["alerted"] = _emit_noise(u.cell, "shot")
 	return res
 
@@ -566,6 +608,29 @@ func crew_sees(u: CqbUnit) -> bool:
 		if m.side == CqbUnit.Side.PLAYER and m.can_act() and CqbVision.can_see(grid, m.cell, u.cell, vision_range(m)):
 			return true
 	return false
+
+
+## Start of the enemy side (M1-08): enemies that can detect a crew member become alerted and remember the
+## nearest one's cell (distance, then setup order). Lives inside apply(end_turn) so replays match (T2).
+func _spot_checks(res: Dictionary) -> void:
+	for u: CqbUnit in units:
+		if u.side != CqbUnit.Side.ENEMY or not u.can_act():
+			continue
+		var best: CqbUnit = null
+		var best_d: int = 1 << 30
+		for m: CqbUnit in units:
+			if m.side != CqbUnit.Side.PLAYER or m.dead or not can_detect(u.id, m.id):
+				continue
+			var d: int = CqbVision.distance(u.cell, m.cell)
+			if d < best_d:
+				best = m
+				best_d = d
+		if best == null:
+			continue
+		if not u.alerted and res.has("bled"):
+			res["spotted"] = (res.get("spotted", []) as Array) + [u.id]
+		u.alerted = true
+		u.alert_cell = best.cell
 
 
 ## Start of the enemy side: restrained targets left alone try to slip free, then seen targets may surrender.
@@ -892,6 +957,7 @@ func _emit_noise(at: Vector2i, kind: String) -> Array[String]:
 	var ids: Array[String] = noise_targets(at, kind)
 	for id: String in ids:
 		unit(id).alerted = true
+		unit(id).alert_cell = at
 	return ids
 
 

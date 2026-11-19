@@ -155,8 +155,8 @@ func test_targets_surrender_only_when_alerted_and_seen() -> void:
 	var calm: CqbBattle = _battle(8)
 	var t: CqbUnit = calm.unit(TARGET)
 	t.cell = Vector2i(5, 2)
-	for i: int in 15:
-		_round(calm)
+	for i: int in 30:
+		calm._capture_checks({})   # the roll alone, without the M1-08 spot check that would alert it
 	assert_false(t.surrendered, "not alerted")
 	var hidden: CqbBattle = _battle(8)
 	hidden.unit(TARGET).alerted = true
