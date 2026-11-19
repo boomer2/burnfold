@@ -12,14 +12,18 @@ func before_each() -> void:
 	reg = DataRegistry.new()
 
 
-## Copies res://data/*.json to a temp dir, overlays the fixture folder, returns the temp dir path.
+## Copies res://data/*.json (+ cqb_maps/) to a temp dir, overlays the fixture folder, returns the temp dir path.
 func _fixture_dir(name: String) -> String:
 	var dst: String = TMP_ROOT.path_join(name)
 	DirAccess.make_dir_recursive_absolute(dst)
+	DirAccess.make_dir_recursive_absolute(dst.path_join(DataRegistry.MAP_DIR))
 	for src_dir: String in ["res://data", FIXTURES.path_join(name)]:
-		for file: String in DirAccess.get_files_at(src_dir):
-			if file.ends_with(".json"):
-				DirAccess.copy_absolute(src_dir.path_join(file), dst.path_join(file))
+		for sub: String in ["", DataRegistry.MAP_DIR]:
+			if not DirAccess.dir_exists_absolute(src_dir.path_join(sub)):
+				continue
+			for file: String in DirAccess.get_files_at(src_dir.path_join(sub)):
+				if file.ends_with(".json"):
+					DirAccess.copy_absolute(src_dir.path_join(sub).path_join(file), dst.path_join(sub).path_join(file))
 	return dst
 
 
@@ -34,7 +38,7 @@ func test_real_data_loads_without_errors() -> void:
 	var ok: bool = reg.load_dir("res://data")
 	assert_true(ok, "errors: %s" % str(reg.errors))
 	assert_eq(reg.errors.size(), 0)
-	assert_eq(reg.categories().size(), 6, "six item categories")
+	assert_eq(reg.categories().size(), 8, "eight item categories (M1-01: + cqb_weapons, cqb_enemies)")
 	assert_false(reg.cqb_rules().is_empty())
 	assert_false(reg.notoriety_rules().is_empty())
 
@@ -90,13 +94,13 @@ func test_missing_field_and_duplicate_id_are_reported() -> void:
 
 func test_schema_version_and_confirmed_values_are_enforced() -> void:
 	assert_false(reg.load_dir(_fixture_dir("data_bad_version")))
-	assert_true(_has_error("cqb_rules.json: _meta.schema_version", "expected 1"), str(reg.errors))
+	assert_true(_has_error("cqb_rules.json: _meta.schema_version", "expected 2"), str(reg.errors))
 	assert_true(_has_error("cqb_rules.json: recall_beacon.cost_cr", "must be 250"), str(reg.errors))
 
 
 func test_missing_directory_reports_every_file() -> void:
 	assert_false(reg.load_dir("res://tests/fixtures/does_not_exist"))
-	assert_eq(reg.errors.size(), 8, str(reg.errors))
+	assert_eq(reg.errors.size(), 11, str(reg.errors))  # 10 files + empty cqb_maps/
 	assert_true(_has_error("weapons.json: (file)", "missing file"))
 
 

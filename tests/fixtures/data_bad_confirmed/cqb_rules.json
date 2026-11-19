@@ -1,8 +1,9 @@
 {
   "_meta": {
     "schema": "cqb_rules",
-    "schema_version": 1,
-    "tuning": "TBD except fields marked confirmed"
+    "schema_version": 2,
+    "tuning": "TBD except fields marked confirmed",
+    "note": "v2 (M1-01): stance AP table (GDD ch.9, confirmed v1.2.9), 8-way movement, accuracy, body parts, 2 injury types, capture. Breach/decompression stay unused until M3."
   },
   "time": {
     "ship_seconds_per_cqb_turn": 3.0,
@@ -12,7 +13,23 @@
     "min_size": 1,
     "max_size": 4,
     "player_chooses_solo_or_squad": true,
-    "captain_can_join": true
+    "captain_can_join": true,
+    "threat_budget_pct": {
+      "1": 50,
+      "2": 80,
+      "3": 100,
+      "4": 120
+    },
+    "elite_extra_at_size": 4,
+    "solo_focus": {
+      "every_turns": 3,
+      "bonus_ap": 1
+    },
+    "captain_field_command": {
+      "bonus_ap": 1,
+      "uses_per_battle": 1,
+      "min_squad_size": 2
+    }
   },
   "grid": {
     "cell_px": 16,
@@ -20,13 +37,163 @@
     "cells_per_ship_tile": [
       4,
       4
+    ],
+    "max_map_cells": [
+      40,
+      22
+    ],
+    "legend": {
+      "#": "wall",
+      ".": "floor",
+      "D": "door",
+      "c": "cover",
+      "E": "exit"
+    },
+    "walkable": [
+      "floor",
+      "door",
+      "exit"
+    ],
+    "blocks_sight": [
+      "wall",
+      "door"
     ]
   },
-  "action_points": {
-    "per_turn": 4,
-    "move_cost": 1,
-    "shoot_cost": 2,
-    "reload_cost": 1
+  "movement": {
+    "diagonal": true,
+    "corner_cutting": false,
+    "diagonal_cost_cells": 1,
+    "confirmed": "v1.2.9"
+  },
+  "unit": {
+    "base_hp": 10
+  },
+  "stances": {
+    "default": "normal",
+    "change_only_at_turn_start": true,
+    "confirmed": "v1.2.9",
+    "items": [
+      {
+        "id": "stealth",
+        "name_key": "CQB_STANCE_STEALTH",
+        "ap_per_turn": 2,
+        "cells_per_ap": 1,
+        "detect_mult_pct": 50,
+        "accuracy_pct": 0,
+        "allows_interact": true,
+        "interact_ap_free": true
+      },
+      {
+        "id": "normal",
+        "name_key": "CQB_STANCE_NORMAL",
+        "ap_per_turn": 3,
+        "cells_per_ap": 2,
+        "detect_mult_pct": 100,
+        "accuracy_pct": 0,
+        "allows_interact": true,
+        "interact_ap_free": false
+      },
+      {
+        "id": "sprint",
+        "name_key": "CQB_STANCE_SPRINT",
+        "ap_per_turn": 4,
+        "cells_per_ap": 3,
+        "detect_mult_pct": 100,
+        "accuracy_pct": -20,
+        "allows_interact": false,
+        "interact_ap_free": false
+      }
+    ]
+  },
+  "action_costs": {
+    "reload": 1,
+    "first_aid": 1,
+    "restrain": 2,
+    "interact": 1,
+    "door_toggle": 1,
+    "hack": 2,
+    "wait": 0
+  },
+  "vision": {
+    "range_cells": 8,
+    "blackout_range_cells": 2
+  },
+  "noise": {
+    "shot_rooms": 1,
+    "explosion_rooms": 2,
+    "door_rooms": 0
+  },
+  "accuracy": {
+    "min_pct": 5,
+    "max_pct": 95,
+    "low_cover_pct": -25,
+    "range_penalty_pct_per_cell": -5
+  },
+  "body_parts": [
+    {
+      "id": "head",
+      "hit_weight": 10,
+      "injury": {
+        "vision_cells": -1,
+        "accuracy_pct": -10
+      }
+    },
+    {
+      "id": "torso",
+      "hit_weight": 40,
+      "injury": {
+        "bleed_per_turn": 1,
+        "max_ap": -1
+      }
+    },
+    {
+      "id": "left_arm",
+      "hit_weight": 12,
+      "injury": {
+        "accuracy_pct": -15,
+        "no_two_handed": true
+      }
+    },
+    {
+      "id": "right_arm",
+      "hit_weight": 12,
+      "injury": {
+        "accuracy_pct": -15,
+        "no_two_handed": true
+      }
+    },
+    {
+      "id": "left_leg",
+      "hit_weight": 13,
+      "injury": {
+        "no_sprint": true,
+        "cells_per_ap": -1
+      }
+    },
+    {
+      "id": "right_leg",
+      "hit_weight": 13,
+      "injury": {
+        "no_sprint": true,
+        "cells_per_ap": -1
+      }
+    }
+  ],
+  "injuries": {
+    "types": [
+      "bleed",
+      "fracture"
+    ],
+    "chance_pct_per_damage": 15,
+    "bleed_hp_per_turn": 1,
+    "mvp_note": "burn/shock/corrosion and severing come in the vertical slice"
+  },
+  "capture": {
+    "hp_threshold_pct": 25,
+    "surrender_base_pct": 20,
+    "restrain_ap": 2,
+    "escape_check_pct": 30,
+    "capture_only_warning_hp_pct": 40
   },
   "downed": {
     "turns_before_death": 3,
@@ -59,7 +226,8 @@
         "decompression_risk": true
       }
     ],
-    "harpoon_required_if_target_high_g": true
+    "harpoon_required_if_target_high_g": true,
+    "phase": "M3"
   },
   "decompression": {
     "mvp": true,
@@ -67,7 +235,8 @@
     "suffocation_damage_per_turn_no_suit": 2,
     "first_turn_push_cells_toward_breach": 1,
     "bulkhead_door_blocks": true,
-    "affects_capture_targets": true
+    "affects_capture_targets": true,
+    "phase": "M3"
   },
   "vacuum_suit": {
     "mvp_variants": 1,

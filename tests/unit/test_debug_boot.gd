@@ -49,9 +49,9 @@ func test_shows_build_data_and_seed() -> void:
 	assert_string_contains(_text("Build"), str(ProjectSettings.get_setting("application/config/version")))
 	assert_string_contains(_text("Build"), "4.7.2")
 	var reg: DataRegistry = get_tree().root.get_node("Data").registry
-	assert_eq(reg.file_count(), 8)
+	assert_eq(reg.file_count(), 11)  # 10 data files + 1 CQB map (M1-01)
 	assert_gt(reg.item_count(), 30)
-	assert_eq(_text("Data"), Localization.format(tr("UI_DEBUG_DATA_OK"), {"files": 8, "items": reg.item_count()}))
+	assert_eq(_text("Data"), Localization.format(tr("UI_DEBUG_DATA_OK"), {"files": reg.file_count(), "items": reg.item_count()}))
 	assert_string_contains(_text("SeedLabel"), str(_rng().rng.career_seed))
 	assert_string_contains(_text("Display"), "640x360")
 

@@ -7,6 +7,8 @@ extends RefCounted
 ## tests/fixtures/expected_errors.json (checked by test_data_registry.gd and tools/tests/).
 
 const SCHEMA_VERSION: int = 1
+## Files whose schema moved past 1 (M1-01: cqb_rules v2).
+const SCHEMA_VERSIONS: Dictionary = {"cqb_rules": 2}
 
 ## Files that hold an `items` array, and the fields every item must have.
 const ITEM_FILES: Dictionary = {
@@ -16,17 +18,24 @@ const ITEM_FILES: Dictionary = {
 	"crew_traits": ["id", "name_key", "desc_key", "polarity", "effects", "species_allowed", "mvp"],
 	"contracts": ["id", "name_key", "outcome_multipliers", "mvp"],
 	"factions": ["id", "name_key", "kind", "mvp"],
+	"cqb_weapons": ["id", "name_key", "class", "accuracy_pct", "optimal_range", "max_range", "damage", "ap_cost", "mag", "nonlethal", "two_handed", "mvp"],
+	"cqb_enemies": ["id", "name_key", "species", "weapon", "max_hp", "threat_cost", "ai_profile", "is_target", "mvp"],
 }
 ## Files that are a single rules object (no `items`), and their required top-level blocks.
 const RULE_FILES: Dictionary = {
 	"notoriety": ["range", "stages", "increases", "decreases", "inspection"],
-	"cqb_rules": ["time", "squad", "grid", "action_points", "downed", "recall_beacon", "breach", "decompression"],
+	"cqb_rules": ["time", "squad", "grid", "movement", "unit", "stances", "action_costs", "vision", "noise", "accuracy",
+		"body_parts", "injuries", "capture", "downed", "recall_beacon", "breach", "decompression"],
 }
+## One CQB map per file in data/cqb_maps/ (M1-01).
+const MAP_DIR: String = "cqb_maps"
+const MAP_FIELDS: Array[String] = ["id", "name_key", "rows", "rooms", "spawns"]
 ## Expected `_meta.schema` per file.
 const SCHEMA_NAMES: Dictionary = {
 	"ship_systems": "ship_system", "weapons": "weapon", "crew_species": "crew_species",
 	"crew_traits": "crew_trait", "contracts": "contract_type", "factions": "faction",
 	"notoriety": "notoriety_rules", "cqb_rules": "cqb_rules",
+	"cqb_weapons": "cqb_weapon", "cqb_enemies": "cqb_enemy",
 }
 ## Allowed values for enum fields (file -> field -> values). Keep in sync with docs/data_schema.md.
 const ENUMS: Dictionary = {
@@ -35,6 +44,8 @@ const ENUMS: Dictionary = {
 	"crew_species": {"speech": ["common", "common_no_humor", "common_with_interjections", "interjection_only", "pictograph_only"]},
 	"crew_traits": {"polarity": ["flavor", "mixed", "negative", "positive"]},
 	"factions": {"kind": ["government", "guild", "syndicate"]},
+	"cqb_weapons": {"class": ["carbine", "pistol", "shotgun", "stun"]},
+	"cqb_enemies": {"ai_profile": ["aggressive", "cautious", "target"]},
 }
 const KEY_FIELDS: Array[String] = ["name_key", "desc_key"]
 const MAX_ALIEN_SPAWN_PCT: int = 25  # GDD v0.8: aliens at most 20-25% of characters
@@ -45,6 +56,10 @@ const CONFIRMED_MULTIPLIERS: Dictionary = {
 	"kill_only": {"kill": 1.2},
 }
 const RECRUITABLE_SPECIES: Array[String] = ["human", "karmak", "silik", "turgan"]
+## Confirmed in GDD v1.2.9 (Stefan, M1 Q1/Q2/Q4). Stance -> [ap_per_turn, cells_per_ap].
+const CONFIRMED_STANCES: Dictionary = {"stealth": [2, 1], "normal": [3, 2], "sprint": [4, 3]}
+const CONFIRMED_TURGAN: Dictionary = {"first_part_injury_ignored_per_battle": 1, "move_cells_per_ap_delta": -1, "max_hp": 0}
+const BODY_PARTS: Array[String] = ["head", "left_arm", "left_leg", "right_arm", "right_leg", "torso"]
 
 static var _ID_RE: RegEx = RegEx.create_from_string("^[a-z][a-z0-9_]*$")
 static var _KEY_RE: RegEx = RegEx.create_from_string("^[A-Z][A-Z0-9_]*$")
@@ -54,6 +69,7 @@ var source_dir: String = ""
 
 var _docs: Dictionary = {}   # file stem -> full parsed Dictionary
 var _items: Dictionary = {}  # file stem -> { id -> item Dictionary }
+var _maps: Dictionary = {}   # map file stem -> parsed map Dictionary (data/cqb_maps/)
 
 
 ## Loads every required file from `dir_path` and validates it. Returns true when there are no errors.
@@ -61,6 +77,7 @@ func load_dir(dir_path: String) -> bool:
 	errors.clear()
 	_docs.clear()
 	_items.clear()
+	_maps.clear()
 	source_dir = dir_path
 	for stem: String in ITEM_FILES.keys() + RULE_FILES.keys():
 		_load_file(stem)
@@ -68,6 +85,7 @@ func load_dir(dir_path: String) -> bool:
 	_check_rules()
 	_check_references()
 	_check_confirmed_values()
+	_check_maps()
 	return errors.is_empty()
 
 
@@ -75,9 +93,9 @@ func is_valid() -> bool:
 	return errors.is_empty() and not _docs.is_empty()
 
 
-## Number of data files that parsed (8 when everything is present).
+## Number of data files that parsed (top-level files + map files).
 func file_count() -> int:
-	return _docs.size()
+	return _docs.size() + _maps.size()
 
 
 ## Total items across all item categories.
@@ -162,6 +180,30 @@ func cqb_rules() -> Dictionary:
 	return get_doc("cqb_rules")
 
 
+func cqb_weapon(id: String) -> Dictionary:
+	return get_item("cqb_weapons", id)
+
+
+func cqb_enemy(id: String) -> Dictionary:
+	return get_item("cqb_enemies", id)
+
+
+func cqb_map_ids() -> Array[String]:
+	var out: Array[String] = []
+	for k: String in _maps.keys():
+		out.append(k)
+	out.sort()
+	return out
+
+
+## Returns the map, or {} plus push_error when unknown.
+func cqb_map(id: String) -> Dictionary:
+	if not _maps.has(id):
+		push_error("DataRegistry: %s/%s.json not loaded" % [MAP_DIR, id])
+		return {}
+	return _maps[id]
+
+
 # --- loading and validation -------------------------------------------------------------
 
 func _err(stem: String, key: String, reason: String) -> void:
@@ -187,9 +229,10 @@ func _load_file(stem: String) -> void:
 	if not doc.has("_meta") or typeof(doc["_meta"]) != TYPE_DICTIONARY:
 		_err(stem, "_meta", "missing _meta object")
 	else:
+		var want: int = int(SCHEMA_VERSIONS.get(stem, SCHEMA_VERSION))
 		if typeof(doc["_meta"].get("schema_version")) != TYPE_FLOAT and typeof(doc["_meta"].get("schema_version")) != TYPE_INT \
-				or int(doc["_meta"]["schema_version"]) != SCHEMA_VERSION:
-			_err(stem, "_meta.schema_version", "expected %d, got %s" % [SCHEMA_VERSION, _fmt(doc["_meta"].get("schema_version"))])
+				or int(doc["_meta"]["schema_version"]) != want:
+			_err(stem, "_meta.schema_version", "expected %d, got %s" % [want, _fmt(doc["_meta"].get("schema_version"))])
 		if str(doc["_meta"].get("schema", "")) != SCHEMA_NAMES[stem]:
 			_err(stem, "_meta.schema", "expected '%s', got '%s'" % [SCHEMA_NAMES[stem], str(doc["_meta"].get("schema", ""))])
 
@@ -282,6 +325,13 @@ func _check_references() -> void:
 		for sp: Variant in _items["crew_traits"][id].get("species_allowed", []):
 			if str(sp) != "*" and not species_table.has(str(sp)):
 				_err("crew_traits", id + ".species_allowed", "unknown crew_species id '%s'" % str(sp))
+	var cqb_weapons: Dictionary = _items.get("cqb_weapons", {})
+	for id: String in (_items.get("cqb_enemies", {}) as Dictionary).keys():
+		var e: Dictionary = _items["cqb_enemies"][id]
+		if not species_table.has(str(e.get("species", ""))):
+			_err("cqb_enemies", id + ".species", "unknown crew_species id '%s'" % str(e.get("species", "")))
+		if not cqb_weapons.has(str(e.get("weapon", ""))):
+			_err("cqb_enemies", id + ".weapon", "unknown cqb_weapons id '%s'" % str(e.get("weapon", "")))
 
 
 func _check_confirmed_values() -> void:
@@ -319,3 +369,206 @@ func _check_confirmed_values() -> void:
 			_err("cqb_rules", "downed.turns_before_death", "must be 2 (confirmed v0.4)")
 		if int((cqb.get("recall_beacon", {}) as Dictionary).get("cost_cr", -1)) != 250:
 			_err("cqb_rules", "recall_beacon.cost_cr", "must be 250 (confirmed v0.4)")
+		var squad: Dictionary = cqb.get("squad", {})
+		if int(squad.get("min_size", -1)) != 1 or int(squad.get("max_size", -1)) != 4:
+			_err("cqb_rules", "squad", "must be min_size 1, max_size 4 (confirmed v0.2)")
+		var mv: Dictionary = cqb.get("movement", {})
+		if not (typeof(mv.get("diagonal")) == TYPE_BOOL and mv["diagonal"] == true) \
+				or not (typeof(mv.get("corner_cutting")) == TYPE_BOOL and mv["corner_cutting"] == false):
+			_err("cqb_rules", "movement", "must be diagonal true, corner_cutting false (confirmed v1.2.9)")
+		var by_id: Dictionary = {}
+		if typeof(cqb.get("stances")) == TYPE_DICTIONARY and typeof(cqb["stances"].get("items")) == TYPE_ARRAY:
+			for st: Variant in cqb["stances"]["items"]:
+				if typeof(st) == TYPE_DICTIONARY:
+					by_id[str((st as Dictionary).get("id", ""))] = st
+		for sid: String in CONFIRMED_STANCES.keys():
+			var want: Array = CONFIRMED_STANCES[sid]
+			var st: Dictionary = by_id.get(sid, {})
+			if int(st.get("ap_per_turn", -1)) != int(want[0]) or int(st.get("cells_per_ap", -1)) != int(want[1]):
+				_err("cqb_rules", "stances." + sid, "must be ap_per_turn %d, cells_per_ap %d (confirmed v1.2.9)" % [want[0], want[1]])
+		if cqb.has("body_parts"):
+			var part_ids: Array[String] = []
+			if typeof(cqb["body_parts"]) == TYPE_ARRAY:
+				for bp: Variant in cqb["body_parts"]:
+					if typeof(bp) == TYPE_DICTIONARY:
+						part_ids.append(str((bp as Dictionary).get("id", "")))
+			part_ids.sort()
+			if part_ids != BODY_PARTS:
+				_err("cqb_rules", "body_parts", "ids [%s] must be [%s] (GDD ch.9)" % [", ".join(part_ids), ", ".join(BODY_PARTS)])
+	var sp_table: Dictionary = _items.get("crew_species", {})
+	if _docs.has("crew_species") and sp_table.has("turgan"):
+		var mods: Dictionary = (sp_table["turgan"] as Dictionary).get("modifiers", {})
+		for k: String in CONFIRMED_TURGAN.keys():
+			if int(mods.get(k, -99)) != int(CONFIRMED_TURGAN[k]):
+				_err("crew_species", "turgan.modifiers", "must be first_part_injury_ignored_per_battle 1, move_cells_per_ap_delta -1, max_hp 0 (confirmed v1.2.9)")
+				break
+
+
+# --- CQB maps (M1-01), mirror of tools/data_rules.py _check_maps ------------------------
+
+static func _cell_str(c: Variant) -> String:
+	if typeof(c) == TYPE_ARRAY:
+		var parts: PackedStringArray = []
+		for v: Variant in c:
+			parts.append(_fmt(v))
+		return "[%s]" % ", ".join(parts)
+	return str(c)
+
+
+func _map_err(name: String, key: String, reason: String) -> void:
+	errors.append("%s/%s.json: %s: %s" % [MAP_DIR, name, key, reason])
+
+
+func _check_maps() -> void:
+	var dir: String = source_dir.path_join(MAP_DIR)
+	var names: Array[String] = []
+	if DirAccess.dir_exists_absolute(dir):
+		for f: String in DirAccess.get_files_at(dir):
+			if f.ends_with(".json"):
+				names.append(f.get_basename())
+	names.sort()
+	if names.is_empty():
+		errors.append("%s/: (dir): no map files" % MAP_DIR)
+		return
+	var grid: Dictionary = {}
+	if _docs.has("cqb_rules") and typeof(_docs["cqb_rules"].get("grid")) == TYPE_DICTIONARY:
+		grid = _docs["cqb_rules"]["grid"]
+	var legend: Dictionary = grid.get("legend", {}) if typeof(grid.get("legend")) == TYPE_DICTIONARY else {}
+	var walk_kinds: Array = grid.get("walkable", []) if typeof(grid.get("walkable")) == TYPE_ARRAY else []
+	var max_cells: Variant = grid.get("max_map_cells", [0, 0])
+	var enemies: Dictionary = _items.get("cqb_enemies", {})
+	for name: String in names:
+		var json: JSON = JSON.new()
+		if json.parse(FileAccess.get_file_as_string(dir.path_join(name + ".json"))) != OK:
+			_map_err(name, "(file)", "invalid JSON at line %d" % json.get_error_line())
+			continue
+		if typeof(json.data) != TYPE_DICTIONARY:
+			_map_err(name, "(file)", "top level must be an object")
+			continue
+		var doc: Dictionary = json.data
+		_maps[name] = doc
+		if typeof(doc.get("_meta")) != TYPE_DICTIONARY:
+			_map_err(name, "_meta", "missing _meta object")
+		else:
+			var sv: Variant = doc["_meta"].get("schema_version")
+			if (typeof(sv) != TYPE_FLOAT and typeof(sv) != TYPE_INT) or int(sv) != 1:
+				_map_err(name, "_meta.schema_version", "expected 1, got %s" % _fmt(sv))
+			if str(doc["_meta"].get("schema", "")) != "cqb_map":
+				_map_err(name, "_meta.schema", "expected 'cqb_map', got '%s'" % str(doc["_meta"].get("schema", "")))
+		var missing: bool = false
+		for f: String in MAP_FIELDS:
+			if not doc.has(f):
+				_map_err(name, "(map)", "missing field '%s'" % f)
+				missing = true
+		if doc.has("id") and str(doc["id"]) != name:
+			_map_err(name, "id", "'%s' must match the file name '%s'" % [str(doc["id"]), name])
+		if doc.has("name_key") and not _KEY_RE.search(str(doc["name_key"])):
+			_map_err(name, "name_key", "'%s' must be UPPER_SNAKE_CASE" % str(doc["name_key"]))
+		if missing or legend.is_empty():
+			continue
+		_check_map_shape(name, doc, legend, walk_kinds, max_cells, enemies)
+
+
+func _check_map_shape(name: String, doc: Dictionary, legend: Dictionary, walk_kinds: Array, max_cells: Variant, enemies: Dictionary) -> void:
+	var rows_v: Variant = doc["rows"]
+	var ok_rows: bool = typeof(rows_v) == TYPE_ARRAY and not (rows_v as Array).is_empty()
+	if ok_rows:
+		for r: Variant in rows_v:
+			if typeof(r) != TYPE_STRING:
+				ok_rows = false
+	if not ok_rows:
+		_map_err(name, "rows", "must be a non-empty list of strings")
+		return
+	var rows: Array = rows_v
+	var w: int = (rows[0] as String).length()
+	var h: int = rows.size()
+	var uneven: bool = false
+	for i: int in h:
+		if (rows[i] as String).length() != w:
+			_map_err(name, "rows[%d]" % i, "length %d != %d" % [(rows[i] as String).length(), w])
+			uneven = true
+	if uneven:
+		return
+	if typeof(max_cells) == TYPE_ARRAY and (max_cells as Array).size() == 2 \
+			and (w > int(max_cells[0]) or h > int(max_cells[1])):
+		_map_err(name, "rows", "size %dx%d exceeds %sx%s" % [w, h, _fmt(max_cells[0]), _fmt(max_cells[1])])
+	for y: int in h:
+		var r: String = rows[y]
+		for x: int in w:
+			if not legend.has(r[x]):
+				_map_err(name, "rows[%d]" % y, "unknown cell '%s' at x=%d" % [r[x], x])
+				break
+	var kinds: Dictionary = {}  # Vector2i -> kind
+	for y: int in h:
+		var r: String = rows[y]
+		for x: int in w:
+			kinds[Vector2i(x, y)] = str(legend.get(r[x], "wall"))
+	var border_ok: bool = true
+	for c: Vector2i in kinds.keys():
+		if (c.x == 0 or c.y == 0 or c.x == w - 1 or c.y == h - 1) and kinds[c] != "wall":
+			border_ok = false
+	if not border_ok:
+		_map_err(name, "rows", "border must be wall")
+	if not kinds.values().has("exit"):
+		_map_err(name, "rows", "no exit cell")
+	var walk: Array[Vector2i] = []
+	for y: int in h:
+		for x: int in w:
+			if str(kinds[Vector2i(x, y)]) in walk_kinds:
+				walk.append(Vector2i(x, y))
+	if not walk.is_empty():
+		var seen: Dictionary = {walk[0]: true}
+		var todo: Array[Vector2i] = [walk[0]]
+		while not todo.is_empty():
+			var c: Vector2i = todo.pop_back()
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var n: Vector2i = c + d
+				if not seen.has(n) and kinds.has(n) and str(kinds[n]) in walk_kinds:
+					seen[n] = true
+					todo.append(n)
+		if seen.size() != walk.size():
+			_map_err(name, "rows", "%d walkable cells not connected to the rest" % (walk.size() - seen.size()))
+	if typeof(doc["rooms"]) == TYPE_ARRAY:
+		for room: Variant in doc["rooms"]:
+			var rd: Dictionary = room if typeof(room) == TYPE_DICTIONARY else {}
+			var rect: Variant = rd.get("rect", [])
+			var inside: bool = typeof(rect) == TYPE_ARRAY and (rect as Array).size() == 4
+			if inside:
+				inside = int(rect[0]) >= 1 and int(rect[1]) >= 1 and int(rect[0]) + int(rect[2]) <= w - 1 and int(rect[1]) + int(rect[3]) <= h - 1
+			if not inside:
+				_map_err(name, "rooms." + str(rd.get("id", "")), "rect outside map")
+	var sp: Dictionary = doc["spawns"] if typeof(doc["spawns"]) == TYPE_DICTIONARY else {}
+	var used: Dictionary = {}
+	var players: Array = sp.get("player", []) if typeof(sp.get("player")) == TYPE_ARRAY else []
+	for i: int in players.size():
+		if not _walkable(players[i], kinds, walk_kinds):
+			_map_err(name, "spawns.player[%d]" % i, "cell %s is not walkable" % _cell_str(players[i]))
+		_use_cell(name, players[i], used)
+	var foes: Array = sp.get("enemies", []) if typeof(sp.get("enemies")) == TYPE_ARRAY else []
+	for i: int in foes.size():
+		var e: Dictionary = foes[i] if typeof(foes[i]) == TYPE_DICTIONARY else {}
+		if not enemies.has(str(e.get("enemy", ""))):
+			_map_err(name, "spawns.enemies[%d].enemy" % i, "unknown cqb_enemies id '%s'" % str(e.get("enemy", "")))
+		if not _walkable(e.get("cell"), kinds, walk_kinds):
+			_map_err(name, "spawns.enemies[%d]" % i, "cell %s is not walkable" % _cell_str(e.get("cell")))
+		_use_cell(name, e.get("cell"), used)
+		var patrol: Array = e.get("patrol", []) if typeof(e.get("patrol")) == TYPE_ARRAY else []
+		for j: int in patrol.size():
+			if not _walkable(patrol[j], kinds, walk_kinds):
+				_map_err(name, "spawns.enemies[%d].patrol[%d]" % [i, j], "cell %s is not walkable" % _cell_str(patrol[j]))
+
+
+static func _walkable(c: Variant, kinds: Dictionary, walk_kinds: Array) -> bool:
+	if typeof(c) != TYPE_ARRAY or (c as Array).size() != 2:
+		return false
+	var v: Vector2i = Vector2i(int(c[0]), int(c[1]))
+	return kinds.has(v) and str(kinds[v]) in walk_kinds
+
+
+func _use_cell(name: String, c: Variant, used: Dictionary) -> void:
+	if typeof(c) != TYPE_ARRAY:
+		return
+	var key: String = _cell_str(c)
+	if used.has(key):
+		_map_err(name, "spawns", "cell %s used twice" % key)
+	used[key] = true

@@ -1,4 +1,4 @@
-# Burnfold — 데이터 스키마 (schema_version 1, M0 초안)
+# Burnfold — 데이터 스키마 (schema_version 1, cqb_rules 2 — M0 초안 + M1-01)
 
 모든 게임 내용은 `data/*.json`과 `localization/*.csv`에 있어요. 코드는 이 파일을 읽기만 하고 숫자를 하드코딩하지 않아요.
 검증: `python3 tools/validate_data.py` (Python, CI) + Godot `DataRegistry`(게임 시작 시). 두 검증기는 같은 오류를 내야 해요(아래 '검증 규칙').
@@ -24,14 +24,14 @@
 | 규칙 | 오류 예 |
 |---|---|
 | 파일 없음·JSON 문법·최상위 객체 | `weapons.json: (file): invalid JSON at line 3` |
-| `_meta.schema_version` = 1, `_meta.schema` = 파일별 이름 | `notoriety.json: _meta.schema: expected 'notoriety_rules', got 'notoriety'` |
+| `_meta.schema_version` = 1(`cqb_rules`만 2), `_meta.schema` = 파일별 이름 | `notoriety.json: _meta.schema: expected 'notoriety_rules', got 'notoriety'` |
 | 필수 필드, 중복 id, id는 소문자 snake_case | `factions.json: quiet_hand: missing field 'kind'` |
 | enum 값(위 표) | `weapons.json: rail_light.type: 'laser' not one of emp_torpedo, railgun, torpedo` |
 | `name_key`·`desc_key`는 대문자 snake_case | `crew_traits.json: steady_hands.name_key: ... must be UPPER_SNAKE_CASE` |
 | `power_per_level` 길이 = `max_level` | `ship_systems.json: ecm.power_per_level: length 2 != max_level 3` |
 | 규칙 파일 필수 블록 | `cqb_rules.json: downed: missing block` |
-| 참조: 무기→시스템, 발주처→세력, 특성→종족 | `weapons.json: rail_light.system: unknown ship_systems id 'x'` |
-| 확정값: 계약 배율, 1턴 = 2.0초, 빈사 2턴, 비콘 250cr, 영입 종족 4개 | `cqb_rules.json: recall_beacon.cost_cr: must be 250 (confirmed v0.4)` |
+| 참조: 무기→시스템, 발주처→세력, 특성→종족, CQB 적→종족·개인 화기, 맵 스폰→CQB 적 | `weapons.json: rail_light.system: unknown ship_systems id 'x'` |
+| 확정값: 계약 배율, 1턴 = 2.0초, 빈사 2턴, 비콘 250cr, 영입 종족 4개, 분대 1~4인, 자세표·8방향·투르간 특성(v1.2.9), 부위 6개 | `cqb_rules.json: recall_beacon.cost_cr: must be 250 (confirmed v0.4)` |
 | 외계 종족 등장 비중 25% 이하 | `crew_species.json: spawn_weight: aliens are 33% of spawns, max 25% (GDD v0.8)` |
 
 ## ship_systems.json — 함선 시스템 (`schema: ship_system`)
@@ -143,21 +143,60 @@
 | decreases[] | `id`, `delta` 또는 `cost_cr_per_point`, `mvp`, `phase`, `decision` | 행정청 계약 성공 -3(v1.2, MVP), 뇌물 기록 세탁 1점당 20cr(v1.2, 버티컬 슬라이스), 사면 계약 -15, 라이벌 인계 -10 |
 | inspection | `base_chance_pct`, `registered_jump_add_pct`, `per_notoriety_point_add_pct`, `max_chance_pct` | 검문 확률 공식 |
 
-## cqb_rules.json — CQB 규칙 (`schema: cqb_rules`)
+## cqb_rules.json — CQB 규칙 (`schema: cqb_rules`, schema_version 2, M1-01)
 
 | 블록 | 주요 필드 | 상태 |
 |---|---|---|
 | time | `ship_seconds_per_cqb_turn` = 2.0 | 확정 v0.2 |
-| squad | `min_size` 1, `max_size` 4, `captain_can_join` | 확정 |
-| grid | `cell_px` 16, `ship_tile_px` 64 | 확정 |
-| action_points | `per_turn`, `move_cost`, `shoot_cost`, `reload_cost` | TBD |
+| squad | `min_size` 1, `max_size` 4, `captain_can_join`, `threat_budget_pct`(1~4인: 50/80/100/120), `elite_extra_at_size` 4, `solo_focus`(3턴마다 +1AP), `captain_field_command`(교전당 1회 +1AP, 2인 이상) | 인원 확정, 나머지 TBD |
+| grid | `cell_px` 16, `ship_tile_px` 64, `max_map_cells` [40, 22], `legend`(`#` wall, `.` floor, `D` door, `c` cover, `E` exit), `walkable`(floor·door·exit), `blocks_sight`(wall·닫힌 door) | 셀 크기 확정, 나머지 TBD |
+| movement | `diagonal` true, `corner_cutting` false, `diagonal_cost_cells` 1 | 확정 v1.2.9 (Q4) |
+| unit | `base_hp` | TBD |
+| stances | `default`, `change_only_at_turn_start`, `items[]`: id, name_key, `ap_per_turn`, `cells_per_ap`, `detect_mult_pct`, `accuracy_pct`, `allows_interact`, `interact_ap_free` | AP·칸 확정 v1.2.9 (Q1: 은밀 2/1, 보통 3/2, 질주 4/3) |
+| action_costs | `reload`, `first_aid`, `restrain`, `interact`, `door_toggle`, `hack`, `wait` (사격은 무기 `ap_cost`) | TBD |
+| vision · noise | `range_cells`, `blackout_range_cells` · `shot_rooms`, `explosion_rooms`, `door_rooms` | TBD |
+| accuracy | `min_pct` 5, `max_pct` 95, `low_cover_pct`, `range_penalty_pct_per_cell` | TBD |
+| body_parts | 6개(head, torso, left/right_arm, left/right_leg): `hit_weight`, `injury` 효과 | 부위 6개 확정(9장), 수치 TBD |
+| injuries | `types` [bleed, fracture], `chance_pct_per_damage`, `bleed_hp_per_turn` | M1 범위 2종 |
+| capture | `hp_threshold_pct` 25, `surrender_base_pct`, `restrain_ap` 2, `escape_check_pct`, `capture_only_warning_hp_pct` | TBD(25%·2AP는 기획서 값) |
 | downed | `turns_before_death` = 2 | 확정 v0.4 |
 | recall_beacon | `cost_cr` = 250 | 확정 v0.4 |
-| breach | `entries[]`: `airlock`, `hull_cut`(2턴, 방 선택, 감압 위험) | MVP |
-| decompression | `pressure_to_zero_turns`, `suffocation_damage_per_turn_no_suit`, `first_turn_push_cells_toward_breach` | MVP, 수치 TBD |
-| vacuum_suit | `mvp_variants` 1, `air_turns` | MVP |
-| zero_g | `phase: vertical_slice` | v1.0 결정 |
-| high_g_combat | `threshold_g`, `move_ap_add`, `accuracy_pct` | MVP 이후 |
+| breach · decompression · vacuum_suit | 진입 2종, 감압 2턴, 슈트 1종 | MVP, **M3에서 사용**(Q3) |
+| zero_g · high_g_combat | 무중력, 6G 이상 | 버티컬 슬라이스 |
+
+v1 → v2: `action_points` 블록 삭제(자세표로 대체), 위 블록 추가.
+
+## cqb_weapons.json — 개인 화기 (`schema: cqb_weapon`, M1-01)
+
+| 필드 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| id, name_key | string | ✔ | `CQB_WPN_*_NAME` |
+| class | enum | ✔ | `pistol` / `carbine` / `shotgun` / `stun` |
+| accuracy_pct | int | ✔ | 기본 명중 % |
+| optimal_range, max_range | int | ✔ | 셀 |
+| damage, ap_cost, mag | int | ✔ | 피해, 사격 AP, 탄창 |
+| nonlethal, two_handed, mvp | bool | ✔ | 비살상(기절 피해), 양손 |
+
+## cqb_enemies.json — CQB 적 원형 (`schema: cqb_enemy`, M1-01)
+
+| 필드 | 형식 | 필수 | 설명 |
+|---|---|---|---|
+| id, name_key | string | ✔ | `CQB_ENEMY_*_NAME` |
+| species | string | ✔ | `crew_species.id` |
+| weapon | string | ✔ | `cqb_weapons.id` |
+| max_hp, threat_cost | int | ✔ | 위협 예산 비용 |
+| ai_profile | enum | ✔ | `aggressive` / `cautious` / `target` |
+| is_target, mvp | bool | ✔ | 현상금 목표 여부 |
+
+## cqb_maps/*.json — CQB 맵 (`schema: cqb_map`, M1-01)
+
+파일 하나 = 맵 하나, `id`는 파일 이름과 같아야 해요. 셀 좌표는 `[x, y]`, 왼쪽 위가 원점.
+
+| 필드 | 설명 | 검사 |
+|---|---|---|
+| rows | 셀 문자열 행(`cqb_rules.grid.legend`) | 행 길이 같음, 크기 ≤ `max_map_cells`, 모르는 글자 없음, 테두리 벽, 탈출구 ≥1, 걸을 수 있는 셀이 모두 이어짐 |
+| rooms | `[{id, rect: [x, y, w, h]}]`(내부 영역) | 맵 안쪽 |
+| spawns | `player: [[x, y]...]`, `enemies: [{enemy, cell, patrol: [[x, y]...]}]` | 걸을 수 있는 셀, 적 id 존재, 같은 셀 중복 금지 |
 
 ## localization/strings.csv — 번역 문자열
 
