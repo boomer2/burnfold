@@ -1,0 +1,33 @@
+{
+  "_comment": "M1-02 grid fixtures. Same shape as data/cqb_maps/*.json; legend from data/cqb_rules.json.",
+  "open_room": {
+    "id": "open_room",
+    "rows": ["#######", "#.....#", "#.....#", "#.....#", "#E....#", "#######"],
+    "rooms": [{"id": "hall", "rect": [1, 1, 5, 4]}],
+    "spawns": {"player": [[1, 1]], "enemies": []}
+  },
+  "corner": {
+    "id": "corner",
+    "rows": ["#####", "#..##", "#.#.#", "#...#", "#E..#", "#####"],
+    "rooms": [{"id": "hall", "rect": [1, 1, 3, 4]}],
+    "spawns": {"player": [[1, 1]], "enemies": []}
+  },
+  "two_rooms": {
+    "id": "two_rooms",
+    "rows": ["#########", "#E..#...#", "#...D...#", "#...#...#", "#########"],
+    "rooms": [{"id": "west", "rect": [1, 1, 3, 3]}, {"id": "east", "rect": [5, 1, 3, 3]}],
+    "spawns": {"player": [[1, 2]], "enemies": [{"enemy": "syndicate_thug", "cell": [7, 2], "patrol": [[6, 1]]}]}
+  },
+  "uneven": {
+    "id": "uneven",
+    "rows": ["#####", "#E.#", "#####"],
+    "rooms": [],
+    "spawns": {"player": [], "enemies": []}
+  },
+  "unknown_cell": {
+    "id": "unknown_cell",
+    "rows": ["#####", "#E?.#", "#####"],
+    "rooms": [],
+    "spawns": {"player": [], "enemies": []}
+  }
+}
