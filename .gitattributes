@@ -1,0 +1,9 @@
+# Same bytes on every OS (M0-13: the sim report hashes data files; Godot/GUT/CSV also expect LF).
+* text=auto eol=lf
+*.otf binary
+*.ttf binary
+*.png binary
+*.jpg binary
+*.wav binary
+*.ogg binary
+*.zip binary

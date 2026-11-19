@@ -1,0 +1,27 @@
+{
+  "_comment": "M0-13 golden: the short sim (seeds 1..5 x 50 contracts + 10-day economy) on the frozen data copy in data/ must give exactly this summary_hash on every machine (box, CI runner, Windows, macOS). Change it only on purpose (sim code or RNG changed): tools/sim.sh golden prints the new value.",
+  "options": {
+    "mode": "short",
+    "data": "res://tests/fixtures/sim_golden/data"
+  },
+  "data_sha256": "80683f81670d43a8783168f4057d9390ea34e2d61dfb13104a3382a3907fbe64",
+  "summary_hash": "69ce381c4c5f425381beaf16e572ae7a1825bdca3c7ce777382ce2fa9acdc01d",
+  "aggregate": {
+    "economy_bankrupt_seeds": 0,
+    "outcomes": {
+      "capture": 96,
+      "destroy": 40,
+      "failed": 43,
+      "kill": 71
+    },
+    "seed_mean_payout": {
+      "max": 318,
+      "mean": 272,
+      "min": 239,
+      "p10": 239,
+      "p50": 259,
+      "p90": 289,
+      "total": 1362
+    }
+  }
+}
