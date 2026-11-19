@@ -13,6 +13,7 @@
 | M0-03 GUT·헤드리스 러너 | **완료(로컬)** | GUT 9.7.1, `tools/run_tests.sh`, 스모크 테스트 5개 통과, 실패 시 종료 코드 1 확인 |
 | M0-04 데이터 레지스트리 | **완료(로컬)** | `game/core/data_registry.gd` + `Data` 오토로드, 테스트 11개(픽스처 4종), 헤드리스 부팅 시 데이터 오류면 종료 코드 1 |
 | M0-06 결정론적 RNG | **완료(로컬)** | `SeededRng`(game/core/rng.gd), 스트림 6개, 상태 JSON 저장·복원, 전역 randi() 금지 검사 테스트. 테스트 10개 |
+| M0-07 게임 시간 유틸 | **완료(로컬)** | `GameTime`(game/core/time.gd), 턴 길이는 cqb_rules.json에서 읽음, 일시 정지, 상태 저장. 테스트 7개 |
 | M0-15 일부 | 완료 | `.github/CODEOWNERS`(`* @boomer2`, Stefan 계정 확인됨 2026-11-19) |
 | 번역 키 | 보강 | 데이터 이름·설명 키 36개를 4개 언어로 추가(AI 번역), 검증 경고는 글리프 검사 생략 1개만 |
 | 나머지 | 대기 | 다음 권장: M0-06 결정론적 RNG(또는 M0-05 검증 이중화 마무리) |
@@ -130,6 +131,7 @@ burnfold/
 ### M0-07 게임 시간 유틸
 - 설명: `game/core/time.gd`. CQB 턴 ↔ 함선 초 변환(1턴 = 2.0초, `cqb_rules.json`에서 읽음), 일시 정지 상태.
 - 완료 조건: 변환 단위 테스트, 값이 데이터 파일에서 옴(하드코딩 금지).
+- 구현 메모(2026-11-19 완료): 클래스 이름 `GameTime`(Godot 내장 `Time`과 구분). `configure(cqb_rules)`로 턴 길이를 받고, 없으면 오류. `turns_to_seconds`·`seconds_to_turns`·`whole_turns_in`(내림), `advance(delta)`는 일시 정지 중 멈춤, `step_cqb_turn()`은 일시 정지와 무관하게 함선 시간을 한 턴만큼 진행. `GameClock` 오토로드가 `Data`에서 설정(오토로드 순서 Data → GameClock). 테스트에서 3.0초 규칙을 넣으면 변환이 바뀌는 것으로 하드코딩이 없음을 확인.
 - 의존: M0-04 · 추정: 0.25일
 
 ### M0-08 저장 시스템 스텁
