@@ -20,6 +20,8 @@ var side_to_act: int = CqbUnit.Side.PLAYER
 var over: bool = false              # set by the win/lose rules in M1-07
 var action_log: Array[Dictionary] = []
 var field_command_uses_left: int = 0
+var result: String = ""             # "" while running; "captain_dead" (M1-06). M1-07 adds the other outcomes
+var first_aid_kits: int = 0          # shared by the player's squad (data downed.first_aid_kits_per_squad)
 var blackout: bool = false          # power out: vision drops to vision.blackout_range_cells (M3 links it to the ship)
 
 var _by_id: Dictionary = {}          # id -> CqbUnit
@@ -127,6 +129,7 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 		if err != "":
 			return err
 	field_command_uses_left = int(squad_rules["captain_field_command"]["uses_per_battle"])
+	first_aid_kits = int(rules["downed"]["first_aid_kits_per_squad"])
 	_begin_side(CqbUnit.Side.PLAYER)
 	return ""
 
@@ -172,7 +175,7 @@ func stance_def(stance_id: String) -> Dictionary:
 
 ## AP a unit gets at the start of this turn in its current stance, with solo focus and field command.
 func turn_ap(u: CqbUnit) -> int:
-	var ap: int = int(stance_def(u.stance)["ap_per_turn"])
+	var ap: int = maxi(1, int(stance_def(u.stance)["ap_per_turn"]) + int(injury_effects(u)["max_ap"]))
 	if u.side != CqbUnit.Side.PLAYER:
 		return ap
 	var sq: Dictionary = rules["squad"]
@@ -184,9 +187,10 @@ func turn_ap(u: CqbUnit) -> int:
 	return ap
 
 
-## Cells one AP buys: stance cells_per_ap + species delta (Turgan -1), never below 1 (so stealth stays 1).
+## Cells one AP buys: stance cells_per_ap + species delta (Turgan -1) + leg fractures (-1 each), never below 1.
 func cells_per_ap(u: CqbUnit) -> int:
-	return maxi(1, int(stance_def(u.stance)["cells_per_ap"]) + u.move_cells_per_ap_delta)
+	return maxi(1, int(stance_def(u.stance)["cells_per_ap"]) + u.move_cells_per_ap_delta
+			+ int(injury_effects(u)["cells_per_ap"]))
 
 
 ## Cells taken by other living units (downed and restrained bodies still block).
@@ -274,6 +278,8 @@ func _apply(a: Dictionary) -> Dictionary:
 			return _do_shoot(u, str(a.get("target", "")))
 		CqbAction.RELOAD:
 			return _do_reload(u)
+		CqbAction.FIRST_AID:
+			return _do_first_aid(u, str(a.get("target", "")))
 	return _refuse(CqbAction.R_UNKNOWN_KIND)
 
 
@@ -293,6 +299,8 @@ func _do_stance(u: CqbUnit, stance_id: String) -> Dictionary:
 		return _refuse(CqbAction.R_STANCE_LOCKED)
 	if stance_id == u.stance:
 		return _refuse(CqbAction.R_SAME_STANCE)
+	if not stance_allowed(u, stance_id):
+		return _refuse(CqbAction.R_LEG_INJURED)
 	u.stance = stance_id
 	u.ap = turn_ap(u)
 	u.move_left = 0
@@ -353,23 +361,51 @@ func _do_field_command(u: CqbUnit) -> Dictionary:
 
 
 func _end_side() -> Dictionary:
+	var res: Dictionary = {"ok": true, "reason": "", "ap_spent": 0, "bled": {},
+			"downed_units": [] as Array[String], "dead_units": [] as Array[String]}
 	if side_to_act == CqbUnit.Side.PLAYER:
-		_begin_side(CqbUnit.Side.ENEMY)
-		return {"ok": true, "reason": "", "ap_spent": 0}
+		_begin_side(CqbUnit.Side.ENEMY, res)
+		return res
 	var secs: float = time.step_cqb_turn()
 	var ended: int = turn
+	_count_down_downed(ended, res)
 	turn += 1
-	_begin_side(CqbUnit.Side.PLAYER)
+	_begin_side(CqbUnit.Side.PLAYER, res)
+	res["turn_ended"] = ended
+	res["ship_seconds"] = secs
 	turn_ended.emit(ended, secs)
-	return {"ok": true, "reason": "", "ap_spent": 0, "turn_ended": ended, "ship_seconds": secs}
+	return res
 
 
-func _begin_side(side: int) -> void:
+## Start of a side's turn: bleeding first (M1-06), then stance checks and fresh AP.
+func _begin_side(side: int, res: Dictionary = {}) -> void:
 	side_to_act = side
+	for u: CqbUnit in units:
+		if u.side != side or u.dead or u.downed:
+			continue
+		var bleed: int = int(injury_effects(u)["bleed_per_turn"])
+		if bleed > 0 and not over:
+			u.hp = maxi(0, u.hp - bleed)
+			if res.has("bled"):
+				res["bled"][u.id] = bleed
+			if u.hp == 0:
+				_on_zero_hp(u, res)
 	for u: CqbUnit in units:
 		u.acted_this_turn = false
 		u.move_left = 0
+		if u.side == side and u.can_act() and not stance_allowed(u, u.stance):
+			u.stance = str(rules["stances"]["default"])
 		u.ap = turn_ap(u) if u.side == side and u.can_act() else 0
+
+
+## End of a full turn: downed units that went down before this turn lose one turn; at 0 they die.
+## Down in turn T -> alive through turns T+1 and T+2, dead at the end of T+2 unless treated (confirmed 2 turns).
+func _count_down_downed(ended: int, res: Dictionary) -> void:
+	for u: CqbUnit in units:
+		if u.downed and not u.dead and u.downed_turn < ended:
+			u.downed_turns_left -= 1
+			if u.downed_turns_left <= 0:
+				_kill(u, res)
 
 
 ## --- Shooting (M1-05) ---
@@ -378,9 +414,9 @@ func weapon_def(u: CqbUnit) -> Dictionary:
 	return _weapons.get(u.weapon, {})
 
 
-## Accuracy change from injuries; M1-06 fills it in.
-func injury_accuracy_pct(_u: CqbUnit) -> int:
-	return 0
+## Accuracy change from injuries (head -10, each arm -15).
+func injury_accuracy_pct(u: CqbUnit) -> int:
+	return int(injury_effects(u)["accuracy_pct"])
 
 
 ## Read-only check + hit chance, shared by the screen (tooltip), the enemy AI and the bot.
@@ -414,6 +450,8 @@ func preview_shot(shooter_id: String, target_id: String) -> Dictionary:
 
 ## First reason a shot cannot be taken, or "".
 func _shot_blocker(u: CqbUnit, t: CqbUnit, w: Dictionary, d: int) -> String:
+	if bool(w["two_handed"]) and bool(injury_effects(u)["no_two_handed"]):
+		return CqbAction.R_ARM_INJURED
 	if u.ammo <= 0:
 		return CqbAction.R_NO_AMMO
 	if d > int(w["max_range"]):
@@ -448,16 +486,107 @@ func _do_shoot(u: CqbUnit, target_id: String) -> Dictionary:
 	return res
 
 
-## Applies a resolved hit to the target and fills res (dead_units ...). M1-06 adds injuries and the downed state.
+## Applies a resolved hit to the target and fills res: injury, injury_ignored, downed_units, dead_units.
+## A hit on a downed unit kills it. A hit that leaves HP above 0 may injure the hit part (M1-06).
 func _apply_hit(t: CqbUnit, res: Dictionary) -> void:
 	var dmg: int = int(res["damage"])
+	res["injury"] = {}
+	res["injury_ignored"] = false
+	res["downed_units"] = [] as Array[String]
 	if res["nonlethal"]:
 		t.stun += dmg
 		return
+	if t.downed:
+		_kill(t, res)
+		return
 	t.hp = maxi(0, t.hp - dmg)
 	if t.hp == 0:
-		t.dead = true
-		(res["dead_units"] as Array[String]).append(t.id)
+		_on_zero_hp(t, res)
+		return
+	var kind: String = CqbInjuries.roll(rng, rules["injuries"], dmg)
+	if kind == "":
+		return
+	if t.injury_ignores_left > 0:
+		t.injury_ignores_left -= 1
+		res["injury_ignored"] = true
+		return
+	var inj: Dictionary = {"part": str(res["part"]), "type": kind, "stabilized": false}
+	t.injuries.append(inj)
+	res["injury"] = inj.duplicate()
+
+
+## --- Injuries, downed state, first aid (M1-06) ---
+
+func injury_effects(u: CqbUnit) -> Dictionary:
+	return CqbInjuries.effects(u.injuries, rules["body_parts"], rules["injuries"])
+
+
+## Sprint needs both legs whole.
+func stance_allowed(u: CqbUnit, stance_id: String) -> bool:
+	return not (stance_id == "sprint" and bool(injury_effects(u)["no_sprint"]))
+
+
+## Captain and crew go down for downed.turns_before_death turns (data downed.applies_to); everyone else dies.
+func can_go_down(u: CqbUnit) -> bool:
+	if u.side != CqbUnit.Side.PLAYER:
+		return false
+	var applies: Array = rules["downed"]["applies_to"]
+	return applies.has("captain" if u.captain else "crew")
+
+
+func _on_zero_hp(u: CqbUnit, res: Dictionary) -> void:
+	if can_go_down(u):
+		u.downed = true
+		u.downed_turn = turn
+		u.downed_turns_left = int(rules["downed"]["turns_before_death"])
+		u.ap = 0
+		if res.has("downed_units"):
+			(res["downed_units"] as Array[String]).append(u.id)
+	else:
+		_kill(u, res)
+
+
+func _kill(u: CqbUnit, res: Dictionary) -> void:
+	u.dead = true
+	u.downed = false
+	u.hp = 0
+	u.ap = 0
+	if res.has("dead_units"):
+		(res["dead_units"] as Array[String]).append(u.id)
+	if u.captain and u.side == CqbUnit.Side.PLAYER:
+		result = "captain_dead"
+		over = true
+
+
+## First aid (action_costs.first_aid AP, one shared kit): adjacent or self, same side. Stabilises every injury
+## (bleeding stops, fracture effects stay); a downed unit gets up with downed.revive_hp HP.
+func _do_first_aid(u: CqbUnit, target_id: String) -> Dictionary:
+	var t: CqbUnit = unit(target_id)
+	if t == null or t.dead or t.side != u.side:
+		return _refuse(CqbAction.R_BAD_TARGET)
+	if CqbVision.distance(u.cell, t.cell) > 1:
+		return _refuse(CqbAction.R_NOT_ADJACENT)
+	if not bool(stance_def(u.stance)["allows_interact"]):
+		return _refuse(CqbAction.R_STANCE_FORBIDS)
+	if not t.downed and not CqbInjuries.has_untreated(t.injuries):
+		return _refuse(CqbAction.R_NOTHING_TO_TREAT)
+	if u.side != CqbUnit.Side.PLAYER or first_aid_kits <= 0:
+		return _refuse(CqbAction.R_NO_KITS)
+	var cost: int = int(rules["action_costs"]["first_aid"])
+	if cost > u.ap:
+		return _refuse(CqbAction.R_NOT_ENOUGH_AP)
+	u.ap -= cost
+	u.acted_this_turn = true
+	first_aid_kits -= 1
+	var revived: bool = t.downed
+	for inj: Dictionary in t.injuries:
+		inj["stabilized"] = true
+	if revived:
+		t.downed = false
+		t.downed_turn = -1
+		t.downed_turns_left = 0
+		t.hp = int(rules["downed"]["revive_hp"])
+	return {"ok": true, "reason": "", "ap_spent": cost, "revived": revived}
 
 
 func _do_reload(u: CqbUnit) -> Dictionary:
@@ -479,7 +608,7 @@ func _do_reload(u: CqbUnit) -> Dictionary:
 func vision_range(u: CqbUnit) -> int:
 	var v: Dictionary = rules["vision"]
 	var r: int = int(v["blackout_range_cells"]) if blackout else int(v["range_cells"])
-	return maxi(1, r)
+	return maxi(1, r + int(injury_effects(u)["vision_cells"]))
 
 
 func has_los(a: Vector2i, b: Vector2i) -> bool:
@@ -554,6 +683,7 @@ func state_dict() -> Dictionary:
 	return {
 		"map": grid.map_id, "turn": turn, "side_to_act": side_to_act, "over": over,
 		"ship_time_sec": time.ship_time_sec, "cqb_turns": time.cqb_turns,
-		"field_command_uses_left": field_command_uses_left, "blackout": blackout, "field_command_turn": _field_command_turn,
+		"field_command_uses_left": field_command_uses_left, "blackout": blackout,
+		"result": result, "first_aid_kits": first_aid_kits, "field_command_turn": _field_command_turn,
 		"doors": doors, "units": us, "rng": rng.get_state(),
 	}

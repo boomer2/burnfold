@@ -162,15 +162,16 @@ func test_damage_until_dead() -> void:
 		if b.unit("cap").ammo == 0:
 			assert_true(b.apply(CqbAction.reload_weapon("cap"))["ok"])
 			continue
+		var before: int = t.hp
 		var r: Dictionary = b.apply(CqbAction.shoot("cap", t.id))
 		assert_true(r["ok"])
 		if r["hit"]:
 			hits += 1
-			assert_eq(t.hp, maxi(0, 8 - 3 * hits))
+			assert_eq(t.hp, maxi(0, before - 3), "3 damage per pistol hit")
 			if t.hp == 0:
-				assert_eq(r["dead_units"], [t.id] as Array[String])
+				assert_eq(r["dead_units"], [t.id] as Array[String], "enemies die at 0 HP, no downed state")
 	assert_true(t.dead)
-	assert_eq(hits, 3, "8 HP, 3 damage per pistol hit")
+	assert_between(hits, 1, 3, "8 HP; bleeding (M1-06) may save a shot")
 	_refused(b, CqbAction.shoot("cap", t.id), CqbAction.R_BAD_TARGET)
 
 

@@ -12,8 +12,9 @@ const FIELD_COMMAND: String = "field_command"
 const END_TURN: String = "end_turn"
 const SHOOT: String = "shoot"
 const RELOAD: String = "reload"
+const FIRST_AID: String = "first_aid"
 
-const KINDS: Array[String] = [STANCE, MOVE, DOOR, WAIT, FIELD_COMMAND, END_TURN, SHOOT, RELOAD]
+const KINDS: Array[String] = [STANCE, MOVE, DOOR, WAIT, FIELD_COMMAND, END_TURN, SHOOT, RELOAD, FIRST_AID]
 
 ## Reason codes returned by CqbBattle.apply() when an action is refused. The screen (M1-09) maps them to strings.
 const R_UNKNOWN_KIND: String = "unknown_kind"
@@ -40,6 +41,10 @@ const R_NO_AMMO: String = "no_ammo"
 const R_OUT_OF_RANGE: String = "out_of_range"
 const R_NO_LOS: String = "no_line_of_sight"
 const R_FULL_AMMO: String = "full_ammo"
+const R_ARM_INJURED: String = "arm_injured"
+const R_LEG_INJURED: String = "leg_injured"
+const R_NO_KITS: String = "no_first_aid_kits"
+const R_NOTHING_TO_TREAT: String = "nothing_to_treat"
 
 
 static func stance(unit_id: String, stance_id: String) -> Dictionary:
@@ -68,6 +73,10 @@ static func shoot(unit_id: String, target_id: String) -> Dictionary:
 
 static func reload_weapon(unit_id: String) -> Dictionary:
 	return {"kind": RELOAD, "unit": unit_id}
+
+
+static func first_aid(unit_id: String, target_id: String) -> Dictionary:
+	return {"kind": FIRST_AID, "unit": unit_id, "target": target_id}
 
 
 static func end_turn() -> Dictionary:
