@@ -29,7 +29,12 @@ var _room_ids: Array[String] = []
 var _room_at: Dictionary = {}   # Vector2i -> room id
 var _doors: Dictionary = {}     # Vector2i -> DoorState
 var _stuck: Dictionary = {}     # Vector2i -> true (damaged door: state cannot change, M3 hooks this up)
-var _nbr_table: Array[PackedInt32Array] = []  # cell index -> neighbour indices (cleared when a door changes)
+var _nbr_table: Array[PackedInt32Array] = []  # cell index -> neighbour indices for the current door states
+var _nbr_cache: Dictionary = {}   # door-state key -> table (M1-10: AI/bot route checks flip doors often)
+var _los: Dictionary = {}         # pair key -> line of sight, for the current door states (CqbVision.has_los)
+var _los_ready: bool = false
+var _los_cache: Dictionary = {}   # door-state key -> pair dictionary
+var _planner: AStarGrid2D = null  # route planner with every non-stuck door open (M1-10), built on first use
 
 
 ## Builds a grid from a map dictionary (DataRegistry.cqb_map) and cqb_rules. Returns null and push_errors
@@ -65,7 +70,11 @@ func load_map(map: Dictionary, rules: Dictionary) -> bool:
 	if not errors.is_empty():
 		return false
 	_kinds.resize(width * height)
-	_nbr_table.clear()
+	_nbr_table = []
+	_nbr_cache.clear()
+	_los_ready = false
+	_los_cache.clear()
+	_planner = null
 	_doors.clear()
 	_stuck.clear()
 	var start_state: int = int(DOOR_STATE_BY_NAME.get(str(grid_rules.get("door_start_state", "closed")), DoorState.CLOSED))
@@ -156,7 +165,8 @@ func set_door_open(c: Vector2i, open: bool) -> bool:
 	if not _doors.has(c) or _stuck.has(c):
 		return false
 	_doors[c] = DoorState.OPEN if open else DoorState.CLOSED
-	_nbr_table.clear()
+	_nbr_table = []
+	_los_ready = false
 	return true
 
 
@@ -172,6 +182,7 @@ func set_door_stuck(c: Vector2i, stuck: bool) -> bool:
 		_stuck[c] = true
 	else:
 		_stuck.erase(c)
+	_planner = null
 	return true
 
 
@@ -217,14 +228,78 @@ func neighbors(c: Vector2i) -> Array[Vector2i]:
 func neighbor_table() -> Array[PackedInt32Array]:
 	if _nbr_table.size() == width * height:
 		return _nbr_table
-	_nbr_table.clear()
+	var key: String = _door_key()
+	if _nbr_cache.has(key):
+		_nbr_table = _nbr_cache[key]
+		return _nbr_table
+	_nbr_table = []
 	for y: int in height:
 		for x: int in width:
 			var row: PackedInt32Array = PackedInt32Array()
 			for n: Vector2i in neighbors(Vector2i(x, y)):
 				row.append(n.y * width + n.x)
 			_nbr_table.append(row)
+	_nbr_cache[key] = _nbr_table
 	return _nbr_table
+
+
+## neighbor_table() as if every closed door that is not stuck were open (M1-10: AI and bot route planning).
+## Cached like the normal tables; the real door states are restored before returning.
+func neighbor_table_doors_open() -> Array[PackedInt32Array]:
+	var saved: Dictionary = _doors.duplicate()
+	var saved_table: Array[PackedInt32Array] = _nbr_table
+	for c: Vector2i in _doors:
+		if not _stuck.has(c):
+			_doors[c] = DoorState.OPEN
+	_nbr_table = []
+	var t: Array[PackedInt32Array] = neighbor_table()
+	_doors = saved
+	_nbr_table = saved_table
+	return t
+
+
+## Built-in A* (C++) over the map with every non-stuck door open: the AI and the sim bot plan routes with it
+## (M1-10 speed). 8-way, no corner cutting, every step costs 1 (Chebyshev). Callers mark units solid and
+## restore them. Paths may differ from CqbPathfinder on ties but have the same length.
+func route_planner() -> AStarGrid2D:
+	if _planner != null:
+		return _planner
+	var a: AStarGrid2D = AStarGrid2D.new()
+	a.region = Rect2i(0, 0, width, height)
+	a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES if not corner_cutting else AStarGrid2D.DIAGONAL_MODE_ALWAYS
+	if not diagonal:
+		a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	a.default_compute_heuristic = AStarGrid2D.HEURISTIC_CHEBYSHEV
+	a.default_estimate_heuristic = AStarGrid2D.HEURISTIC_CHEBYSHEV
+	a.update()
+	for y: int in height:
+		for x: int in width:
+			var c: Vector2i = Vector2i(x, y)
+			var k: int = kind_at(c)
+			var open_door: bool = k == Kind.DOOR and (not _stuck.has(c) or int(_doors[c]) == DoorState.OPEN)
+			a.set_point_solid(c, not (open_door or (k != Kind.DOOR and k in _walk_kinds)))
+	_planner = a
+	return a
+
+
+## Line-of-sight memo for the current door states (filled by CqbVision.has_los). Sight only depends on
+## the cells and the doors, so a result stays valid until a door changes; each door state keeps its own memo.
+func los_memo() -> Dictionary:
+	if not _los_ready:
+		var key: String = _door_key()
+		if not _los_cache.has(key):
+			_los_cache[key] = {}
+		_los = _los_cache[key]
+		_los_ready = true
+	return _los
+
+
+## One character per door (sorted cells): "1" open, "0" closed. Tables only depend on door states.
+func _door_key() -> String:
+	var key: String = ""
+	for c: Vector2i in door_cells():
+		key += "1" if int(_doors[c]) == DoorState.OPEN else "0"
+	return key
 
 
 func walkable_cells() -> Array[Vector2i]:

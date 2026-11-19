@@ -63,10 +63,14 @@ func test_patrol_walks_the_points_in_order() -> void:
 	var ai: CqbAi = CqbAi.new(b)
 	var thug: CqbUnit = b.unit("syndicate_thug_0")
 	assert_eq(ai.state_of(thug), CqbAi.PATROL)
+	var before: int = CqbVision.distance(thug.cell, Vector2i(12, 1))
 	var log: Array[Dictionary] = _enemy_turn(b, ai)
-	assert_eq(CqbAction.cell(log[0]["action"]["to"]), Vector2i(12, 1), "first point first")
-	assert_true(log.size() >= 2, "then heads for the second point")
-	for i: int in 3:
+	assert_lt(CqbVision.distance(thug.cell, Vector2i(12, 1)), before, "first point first")
+	var spent: int = 0
+	for e: Dictionary in log:
+		spent += int(e["result"]["ap_spent"])
+	assert_lte(spent, int(reg.cqb_rules()["ai"]["patrol_ap_per_turn"]), "unhurried: patrol_ap_per_turn")
+	for i: int in 8:
 		_enemy_turn(b, ai)
 	var seen: Dictionary = {}
 	for e: Dictionary in b.action_log:

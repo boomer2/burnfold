@@ -21,6 +21,7 @@ const SURRENDER: String = "surrender"
 
 var battle: CqbBattle
 var _mem: Dictionary = {}   # unit id -> {"patrol_index": int, "investigated": Vector2i}
+var _seen: Dictionary = {}  # unit id -> visible_foes(), valid during one next_action() call
 
 
 func _init(b: CqbBattle) -> void:
@@ -74,6 +75,7 @@ func next_action(unit_id: String) -> Dictionary:
 	var u: CqbUnit = battle.unit(unit_id)
 	if u == null or u.side != CqbUnit.Side.ENEMY or not u.can_act() or (u.ap <= 0 and u.move_left <= 0):
 		return {}
+	_seen.clear()
 	match state_of(u):
 		FLEE:
 			return _flee(u)
@@ -88,6 +90,8 @@ func next_action(unit_id: String) -> Dictionary:
 
 ## Living crew `u` can detect: conscious first, then nearest, then setup order.
 func visible_foes(u: CqbUnit) -> Array[CqbUnit]:
+	if _seen.has(u.id):
+		return _seen[u.id]
 	var out: Array[CqbUnit] = []
 	for m: CqbUnit in battle.units:
 		if m.side == CqbUnit.Side.PLAYER and not m.dead and battle.can_detect(u.id, m.id):
@@ -103,6 +107,7 @@ func visible_foes(u: CqbUnit) -> Array[CqbUnit]:
 		if da != db:
 			return da < db
 		return int(order[a.id]) < int(order[b.id]))
+	_seen[u.id] = out
 	return out
 
 
@@ -119,7 +124,7 @@ func _combat(u: CqbUnit) -> Dictionary:
 	var shot: Dictionary = _best_shot(u, foes)
 	if not shot.is_empty() and int(shot["pct"]) >= int(_ai()["min_hit_pct"][u.ai_profile]):
 		return CqbAction.shoot(u.id, str(shot["target"]))
-	var mv: Dictionary = _best_position(u, foes[0])
+	var mv: Dictionary = best_position(u, foes[0])
 	if not mv.is_empty():
 		return mv
 	if not shot.is_empty():
@@ -138,8 +143,10 @@ func _best_shot(u: CqbUnit, foes: Array[CqbUnit]) -> Dictionary:
 
 
 ## Move to the reachable cell with the best score if it beats staying put. Keeps the AP for one shot when it can.
+## `profile` "" = the unit's own ai_profile (the sim bot passes "cautious" for crew).
 @warning_ignore("integer_division")
-func _best_position(u: CqbUnit, foe: CqbUnit) -> Dictionary:
+func best_position(u: CqbUnit, foe: CqbUnit, profile: String = "") -> Dictionary:
+	var prof: String = u.ai_profile if profile == "" else profile
 	var w: Dictionary = battle.weapon_def(u)
 	var shoot_ap: int = int(w["ap_cost"])
 	var budget: int = u.ap - shoot_ap if u.ap > shoot_ap else u.ap
@@ -150,9 +157,9 @@ func _best_position(u: CqbUnit, foe: CqbUnit) -> Dictionary:
 	var cells: Array = reach.keys()
 	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return CqbGrid.cell_less(a, b))
 	var best: Vector2i = u.cell
-	var best_s: int = score_cell(u, u.cell, foe, w)
+	var best_s: int = score_cell(u, u.cell, foe, w, prof)
 	for c: Vector2i in cells:
-		var s: int = score_cell(u, c, foe, w)
+		var s: int = score_cell(u, c, foe, w, prof)
 		if s > best_s:
 			best = c
 			best_s = s
@@ -163,14 +170,14 @@ func _best_position(u: CqbUnit, foe: CqbUnit) -> Dictionary:
 
 ## Integer position score against one foe: line of fire, low cover (seen from the foe), distance from the weapon's
 ## optimal range.
-func score_cell(u: CqbUnit, c: Vector2i, foe: CqbUnit, w: Dictionary) -> int:
+func score_cell(u: CqbUnit, c: Vector2i, foe: CqbUnit, w: Dictionary, profile: String = "") -> int:
 	var ai: Dictionary = _ai()
 	var d: int = CqbVision.distance(c, foe.cell)
 	var s: int = 0
 	if d <= int(w["max_range"]) and CqbVision.can_see(battle.grid, c, foe.cell, battle.vision_range(u)):
 		s += int(ai["score_line_of_fire"])
 	if CqbCombat.in_low_cover(battle.grid, foe.cell, c):
-		s += int(ai["score_cover"][u.ai_profile])
+		s += int(ai["score_cover"][u.ai_profile if profile == "" else profile])
 	s -= absi(d - int(w["optimal_range"])) * int(ai["score_per_cell_off_range"])
 	return s
 
@@ -186,14 +193,18 @@ func _investigate(u: CqbUnit) -> Dictionary:
 	return _patrol(u)
 
 
+## Patrol at an unhurried pace: at most ai.patrol_ap_per_turn AP per turn on walking the points.
 func _patrol(u: CqbUnit) -> Dictionary:
 	if u.patrol.is_empty():
+		return {}
+	var left: int = int(_ai()["patrol_ap_per_turn"]) - (battle.turn_ap(u) - u.ap)
+	if left <= 0 and u.move_left <= 0:
 		return {}
 	var m: Dictionary = _mem_of(u)
 	for i: int in u.patrol.size():
 		var goal: Vector2i = u.patrol[int(m["patrol_index"]) % u.patrol.size()]
 		if goal != u.cell:
-			var a: Dictionary = walk(battle, u, route(battle, u, goal))
+			var a: Dictionary = walk(battle, u, route(battle, u, goal), maxi(0, left))
 			if not a.is_empty():
 				return a
 		m["patrol_index"] = int(m["patrol_index"]) + 1
@@ -215,50 +226,60 @@ func _flee(u: CqbUnit) -> Dictionary:
 	return {}
 
 
-## Shortest path for `u` to `goal`, other units blocking. A goal held by a unit ends next to it.
-## Falls back to a path through closed (not stuck) doors, which walk() then opens. Shared with the sim bot (M1-10).
+## Shortest path for `u` to `goal`, other units blocking, planned as if closed (not stuck) doors were open:
+## walk() opens them on the way. A goal held by a unit ends next to it. If units close every way, the path
+## ignores them and walk() stops in front of the first one. Shared with the sim bot (M1-10).
 static func route(b: CqbBattle, u: CqbUnit, goal: Vector2i) -> Array[Vector2i]:
-	var blocked: Array[Vector2i] = b.occupied_cells(u)
-	var held: bool = blocked.has(goal)
-	if held:
-		blocked.erase(goal)
-	var path: Array[Vector2i] = CqbPathfinder.find_path(b.grid, u.cell, goal, blocked)
-	if path.is_empty():
-		var opened: Array[Vector2i] = []
-		for d: Vector2i in b.grid.door_cells():
-			if b.grid.door_state(d) == CqbGrid.DoorState.CLOSED and not b.grid.is_door_stuck(d):
-				b.grid.set_door_open(d, true)
-				opened.append(d)
-		if not opened.is_empty():
-			path = CqbPathfinder.find_path(b.grid, u.cell, goal, blocked)
-		for d: Vector2i in opened:
-			b.grid.set_door_open(d, false)
+	var path: Array[Vector2i] = []
+	var a: AStarGrid2D = b.grid.route_planner()
+	if u.cell == goal or not a.is_in_boundsv(goal) or a.is_point_solid(goal):
+		return path
+	var held: bool = false
+	var marked: Array[Vector2i] = []
+	for c: Vector2i in b.occupied_cells(u):
+		if c == goal:
+			held = true
+		elif not a.is_point_solid(c):
+			a.set_point_solid(c, true)
+			marked.append(c)
+	var ids: Array[Vector2i] = a.get_id_path(u.cell, goal)
+	for c: Vector2i in marked:
+		a.set_point_solid(c, false)
+	if ids.is_empty() and not marked.is_empty():
+		ids = a.get_id_path(u.cell, goal)   # units close every way: walk() stops in front of the first one
+	for i: int in range(1, ids.size()):
+		path.append(ids[i])
 	if held and not path.is_empty():
 		path.pop_back()
 	return path
 
 
 ## First action along `path`: open the closed door right ahead, else move as far as AP allows
-## (stopping before a closed door). {} if nothing fits.
+## (stopping before a closed door). `ap_limit` >= 0 caps the AP spent (the sim bot keeps AP for a shot).
+## {} if nothing fits.
 @warning_ignore("integer_division")
-static func walk(b: CqbBattle, u: CqbUnit, path: Array[Vector2i]) -> Dictionary:
+static func walk(b: CqbBattle, u: CqbUnit, path: Array[Vector2i], ap_limit: int = -1) -> Dictionary:
 	if path.is_empty():
 		return {}
+	var ap: int = u.ap if ap_limit < 0 else mini(u.ap, ap_limit)
 	var first: Vector2i = path[0]
 	if b.grid.kind_at(first) == CqbGrid.Kind.DOOR and b.grid.door_state(first) == CqbGrid.DoorState.CLOSED:
 		var st: Dictionary = b.stance_def(u.stance)
 		var cost: int = 0 if bool(st["interact_ap_free"]) else int(b.rules["action_costs"]["door_toggle"])
-		if not bool(st["allows_interact"]) or cost > u.ap:
+		if not bool(st["allows_interact"]) or cost > ap:
 			return {}
 		return CqbAction.door(u.id, first, true)
 	var cpa: int = b.cells_per_ap(u)
+	var occupied: Array[Vector2i] = b.occupied_cells(u)
 	var last: int = -1
 	for i: int in path.size():
 		var c: Vector2i = path[i]
 		if b.grid.kind_at(c) == CqbGrid.Kind.DOOR and b.grid.door_state(c) == CqbGrid.DoorState.CLOSED:
 			break
+		if occupied.has(c):
+			break
 		var need: int = maxi(0, i + 1 - u.move_left)
-		if (need + cpa - 1) / cpa > u.ap:
+		if (need + cpa - 1) / cpa > ap:
 			break
 		last = i
 	if last < 0:

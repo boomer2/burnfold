@@ -43,6 +43,19 @@ static func line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 static func has_los(grid: CqbGrid, a: Vector2i, b: Vector2i) -> bool:
 	if not grid.in_bounds(a) or not grid.in_bounds(b):
 		return false
+	var ia: int = a.y * grid.width + a.x
+	var ib: int = b.y * grid.width + b.x
+	var key: int = mini(ia, ib) * grid.width * grid.height + maxi(ia, ib)
+	var memo: Dictionary = grid.los_memo()
+	if memo.has(key):
+		return memo[key]
+	var r: bool = _trace_los(grid, a, b)
+	memo[key] = r
+	return r
+
+
+## Uncached line-of-sight walk (has_los memoises it per door state, M1-10).
+static func _trace_los(grid: CqbGrid, a: Vector2i, b: Vector2i) -> bool:
 	var line: Array[Vector2i] = line_cells(a, b)
 	for i: int in range(1, line.size()):
 		var prev: Vector2i = line[i - 1]

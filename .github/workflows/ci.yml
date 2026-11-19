@@ -67,7 +67,7 @@ jobs:
         run: ~/godot/godot --headless --path . --quit
       - name: GUT unit tests (JUnit -> reports/junit.xml)
         run: GODOT="$HOME/godot/godot" tools/run_tests.sh
-      - name: Short sim (5 seeds x 50 contracts + 10-day economy, determinism checked)
+      - name: Short sim (5 seeds x 50 contracts + 10-day economy + 100 CQB bot battles, determinism checked)
         run: GODOT="$HOME/godot/godot" tools/sim.sh short
       - name: Upload reports (JUnit + sim JSON, 7 days)
         if: always()
