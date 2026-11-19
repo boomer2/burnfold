@@ -12,6 +12,7 @@
 | M0-02 저장소 기본 파일 | 일부 | README·.gitignore 있음. .editorconfig·스타일 가이드·작업 템플릿 남음 |
 | M0-03 GUT·헤드리스 러너 | **완료(로컬)** | GUT 9.7.1, `tools/run_tests.sh`, 스모크 테스트 5개 통과, 실패 시 종료 코드 1 확인 |
 | M0-04 데이터 레지스트리 | **완료(로컬)** | `game/core/data_registry.gd` + `Data` 오토로드, 테스트 11개(픽스처 4종), 헤드리스 부팅 시 데이터 오류면 종료 코드 1 |
+| M0-06 결정론적 RNG | **완료(로컬)** | `SeededRng`(game/core/rng.gd), 스트림 6개, 상태 JSON 저장·복원, 전역 randi() 금지 검사 테스트. 테스트 10개 |
 | M0-15 일부 | 완료 | `.github/CODEOWNERS`(`* @boomer2`, Stefan 계정 확인됨 2026-11-19) |
 | 번역 키 | 보강 | 데이터 이름·설명 키 36개를 4개 언어로 추가(AI 번역), 검증 경고는 글리프 검사 생략 1개만 |
 | 나머지 | 대기 | 다음 권장: M0-06 결정론적 RNG(또는 M0-05 검증 이중화 마무리) |
@@ -123,6 +124,7 @@ burnfold/
 ### M0-06 결정론적 RNG 서비스
 - 설명: `game/core/rng.gd`. 커리어 시드 1개에서 용도별 스트림(galaxy, contracts, combat, cqb, loot, events)을 파생. 전역 `randi()` 사용 금지.
 - 완료 조건: 같은 시드 → 같은 수열(스트림별 1000개 비교 테스트). 한 스트림을 더 써도 다른 스트림이 안 바뀜. 상태 저장·복원 가능.
+- 구현 메모(2026-11-19 완료): 클래스 이름은 `SeededRng`(전역 `randi()` 등과 이름이 겹치지 않게 메서드는 `next_int`·`next_float`·`int_range`·`float_range`·`chance_pct`·`pick`·`weighted_index`·`shuffled`). 스트림 시드 = 커리어 시드 XOR 고정 솔트(바꾸면 모든 커리어가 달라지니 변경 금지). 64비트 시드·상태는 JSON에서 정밀도가 깨지지 않게 문자열로 저장. 같은 시드 결정성은 고정된 Godot 4.7.2(PCG32) 기준. `Rng` 오토로드의 `new_career(seed)`. `tests/unit/test_rng.gd`가 game/ 안의 전역 `randi()`·`randf()`·`randomize()` 등 호출을 찾으면 실패.
 - 의존: M0-03 · 추정: 0.5일
 
 ### M0-07 게임 시간 유틸
