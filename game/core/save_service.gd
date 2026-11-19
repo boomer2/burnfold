@@ -95,6 +95,25 @@ func migrate(data: Dictionary) -> Dictionary:
 	return {"ok": true, "error_key": "", "data": migrated}
 
 
+## Quick look at a save without migrating or applying it (debug screen, slot lists).
+## Returns {exists: bool, ok: bool, save_version, saved_at, career_seed, ironman}.
+func peek(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {"exists": false, "ok": false}
+	var json: JSON = JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or not (json.data is Dictionary):
+		return {"exists": true, "ok": false}
+	var d: Dictionary = json.data
+	return {
+		"exists": true,
+		"ok": d.has("save_version"),
+		"save_version": int(d.get("save_version", 0)),
+		"saved_at": str(d.get("saved_at", "")),
+		"career_seed": str(d.get("career_seed", "")),
+		"ironman": bool(d.get("ironman", false)),
+	}
+
+
 ## Restores RNG and game time from a loaded save. Returns false if the RNG state is invalid.
 func apply(data: Dictionary, rng: SeededRng, game_time: GameTime) -> bool:
 	if not rng.set_state(data.get("rng_state", {})):

@@ -69,3 +69,19 @@ WPN_RAIL_LIGHT_NAME,Light Railgun,경 레일건,軽レールガン,轻型磁轨�
 WPN_RAIL_HEAVY_NAME,Heavy Railgun,중 레일건,重レールガン,重型磁轨炮
 WPN_TORPEDO_STD_NAME,Torpedo,어뢰,魚雷,鱼雷
 WPN_TORPEDO_EMP_NAME,EMP Torpedo,EMP 어뢰,EMP魚雷,EMP鱼雷
+UI_LANGUAGE_NAME,English,한국어,日本語,简体中文
+UI_DEBUG_TITLE,Debug boot,디버그 부트,デバッグ起動,调试启动
+UI_DEBUG_BUILD,Build {version} · Godot {godot} · {renderer},빌드 {version} · Godot {godot} · {renderer},ビルド {version} · Godot {godot} · {renderer},版本 {version} · Godot {godot} · {renderer}
+UI_DEBUG_DISPLAY,Window {window} → {viewport} ×{scale} (integer),창 {window} → {viewport} ×{scale} (정수 배율),ウィンドウ {window} → {viewport} ×{scale}（整数倍）,窗口 {window} → {viewport} ×{scale}（整数倍）
+UI_DEBUG_DATA_OK,"Data OK: {files} files, {items} items","데이터 정상: 파일 {files}개, 항목 {items}개",データ正常: ファイル{files}件、項目{items}件,数据正常：文件 {files} 个，条目 {items} 个
+UI_DEBUG_DATA_ERRORS,Data errors: {count} (see log),데이터 오류 {count}개 (로그 확인),データエラー {count}件（ログを確認）,数据错误 {count} 个（请查看日志）
+UI_DEBUG_SEED,Career seed: {seed},커리어 시드: {seed},キャリアシード: {seed},生涯种子：{seed}
+UI_DEBUG_NEW_SEED,New seed,새 시드,新しいシード,新种子
+UI_DEBUG_SLOT_EMPTY,Save slot {slot}: empty,저장 슬롯 {slot}: 비어 있음,セーブスロット{slot}: 空き,存档栏位 {slot}：空
+UI_DEBUG_SLOT_INFO,Save slot {slot}: {date} · seed {seed},저장 슬롯 {slot}: {date} · 시드 {seed},セーブスロット{slot}: {date} · シード {seed},存档栏位 {slot}：{date} · 种子 {seed}
+UI_DEBUG_SAVE,Save test,저장 테스트,セーブテスト,存档测试
+UI_DEBUG_LOAD,Load test,불러오기 테스트,ロードテスト,读档测试
+UI_DEBUG_SAVE_OK,Saved.,저장했어요.,セーブしました。,已存档。
+UI_DEBUG_LOAD_OK,Loaded. Seed restored.,불러왔어요. 시드 복원됨.,ロードしました。シード復元。,已读档，种子已恢复。
+UI_DEBUG_FAILED,Failed: {error},실패: {error},失敗: {error},失败：{error}
+UI_DEBUG_FONT_PREVIEW,Font preview (Fusion Pixel 12px),폰트 미리보기 (Fusion Pixel 12px),フォントプレビュー（Fusion Pixel 12px）,字体预览（Fusion Pixel 12px）

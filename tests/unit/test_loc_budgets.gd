@@ -70,5 +70,5 @@ func test_measurement_catches_an_overflow() -> void:
 	var f: Font = UiFonts.load_font("ko")
 	var long_text: String = "게임을 완전히 끝내고 바탕 화면으로 돌아가기"
 	var w: float = f.get_string_size(long_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	assert_gt(w, _units_for("UI_MENU_QUIT") * int(cfg["unit_px"]), "a 24-unit menu button cannot hold this")
+	assert_gt(w, float(_units_for("UI_MENU_QUIT") * int(cfg["unit_px"])), "a 24-unit menu button cannot hold this")
 	assert_eq(int(f.get_string_size("가", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x), 12, "full-width = 12 px")

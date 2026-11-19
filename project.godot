@@ -6,6 +6,7 @@ config_version=5
 [application]
 
 config/name="Burnfold"
+config/version="0.1.0-m0"
 config/description="Space bounty-hunter career roguelite (working title). M0 skeleton."
 run/main_scene="res://game/scenes/boot/boot.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")

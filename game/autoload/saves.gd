@@ -23,6 +23,15 @@ func load_slot(slot: int) -> Dictionary:
 	return res
 
 
+func peek_slot(slot: int) -> Dictionary:
+	return service.peek(slot_path(slot))
+
+
+func delete_slot(slot: int) -> void:
+	if FileAccess.file_exists(slot_path(slot)):
+		DirAccess.remove_absolute(slot_path(slot))
+
+
 func _rng() -> SeededRng:
 	return get_node("/root/Rng").rng
 

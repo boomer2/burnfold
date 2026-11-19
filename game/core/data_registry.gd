@@ -75,6 +75,19 @@ func is_valid() -> bool:
 	return errors.is_empty() and not _docs.is_empty()
 
 
+## Number of data files that parsed (8 when everything is present).
+func file_count() -> int:
+	return _docs.size()
+
+
+## Total items across all item categories.
+func item_count() -> int:
+	var n: int = 0
+	for stem: String in _items.keys():
+		n += (_items[stem] as Dictionary).size()
+	return n
+
+
 func categories() -> Array[String]:
 	var out: Array[String] = []
 	for stem: String in _items.keys():

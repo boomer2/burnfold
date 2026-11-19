@@ -73,7 +73,7 @@ func test_sample_text_has_glyphs_in_each_language_font() -> void:
 func test_boot_scene_shows_all_four_languages() -> void:
 	var boot: Control = load("res://game/scenes/boot/boot.tscn").instantiate()
 	add_child_autofree(boot)
-	var rows: Node = boot.get_node("Languages")
+	var rows: Node = boot.get_node("%Languages")
 	assert_eq(rows.get_child_count(), 4)
 	for l: String in LANGS:
 		var row: Label = rows.get_node("Lang_" + l)
