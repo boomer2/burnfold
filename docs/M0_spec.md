@@ -16,6 +16,7 @@
 | M0-07 게임 시간 유틸 | **완료(로컬)** | `GameTime`(game/core/time.gd), 턴 길이는 cqb_rules.json에서 읽음, 일시 정지, 상태 저장. 테스트 7개 |
 | M0-08 저장 시스템 스텁 | **완료(로컬)** | `SaveService`(game/core/save_service.gd) + `Saves` 오토로드(user://saves/slot_N.json). 원자적 쓰기, 전투 중 `UI_SAVE_BLOCKED_COMBAT`, 버전 다르면 마이그레이션 훅, 아이언맨 플래그 자리. 테스트 9개 |
 | M0-09 현지화 파이프라인 | **완료(로컬)** | strings.csv → Godot Translation 4개 등록(project.godot), `Localization`(game/core/localization.gd) + `L10n` 오토로드(언어 선택을 user://settings.cfg에 저장, 처음엔 OS 언어), 영어 대체, 누락 키 검출, `{name}` 치환, 씬·코드 표시 문자열 금지 검사. 테스트 10개 |
+| M0-12 Fusion Pixel 폰트·기본 테마 | **완료(로컬)** | 공식 릴리스 2026.11.10의 12px proportional OTF 4개(latin·ko·ja·zh_hans, 원본 그대로) + `fonts/OFL.txt`·`fonts/LICENSES/`·`fonts/README.md`(출처·SHA-256). 프로젝트 테마 기본 폰트 12px, 안티앨리어싱·힌팅·서브픽셀·시스템 대체 끔. 언어 바꾸면 폰트도 교체. 부트 화면에 4개 언어 줄. 테스트 7개 |
 | M0-15 일부 | 완료 | `.github/CODEOWNERS`(`* @boomer2`, Stefan 계정 확인됨 2026-11-19) |
 | 번역 키 | 보강 | 데이터 이름·설명 키 36개를 4개 언어로 추가(AI 번역), 검증 경고는 글리프 검사 생략 1개만 |
 | 나머지 | 대기 | 테스트 합계 42개 통과. 다음 권장 묶음: M0-09 현지화 파이프라인 + M0-12 Fusion Pixel 폰트 + M0-11 글리프 검사(M0-10은 M0-05가 먼저 필요) |
@@ -161,6 +162,7 @@ burnfold/
 ### M0-12 Fusion Pixel 폰트와 기본 테마
 - 설명: Fusion Pixel 12px(OFL 1.1) 추가, `fonts/OFL.txt` 포함, UI 테마 기본 폰트 지정. 글자를 고친 파생본은 다른 이름을 붙여야 함(OFL 예약 이름).
 - 완료 조건: 부트 화면에서 4개 언어가 모두 보임. 라이선스 파일 포함.
+- 구현 메모(2026-11-19 완료): 언어별 파일(한자 지역 글자 모양이 다름)을 쓰고 `UiFonts`(game/core/ui_fonts.gd)가 언어 → 파일을 정함. 4개 파일 모두 같은 글자 38,213개. 폰트 4개로 저장소 +20MB. 파일을 고치거나 글자를 줄이면(서브셋) 이름을 바꿔야 함(예: Burnfold Pixel). 스크린샷: `xvfb-run -a godot --path . --rendering-driver opengl3 -- --screenshot=/절대/경로.png --screenshot-scale=3`(헤드리스는 이미지 없음). 확인 결과 글자 색이 2가지뿐(안티앨리어싱 없음).
 - 의존: M0-01 · 추정: 0.25일
 
 ### M0-13 헤드리스 시뮬 러너 골격

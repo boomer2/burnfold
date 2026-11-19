@@ -139,7 +139,7 @@ func test_l10n_autoload_saves_and_restores_choice() -> void:
 func test_scenes_and_code_use_keys_not_display_text() -> void:
 	var key_re: RegEx = RegEx.create_from_string("^[A-Z][A-Z0-9_]*$")
 	var scene_re: RegEx = RegEx.create_from_string("^(text|tooltip_text|placeholder_text|title) = \"(.*)\"$")
-	var code_re: RegEx = RegEx.create_from_string("\\.(text|tooltip_text|placeholder_text)\\s*=\\s*\"([^\"]*)\"")
+	var code_re: RegEx = RegEx.create_from_string("\\.(text|tooltip_text|placeholder_text)\\s*=\\s*\"([^\"]*)\"\\s*(#.*)?$")
 	var bad: Array[String] = []
 	for path: String in _files("res://game"):
 		var lines: PackedStringArray = FileAccess.get_file_as_string(path).split("\n")

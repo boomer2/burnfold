@@ -32,6 +32,7 @@ func set_locale(locale: String, persist: bool = true) -> String:
 	var applied: String = loc.set_locale(locale)
 	if applied == "":
 		return ""
+	UiFonts.apply_to_theme(ThemeDB.get_project_theme(), applied)  # M0-12: per-language font
 	if persist:
 		var cfg: ConfigFile = ConfigFile.new()
 		cfg.load(settings_path)  # keep other settings

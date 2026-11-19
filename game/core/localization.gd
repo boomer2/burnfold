@@ -56,6 +56,18 @@ func text(key: String, params: Dictionary = {}) -> String:
 	return format(s, params)
 
 
+## Text for `key` in exactly `locale` (not the current one), falling back to English, then the key.
+## Used where several languages are shown at once (boot language check).
+static func text_in(key: String, locale: String) -> String:
+	for l: String in [locale, FALLBACK]:
+		for t: Translation in TranslationServer.find_translations(l, true):
+			if t.locale == l:
+				var m: String = String(t.get_message(key))
+				if m != "":
+					return m
+	return key
+
+
 ## Replaces {name}-style placeholders. Unknown placeholders stay as they are.
 static func format(template: String, params: Dictionary) -> String:
 	return template.format(params) if not params.is_empty() else template
