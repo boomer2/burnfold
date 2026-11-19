@@ -18,6 +18,7 @@ A space bounty-hunter career roguelite: FTL-style ship combat × tactical close-
 | `tests/unit/`, `tests/fixtures/` | GUT 테스트와 픽스처 / GUT tests and fixtures |
 | `tools/` | 검증기, 테스트·시뮬·CI 스크립트, Python 테스트 / validator, scripts, Python tests |
 | `docs/M0_spec.md` | M0 작업 명세 (KO) / M0 task breakdown |
+| `docs/M1_spec.md` | M1 작업 명세: CQB 그리드 (KO) / M1 task breakdown, per-task specs in `docs/tasks/` |
 | `docs/data_schema.md` | 데이터 스키마·번역 규칙 / data schema, localization rules |
 | `docs/STYLE_GDSCRIPT.md` | GDScript 스타일 가이드 / style guide |
 | `docs/CONTRIBUTING.md` | 작업 규약 (AI 에이전트 필독) / contribution rules (required for AI agents) |

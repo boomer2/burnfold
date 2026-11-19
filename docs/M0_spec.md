@@ -33,6 +33,7 @@
 - **확정된 운영 결정:** M0 끝까지 로컬, 업로드는 Stefan이 한 번에. main 푸시 CI는 빼고 PR + 야간만(Stefan 확인). 합치기는 squash만, Stefan 승인 후 Stefan이.
 - **확인하지 못한 것:** GitHub에서의 실제 CI 실행(캐시·아티팩트·체크 표시), Windows·macOS에서 같은 시드 = 같은 해시, 실제 화면과 Steam Deck 실물, 에디터로 처음 열기, AI 번역 품질(원어민 검수 없음 결정).
 - **다음:** 업로드(`docs/UPLOAD_GUIDE.md`) → M1 작업 명세(`docs/tasks/_template.md`).
+- **업로드 후(2026-11-19):** Stefan이 `boomer2/burnfold`(비공개)에 올림(맨 위 `e161552`), 야간 수동 실행 GitHub에서 성공(35초). M1 명세는 `docs/M1_spec.md`. 앞으로 AI 커밋 작성자는 `Burnfold Bot <37128068+boomer2@users.noreply.github.com>`(기존 커밋 15개는 그대로, Stefan 결정).
 
 저장소 업로드: Stefan 결정(2026-11-19)으로 **M0가 끝날 때까지 로컬 커밋만**, 끝나면 한 번에 올려요.
 
