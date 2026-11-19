@@ -14,9 +14,10 @@
 | M0-04 데이터 레지스트리 | **완료(로컬)** | `game/core/data_registry.gd` + `Data` 오토로드, 테스트 11개(픽스처 4종), 헤드리스 부팅 시 데이터 오류면 종료 코드 1 |
 | M0-06 결정론적 RNG | **완료(로컬)** | `SeededRng`(game/core/rng.gd), 스트림 6개, 상태 JSON 저장·복원, 전역 randi() 금지 검사 테스트. 테스트 10개 |
 | M0-07 게임 시간 유틸 | **완료(로컬)** | `GameTime`(game/core/time.gd), 턴 길이는 cqb_rules.json에서 읽음, 일시 정지, 상태 저장. 테스트 7개 |
+| M0-08 저장 시스템 스텁 | **완료(로컬)** | `SaveService`(game/core/save_service.gd) + `Saves` 오토로드(user://saves/slot_N.json). 원자적 쓰기, 전투 중 `UI_SAVE_BLOCKED_COMBAT`, 버전 다르면 마이그레이션 훅, 아이언맨 플래그 자리. 테스트 9개 |
 | M0-15 일부 | 완료 | `.github/CODEOWNERS`(`* @boomer2`, Stefan 계정 확인됨 2026-11-19) |
 | 번역 키 | 보강 | 데이터 이름·설명 키 36개를 4개 언어로 추가(AI 번역), 검증 경고는 글리프 검사 생략 1개만 |
-| 나머지 | 대기 | 다음 권장: M0-06 결정론적 RNG(또는 M0-05 검증 이중화 마무리) |
+| 나머지 | 대기 | 테스트 합계 42개 통과. 다음 권장 묶음: M0-09 현지화 파이프라인 + M0-12 Fusion Pixel 폰트 + M0-11 글리프 검사(M0-10은 M0-05가 먼저 필요) |
 
 저장소 업로드: Stefan 결정(2026-11-19)으로 **M0가 끝날 때까지 로컬 커밋만**, 끝나면 한 번에 올려요.
 
@@ -137,6 +138,7 @@ burnfold/
 ### M0-08 저장 시스템 스텁
 - 설명: `game/core/save_service.gd`. JSON 저장(`save_version`, 시드, RNG 상태, 날짜). 전투 중 저장 차단 플래그, 아이언맨 플래그 자리.
 - 완료 조건: 저장 → 불러오기 왕복 테스트, 전투 중 저장 시 `UI_SAVE_BLOCKED_COMBAT` 반환, 버전이 다르면 마이그레이션 훅 호출.
+- 구현 메모(2026-11-19 완료): 저장 파일 필드는 `save_version`·`saved_at`(UTC, 테스트용으로 바꿔 끼울 수 있음)·`ironman`·`career_seed`(문자열)·`rng_state`·`time_state`·`payload`. 임시 파일에 쓴 뒤 이름 바꾸기로 저장(중간에 꺼져도 기존 저장 보존). 불러오기: 같은 버전은 그대로, 옛 버전은 `migration_hook(data, from_version)` 호출(결과 버전이 현재와 다르면 실패), 더 새 버전은 거부. 내부 오류 코드(`save_io_failed` 등)의 화면 문구는 저장/불러오기 화면을 만들 때 추가. 아이언맨 규칙(슬롯 1개, 종료 시만 저장 등)은 아직 미정이라 플래그만 저장.
 - 의존: M0-06 · 추정: 0.5일
 
 ### M0-09 현지화 파이프라인
