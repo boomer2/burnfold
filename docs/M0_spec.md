@@ -20,12 +20,19 @@
 | M0-11 글리프 검사 | **완료(로컬)** | `validate_data.py`가 strings.csv·glossary.csv의 모든 글자를 언어별 폰트 cmap으로 검사(fontTools 4.65.0, `tools/requirements.txt`), Godot `GlyphCheck`가 `Font.has_char`로 같은 검사. 폰트에 없는 글자 1개(U+20000) 픽스처에서 둘 다 실패. CI·야간에 `--strict`로 실행. 검증기 경고 0. GUT 5개 + Python 3개 |
 | M0-05 데이터 검증 이중화 | **완료(로컬)** | `tools/data_rules.py`(Python)가 `DataRegistry`(Godot)와 같은 규칙·같은 오류 문장. 정답 목록 `tests/fixtures/expected_errors.json`(8가지 경우)과 두 쪽이 정확히 같은지 테스트. 규칙 추가: `_meta.schema`, id·키 형식, enum, power_per_level 길이, 외계 종족 25%. 새 픽스처 2개(확정값 변경, 스키마 위반). GUT 2개 + Python 4개 |
 | M0-10 현지화 자동 검사 | **완료(로컬)** | 누락 키(데이터 키 포함)·빈 번역·키 형식·자리표시자 불일치·깨진 자리표시자·용어집(고정 감탄사, 번역 용어)·표시 폭을 전부 오류로. 폭은 언어별 폰트로 실제 픽셀을 잼(`localization/display_budgets.json`, Python + Godot). 일부러 깨뜨린 경우 11가지가 각각 정확히 그 오류만 냄. Python 2개 + GUT 4개 |
-| M0-15 일부 | 완료 | `.github/CODEOWNERS`(`* @boomer2`, Stefan 계정 확인됨 2026-11-19) |
 | 번역 키 | 보강 | 데이터 이름·설명 키 36개를 4개 언어로 추가(AI 번역), 검증 경고는 글리프 검사 생략 1개만 |
 | M0-16 디버그 부트 화면 | **완료(로컬)** | 부트 화면에 빌드·버전(0.1.0-m0)·렌더러, 창 크기→640×360 정수 배율, 데이터 상태(파일 8개·항목 수 또는 오류 수), 커리어 시드 + 새 시드, 저장 슬롯 상태 + 저장·불러오기 테스트, 언어 버튼 4개(각 언어 이름은 그 언어 폰트로), 폰트 미리보기. 모든 글자는 현지화 키. `DisplayScale`, `SaveService.peek`. 1280×720·1280×800(Steam Deck, 위아래 40px 검은 띠)에서 픽셀 단위 정확한 2배 확인. GUT 9개 |
 | M0-13 헤드리스 시뮬 러너 | **완료(로컬)** | `game/sim/`(SimRunner·ContractSim·sim_cli). 인자 `--mode=short|long`, `--seed`, `--seeds`, `--runs`, `--days`, `--scenario`, `--out`, `--check-determinism`. 짧은 모드(시드 5개 × 계약 50건 + 10일 경제) 0.01초, 긴 모드(시드 20개 × 1000건 + 100일) 0.3초. 같은 시드면 JSON 보고서가 바이트 단위로 같음(같은 프로세스·다른 프로세스 둘 다). 고정 데이터 복사본으로 정답 해시 비교(다른 컴퓨터에서도 같은지). GUT 13개 |
 | M0-14 GitHub Actions CI | **완료(로컬 검증)** | `ci.yml`(PR: validate-data → godot-tests, 이름 고정) + `nightly.yml`(03:00 KST, 새 커밋 없으면 건너뜀) 확정. `tools/install_godot.sh`(4.7.2 고정 + SHA-512 확인), Godot·pip 캐시, 같은 PR 이전 실행 취소, 아티팩트 7일, 권한 읽기 전용. actionlint·shellcheck 통과, act로 PR·야간(예약·건너뜀·수동) 실제 실행 통과, 데이터를 깨뜨리면 빨간색 확인. 월 예상 약 410분/2,000분. Python 6개 |
-| 나머지 | 대기 | GUT 92개 + Python 15개 통과, 검증기 `--strict` 오류·경고 0. 남은 작업: M0-02 저장소 기본 파일, M0-15 작업 규약·템플릿. 그다음 Stefan이 비공개 저장소를 만들고 한 번에 업로드 |
+| M0-15 작업 규약·템플릿 | **완료(로컬)** | `docs/CONTRIBUTING.md` 개정(브랜치 `m1-03-slug`·`fix-42-slug`, 커밋·PR 제목 `M1-03: ...`, squash merge만, 합친 뒤 main CI 없음 = Stefan 결정, 에이전트 토큰 최소 권한), PR 템플릿 보강(브랜치·테스트 수 전후·시뮬 해시·화면·미확인 항목), 이슈 양식 3개(작업·버그·번역) + 빈 이슈 끔, `docs/tasks/_template.md`(CONTRIBUTING·스타일 가이드 링크), `docs/UPLOAD_GUIDE.md`. `.github/CODEOWNERS`(`* @boomer2`). Python 8개 |
+| **M0 전체** | **완료(로컬)** | 16개 작업 모두 완료. GUT 92개 + Python 32개 통과, 검증기 `--strict` 오류·경고 0, CI는 act로 로컬 실행 통과. 업로드는 Stefan이 `docs/UPLOAD_GUIDE.md`대로 |
+
+### M0 완료 요약 (2026-11-19, 로컬)
+- **무엇이 생겼나:** Godot 4.7.2(GDScript만, 정적 타입 오류) 프로젝트 골격, 데이터 8종을 읽고 검사하는 레지스트리(Python·Godot 이중 검증, 같은 오류 문장), 시드 RNG 스트림 6개, 게임 시간(CQB 1턴 = 2초), 저장 기본형(원자적 쓰기, 버전 이전), 4개 언어 현지화 + Fusion Pixel 12px + 글리프·표시 폭 검사, 디버그 부트 화면(640×360 정수 배율), 결정론 시뮬 러너(짧은·긴 모드, 정답 해시), CI(PR 체크 2개 + 야간), 저장소 규칙·템플릿.
+- **숫자:** 로컬 커밋 15개(작업당 1개, Burnfold Bot), GUT 92개 + Python 32개, 시뮬 짧은 모드 0.01초·긴 모드 약 0.3초, CI 예상 월 약 410분/2,000분.
+- **확정된 운영 결정:** M0 끝까지 로컬, 업로드는 Stefan이 한 번에. main 푸시 CI는 빼고 PR + 야간만(Stefan 확인). 합치기는 squash만, Stefan 승인 후 Stefan이.
+- **확인하지 못한 것:** GitHub에서의 실제 CI 실행(캐시·아티팩트·체크 표시), Windows·macOS에서 같은 시드 = 같은 해시, 실제 화면과 Steam Deck 실물, 에디터로 처음 열기, AI 번역 품질(원어민 검수 없음 결정).
+- **다음:** 업로드(`docs/UPLOAD_GUIDE.md`) → M1 작업 명세(`docs/tasks/_template.md`).
 
 저장소 업로드: Stefan 결정(2026-11-19)으로 **M0가 끝날 때까지 로컬 커밋만**, 끝나면 한 번에 올려요.
 
@@ -73,7 +80,7 @@ Godot 실행 파일은 저장소 밖(`/workspace/tools/godot/`, AI 어시스턴�
 | D1 | 스크립트는 **GDScript만**(C# 없음) | .NET SDK·C# 빌드 없음. CI는 표준 Linux 빌드만 받음. 모든 코드는 정적 타입 GDScript |
 | D2 | Godot **4.7.2-stable 고정** | CI·로컬 모두 같은 버전. 버전 올리기는 Stefan 승인 후 별도 PR 1건 |
 | D3 | **GitHub Free**, 합치기 규칙은 **약속**(시스템 강제 없음) | 보호 브랜치·필수 리뷰·규칙 세트 사용 불가. 대신 `docs/CONTRIBUTING.md` 규약, PR 템플릿 체크리스트, 항상 같은 이름의 CI 체크, 선택형 CODEOWNERS로 지킴(M0-14, M0-15) |
-| D4 | CI: **PR마다 테스트 + 짧은 시뮬**, **긴 시뮬은 매일 밤** | `ci.yml`(PR, 수동. M0-14에서 main 푸시 실행은 뺌, 야간이 main 검사) + `nightly.yml`(cron + 수동 실행). 예상 사용량은 6장 |
+| D4 | CI: **PR마다 테스트 + 짧은 시뮬**, **긴 시뮬은 매일 밤** | `ci.yml`(PR, 수동. M0-14에서 main 푸시 실행은 뺌, 야간이 main 검사. Stefan 확인 2026-11-19) + `nightly.yml`(cron + 수동 실행). 예상 사용량은 6장 |
 
 ## 4. 폴더 구조 (M0 끝 기준)
 
@@ -210,6 +217,7 @@ burnfold/
   - 에이전트에게 주는 저장소 권한은 가능한 한 좁게(작업 브랜치 푸시 + PR 생성).
 - 완료 조건: 템플릿이 PR 화면에 뜸. CONTRIBUTING에 "테스트 통과 + Stefan 승인 후 Stefan이 squash merge"가 명시됨. 에이전트 작업 명세 템플릿(`docs/tasks/_template.md`)이 CONTRIBUTING을 링크.
 - 의존: M0-02 · 추정: 0.25일
+- 구현 메모(2026-11-19, 완료): `tools/tests/test_conventions.py`가 브랜치 정규식(문서의 예시 명령 포함), squash·승인 문구, PR 템플릿의 체크 이름 = ci.yml 잡 이름, 작업 템플릿의 링크·명령, 커밋 형식 예시, 이슈 양식 4개 파일(id 중복 없음, 빈 이슈 끔), CODEOWNERS를 검사. 이슈 양식 YAML은 PyYAML로도 읽어 확인. "템플릿이 PR 화면에 뜸"은 업로드 후 UPLOAD_GUIDE 7단계에서 확인.
 
 ### M0-16 디버그 부트 화면
 - 설명: 실행하면 데이터 개수, 현재 시드, 언어 전환 버튼, 저장 테스트 버튼이 보이는 화면.

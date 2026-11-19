@@ -1,0 +1,42 @@
+name: 버그 / Bug
+description: 게임·도구·CI가 잘못 동작할 때. Something in the game, tools, or CI is wrong.
+title: "버그 / Bug: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 무엇이 잘못됐나요? / What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 원래 어떻게 돼야 하나요? / What should happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 방법 / Steps to reproduce
+      description: 시드가 있으면 꼭 적어요(같은 시드 = 같은 결과). Include the career seed if any.
+      placeholder: |
+        1. godot --path . -- --seed=424242
+        2.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 빌드·커밋 / Build or commit
+      description: 부트 화면의 Build 줄 또는 커밋 해시. Boot screen "Build" line or commit hash.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 환경 / Platform
+      options: ["Windows", "macOS", "Linux", "Steam Deck", "CI (GitHub Actions)"]
+  - type: textarea
+    id: logs
+    attributes:
+      label: 로그·스크린샷 / Logs or screenshots
+      render: text

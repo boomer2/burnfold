@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 작업 규약 / Contributing rules
+    url: https://github.com/boomer2/burnfold/blob/main/docs/CONTRIBUTING.md
+    about: AI 에이전트와 사람 모두 PR 전에 읽어요. Read before opening a PR.

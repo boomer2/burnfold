@@ -1,0 +1,30 @@
+name: 번역 문제 / Translation issue
+description: 번역 오류, 잘린 문장, 깨진 글자(□). Wrong translation, cut-off text, or missing glyphs.
+title: "번역 / L10n: "
+labels: ["localization"]
+body:
+  - type: dropdown
+    id: language
+    attributes:
+      label: 언어 / Language
+      options: ["ko 한국어", "ja 日本語", "zh_Hans 简体中文", "en English"]
+    validations:
+      required: true
+  - type: input
+    id: key
+    attributes:
+      label: 문자열 키 / String key
+      description: 알면 적어요(예 UI_HEAT_WARNING). If known.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 종류 / Kind
+      options: ["잘못된 번역 / wrong meaning", "어색함 / unnatural", "잘림·넘침 / cut off or overflow", "깨진 글자 / missing glyph (□)", "용어 불일치 / glossary mismatch"]
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: 지금 문장과 제안 / Current text and suggestion
+    validations:
+      required: true

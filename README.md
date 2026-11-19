@@ -3,7 +3,7 @@
 우주 바운티헌터 커리어 로그라이트 — 함선전(FTL식) × 근접 전술(CQB) × 던전.
 A space bounty-hunter career roguelite: FTL-style ship combat × tactical close-quarters boarding × dungeons.
 
-> 상태 / Status: **M0 (기반 공사 / foundation)** — 게임은 아직 플레이할 수 없어요. Not playable yet.
+> 상태 / Status: **M0 (기반 공사 / foundation) 완료 / done** — 게임은 아직 플레이할 수 없어요. Not playable yet. 첫 업로드 / first upload: `docs/UPLOAD_GUIDE.md`
 
 ## 구조 / Layout
 | 경로 Path | 내용 Contents |
@@ -21,6 +21,9 @@ A space bounty-hunter career roguelite: FTL-style ship combat × tactical close-
 | `docs/data_schema.md` | 데이터 스키마·번역 규칙 / data schema, localization rules |
 | `docs/STYLE_GDSCRIPT.md` | GDScript 스타일 가이드 / style guide |
 | `docs/CONTRIBUTING.md` | 작업 규약 (AI 에이전트 필독) / contribution rules (required for AI agents) |
+| `docs/tasks/_template.md` | 작업 명세 양식 / task spec template |
+| `docs/UPLOAD_GUIDE.md` | 첫 업로드 안내 (Stefan) / first upload steps |
+| `.github/ISSUE_TEMPLATE/` | 이슈 양식: 작업·버그·번역 / issue forms |
 | `.github/workflows/ci.yml` | PR 체크: `ci / validate-data`, `ci / godot-tests` (테스트 + 짧은 시뮬) / PR checks |
 | `.github/workflows/nightly.yml` | 매일 03:00 KST 긴 시뮬 + 수동 실행 / nightly long sim + manual |
 

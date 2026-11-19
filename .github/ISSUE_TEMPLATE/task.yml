@@ -1,0 +1,50 @@
+name: 작업 / Task
+description: 에이전트나 사람이 맡을 작업 하나(= PR 하나). One task = one PR. Full spec format in docs/tasks/_template.md.
+title: "M?-??: "
+labels: ["task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        제목은 `M1-03: 함선 전력 분배`처럼 작업 id로 시작해요. 긴 명세는 `docs/tasks/M1-03.md`로 만들고 여기에 링크해요.
+        Title starts with the task id. Long specs live in `docs/tasks/<id>.md` (copy `docs/tasks/_template.md`).
+  - type: input
+    id: task_id
+    attributes:
+      label: 작업 id / Task id
+      placeholder: M1-03
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: 목표 / Goal
+      description: 끝나면 무엇이 되나요? 한두 문장. What exists when this is done?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 조건 / Acceptance criteria
+      description: 확인 가능한 항목만. Testable items only.
+      value: |
+        - [ ]
+        - [ ] 테스트 추가 / tests added
+        - [ ] `ci / validate-data`, `ci / godot-tests` 초록 / green
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 범위 밖 / Out of scope
+      description: 이번에 하지 않을 것. What this task must not touch.
+  - type: input
+    id: spec
+    attributes:
+      label: 명세·기획서 링크 / Spec or GDD link
+      placeholder: docs/tasks/M1-03.md, 기획서 9장
+  - type: input
+    id: depends
+    attributes:
+      label: 선행 작업 / Depends on
+      placeholder: M0-04, M0-06
