@@ -1,0 +1,94 @@
+{
+  "_meta": {
+    "schema": "cqb_rules",
+    "schema_version": 1,
+    "tuning": "TBD except fields marked confirmed"
+  },
+  "time": {
+    "ship_seconds_per_cqb_turn": 3.0,
+    "confirmed": "v0.2"
+  },
+  "squad": {
+    "min_size": 1,
+    "max_size": 4,
+    "player_chooses_solo_or_squad": true,
+    "captain_can_join": true
+  },
+  "grid": {
+    "cell_px": 16,
+    "ship_tile_px": 64,
+    "cells_per_ship_tile": [
+      4,
+      4
+    ]
+  },
+  "action_points": {
+    "per_turn": 4,
+    "move_cost": 1,
+    "shoot_cost": 2,
+    "reload_cost": 1
+  },
+  "downed": {
+    "turns_before_death": 3,
+    "applies_to": [
+      "captain",
+      "crew"
+    ],
+    "confirmed": "v0.4"
+  },
+  "recall_beacon": {
+    "cost_cr": 250,
+    "extracts": "captain",
+    "confirmed": "v0.4"
+  },
+  "breach": {
+    "mvp": true,
+    "entries": [
+      {
+        "id": "airlock",
+        "turns": 0,
+        "enemy_ready": true,
+        "room_choice": false,
+        "decompression_risk": false
+      },
+      {
+        "id": "hull_cut",
+        "turns": 2,
+        "enemy_ready": false,
+        "room_choice": true,
+        "decompression_risk": true
+      }
+    ],
+    "harpoon_required_if_target_high_g": true
+  },
+  "decompression": {
+    "mvp": true,
+    "pressure_to_zero_turns": 2,
+    "suffocation_damage_per_turn_no_suit": 2,
+    "first_turn_push_cells_toward_breach": 1,
+    "bulkhead_door_blocks": true,
+    "affects_capture_targets": true
+  },
+  "vacuum_suit": {
+    "mvp_variants": 1,
+    "slot_choices": [
+      "armor",
+      "mobility",
+      "air_time"
+    ],
+    "air_turns": 10
+  },
+  "zero_g": {
+    "mvp": false,
+    "phase": "vertical_slice",
+    "decision": "v1.0",
+    "mag_boots_normal_move": true,
+    "push_move_max_cells": 3
+  },
+  "high_g_combat": {
+    "mvp": false,
+    "threshold_g": 6,
+    "move_ap_add": 1,
+    "accuracy_pct": -15
+  }
+}

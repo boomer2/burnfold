@@ -3,6 +3,8 @@ extends RefCounted
 ## Loads and validates every data/*.json file and offers id lookups (M0-04).
 ## Pure logic: no Node or scene dependencies, so tests and headless sims can use it directly.
 ## Rules mirror docs/data_schema.md and tools/validate_data.py. Each error reads "file: key: reason".
+## M0-05: Python and Godot must report the SAME errors for every fixture; the shared golden list is
+## tests/fixtures/expected_errors.json (checked by test_data_registry.gd and tools/tests/).
 
 const SCHEMA_VERSION: int = 1
 
@@ -20,6 +22,22 @@ const RULE_FILES: Dictionary = {
 	"notoriety": ["range", "stages", "increases", "decreases", "inspection"],
 	"cqb_rules": ["time", "squad", "grid", "action_points", "downed", "recall_beacon", "breach", "decompression"],
 }
+## Expected `_meta.schema` per file.
+const SCHEMA_NAMES: Dictionary = {
+	"ship_systems": "ship_system", "weapons": "weapon", "crew_species": "crew_species",
+	"crew_traits": "crew_trait", "contracts": "contract_type", "factions": "faction",
+	"notoriety": "notoriety_rules", "cqb_rules": "cqb_rules",
+}
+## Allowed values for enum fields (file -> field -> values). Keep in sync with docs/data_schema.md.
+const ENUMS: Dictionary = {
+	"ship_systems": {"category": ["hull", "subsystem", "system"]},
+	"weapons": {"type": ["emp_torpedo", "railgun", "torpedo"]},
+	"crew_species": {"speech": ["common", "common_no_humor", "common_with_interjections", "interjection_only", "pictograph_only"]},
+	"crew_traits": {"polarity": ["flavor", "mixed", "negative", "positive"]},
+	"factions": {"kind": ["government", "guild", "syndicate"]},
+}
+const KEY_FIELDS: Array[String] = ["name_key", "desc_key"]
+const MAX_ALIEN_SPAWN_PCT: int = 25  # GDD v0.8: aliens at most 20-25% of characters
 ## Values confirmed in the GDD. Changing them needs a GDD change first.
 const CONFIRMED_MULTIPLIERS: Dictionary = {
 	"capture_only": {"capture": 1.5},
@@ -27,6 +45,9 @@ const CONFIRMED_MULTIPLIERS: Dictionary = {
 	"kill_only": {"kill": 1.2},
 }
 const RECRUITABLE_SPECIES: Array[String] = ["human", "karmak", "silik", "turgan"]
+
+static var _ID_RE: RegEx = RegEx.create_from_string("^[a-z][a-z0-9_]*$")
+static var _KEY_RE: RegEx = RegEx.create_from_string("^[A-Z][A-Z0-9_]*$")
 
 var errors: Array[String] = []
 var source_dir: String = ""
@@ -137,13 +158,13 @@ func _err(stem: String, key: String, reason: String) -> void:
 func _load_file(stem: String) -> void:
 	var path: String = source_dir.path_join(stem + ".json")
 	if not FileAccess.file_exists(path):
-		_err(stem, "(file)", "missing file " + path)
+		_err(stem, "(file)", "missing file")
 		return
 	var text: String = FileAccess.get_file_as_string(path)
 	var json: JSON = JSON.new()
 	var code: Error = json.parse(text)
 	if code != OK:
-		_err(stem, "(file)", "invalid JSON at line %d: %s" % [json.get_error_line(), json.get_error_message()])
+		_err(stem, "(file)", "invalid JSON at line %d" % json.get_error_line())
 		return
 	if typeof(json.data) != TYPE_DICTIONARY:
 		_err(stem, "(file)", "top level must be an object")
@@ -152,8 +173,12 @@ func _load_file(stem: String) -> void:
 	_docs[stem] = doc
 	if not doc.has("_meta") or typeof(doc["_meta"]) != TYPE_DICTIONARY:
 		_err(stem, "_meta", "missing _meta object")
-	elif int(doc["_meta"].get("schema_version", -1)) != SCHEMA_VERSION:
-		_err(stem, "_meta.schema_version", "expected %d, got %s" % [SCHEMA_VERSION, str(doc["_meta"].get("schema_version"))])
+	else:
+		if typeof(doc["_meta"].get("schema_version")) != TYPE_FLOAT and typeof(doc["_meta"].get("schema_version")) != TYPE_INT \
+				or int(doc["_meta"]["schema_version"]) != SCHEMA_VERSION:
+			_err(stem, "_meta.schema_version", "expected %d, got %s" % [SCHEMA_VERSION, _fmt(doc["_meta"].get("schema_version"))])
+		if str(doc["_meta"].get("schema", "")) != SCHEMA_NAMES[stem]:
+			_err(stem, "_meta.schema", "expected '%s', got '%s'" % [SCHEMA_NAMES[stem], str(doc["_meta"].get("schema", ""))])
 
 
 func _check_items() -> void:
@@ -182,11 +207,38 @@ func _check_items() -> void:
 					_err(stem, label, "missing field '%s'" % field)
 			if item.has("id"):
 				var id: String = str(item["id"])
+				if not _ID_RE.search(id):
+					_err(stem, id, "id must be lower_snake_case")
 				if table.has(id):
 					_err(stem, id, "duplicate id")
 				else:
 					table[id] = item
+			_check_fields(stem, label, item)
 			index += 1
+
+
+## Per-item rules beyond required fields: enums, key format, power_per_level length.
+func _check_fields(stem: String, label: String, item: Dictionary) -> void:
+	var enums: Dictionary = ENUMS.get(stem, {})
+	for field: String in enums.keys():
+		if item.has(field) and not (str(item[field]) in enums[field]):
+			_err(stem, "%s.%s" % [label, field], "'%s' not one of %s" % [str(item[field]), ", ".join(enums[field])])
+	for field: String in KEY_FIELDS:
+		if item.has(field) and not _KEY_RE.search(str(item[field])):
+			_err(stem, "%s.%s" % [label, field], "'%s' must be UPPER_SNAKE_CASE" % str(item[field]))
+	if stem == "ship_systems" and item.has("max_level") and typeof(item.get("power_per_level")) == TYPE_ARRAY:
+		var n: int = (item["power_per_level"] as Array).size()
+		if n != int(item["max_level"]):
+			_err(stem, label + ".power_per_level", "length %d != max_level %d" % [n, int(item["max_level"])])
+
+
+## Formats JSON numbers like Python does for ints (99.0 -> "99") so both validators print the same text.
+static func _fmt(v: Variant) -> String:
+	if typeof(v) == TYPE_FLOAT and is_equal_approx(v, round(v)):
+		return str(int(v))
+	if v == null:
+		return "None"
+	return str(v)
 
 
 func _check_rules() -> void:
@@ -236,7 +288,16 @@ func _check_confirmed_values() -> void:
 				recruit.append(sid)
 		recruit.sort()
 		if recruit != RECRUITABLE_SPECIES:
-			_err("crew_species", "recruitable", "set %s must be %s (GDD v0.9)" % [str(recruit), str(RECRUITABLE_SPECIES)])
+			_err("crew_species", "recruitable", "set [%s] must be [%s] (GDD v0.9)" % [", ".join(recruit), ", ".join(RECRUITABLE_SPECIES)])
+		var total: int = 0
+		var alien: int = 0
+		for sid: String in (_items.get("crew_species", {}) as Dictionary).keys():
+			var w: int = int(_items["crew_species"][sid].get("spawn_weight", 0))
+			total += w
+			if sid != "human":
+				alien += w
+		if total > 0 and alien * 100 > MAX_ALIEN_SPAWN_PCT * total:
+			_err("crew_species", "spawn_weight", "aliens are %d%% of spawns, max %d%% (GDD v0.8)" % [alien * 100 / total, MAX_ALIEN_SPAWN_PCT])
 	if _docs.has("cqb_rules"):
 		var cqb: Dictionary = _docs["cqb_rules"]
 		if not is_equal_approx(float((cqb.get("time", {}) as Dictionary).get("ship_seconds_per_cqb_turn", -1.0)), 2.0):

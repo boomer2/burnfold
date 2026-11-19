@@ -18,6 +18,7 @@
 | M0-09 현지화 파이프라인 | **완료(로컬)** | strings.csv → Godot Translation 4개 등록(project.godot), `Localization`(game/core/localization.gd) + `L10n` 오토로드(언어 선택을 user://settings.cfg에 저장, 처음엔 OS 언어), 영어 대체, 누락 키 검출, `{name}` 치환, 씬·코드 표시 문자열 금지 검사. 테스트 10개 |
 | M0-12 Fusion Pixel 폰트·기본 테마 | **완료(로컬)** | 공식 릴리스 2026.11.10의 12px proportional OTF 4개(latin·ko·ja·zh_hans, 원본 그대로) + `fonts/OFL.txt`·`fonts/LICENSES/`·`fonts/README.md`(출처·SHA-256). 프로젝트 테마 기본 폰트 12px, 안티앨리어싱·힌팅·서브픽셀·시스템 대체 끔. 언어 바꾸면 폰트도 교체. 부트 화면에 4개 언어 줄. 테스트 7개 |
 | M0-11 글리프 검사 | **완료(로컬)** | `validate_data.py`가 strings.csv·glossary.csv의 모든 글자를 언어별 폰트 cmap으로 검사(fontTools 4.65.0, `tools/requirements.txt`), Godot `GlyphCheck`가 `Font.has_char`로 같은 검사. 폰트에 없는 글자 1개(U+20000) 픽스처에서 둘 다 실패. CI·야간에 `--strict`로 실행. 검증기 경고 0. GUT 5개 + Python 3개 |
+| M0-05 데이터 검증 이중화 | **완료(로컬)** | `tools/data_rules.py`(Python)가 `DataRegistry`(Godot)와 같은 규칙·같은 오류 문장. 정답 목록 `tests/fixtures/expected_errors.json`(8가지 경우)과 두 쪽이 정확히 같은지 테스트. 규칙 추가: `_meta.schema`, id·키 형식, enum, power_per_level 길이, 외계 종족 25%. 새 픽스처 2개(확정값 변경, 스키마 위반). GUT 2개 + Python 4개 |
 | M0-15 일부 | 완료 | `.github/CODEOWNERS`(`* @boomer2`, Stefan 계정 확인됨 2026-11-19) |
 | 번역 키 | 보강 | 데이터 이름·설명 키 36개를 4개 언어로 추가(AI 번역), 검증 경고는 글리프 검사 생략 1개만 |
 | 나머지 | 대기 | GUT 64개 + 검증기 Python 3개 통과. 남은 작업: M0-02, M0-05, M0-10, M0-13, M0-14, M0-15, M0-16. 다음 권장 묶음: M0-05 검증 이중화 + M0-10 현지화 자동 검사 + M0-16 디버그 부트 화면 |
@@ -124,6 +125,7 @@ burnfold/
 ### M0-05 데이터 검증 이중화
 - 설명: `tools/validate_data.py`(초안 있음)를 `docs/data_schema.md`에 맞춰 보강. Godot 런타임에서도 필수 필드·참조 검사.
 - 완료 조건: 필수 필드 누락·중복 id·잘못된 참조·확정값(계약 배율, 1턴 = 2초, 빈사 2턴, 비콘 250cr) 변경을 둘 다 오류로 잡음. 일부러 깨뜨린 픽스처 테스트 포함.
+- 구현 메모(2026-11-19 완료): 규칙을 한 곳에서 생성하는 대신 두 구현을 정답 목록으로 묶음(Python은 CI에서 Godot 없이 빨리 돌고, Godot은 게임 시작 시 검사). 오류 문장이 글자 단위로 같아야 하고, JSON 문법 오류의 줄 번호만 비교에서 뺌. data_schema.md의 enum 값을 실제 데이터에 맞게 고침(category `system/subsystem/hull`, weapon `emp_torpedo`, speech 5종, polarity `flavor`). 검증기 옵션 `--data`·`--data-overlay`.
 - 의존: M0-04 · 추정: 0.5일
 
 ### M0-06 결정론적 RNG 서비스

@@ -1,0 +1,44 @@
+{
+  "_comment": "M0-05 golden list: errors BOTH tools/data_rules.py and game/core/data_registry.gd must report (sorted; 'invalid JSON at line N' compared as 'invalid JSON'). Fixture = data/ overlaid with tests/fixtures/<name>/. Regenerate only after changing BOTH validators.",
+  "_real_data": [],
+  "_missing_dir": [
+    "contracts.json: (file): missing file",
+    "cqb_rules.json: (file): missing file",
+    "crew_species.json: (file): missing file",
+    "crew_traits.json: (file): missing file",
+    "factions.json: (file): missing file",
+    "notoriety.json: (file): missing file",
+    "ship_systems.json: (file): missing file",
+    "weapons.json: (file): missing file"
+  ],
+  "data_malformed": [
+    "weapons.json: (file): invalid JSON"
+  ],
+  "data_bad_ref": [
+    "contracts.json: issuers.no_such_faction: unknown factions id 'no_such_faction'",
+    "weapons.json: rail_light.system: unknown ship_systems id 'no_such_mount'"
+  ],
+  "data_missing_field": [
+    "factions.json: quiet_hand: missing field 'kind'",
+    "factions.json: reclaimers_guild: duplicate id"
+  ],
+  "data_bad_version": [
+    "cqb_rules.json: _meta.schema_version: expected 1, got 99",
+    "cqb_rules.json: recall_beacon.cost_cr: must be 250 (confirmed v0.4)"
+  ],
+  "data_bad_confirmed": [
+    "contracts.json: dead_or_alive.outcome_multipliers.destroy: must be 0.6 (confirmed GDD v0.5)",
+    "contracts.json: kill_only.outcome_multipliers.kill: must be 1.2 (confirmed GDD v0.5)",
+    "cqb_rules.json: downed.turns_before_death: must be 2 (confirmed v0.4)",
+    "cqb_rules.json: time.ship_seconds_per_cqb_turn: must be 2.0 (confirmed v0.2)"
+  ],
+  "data_bad_schema": [
+    "crew_species.json: spawn_weight: aliens are 33% of spawns, max 25% (GDD v0.8)",
+    "crew_traits.json: steady_hands.name_key: 'trait_steady_hands_name' must be UPPER_SNAKE_CASE",
+    "factions.json: quiet_hand.kind: 'cult' not one of government, guild, syndicate",
+    "notoriety.json: _meta.schema: expected 'notoriety_rules', got 'notoriety'",
+    "ship_systems.json: Brig-Room: id must be lower_snake_case",
+    "ship_systems.json: ecm.power_per_level: length 2 != max_level 3",
+    "weapons.json: rail_light.type: 'laser' not one of emp_torpedo, railgun, torpedo"
+  ]
+}

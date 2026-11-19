@@ -100,6 +100,40 @@ func test_missing_directory_reports_every_file() -> void:
 	assert_true(_has_error("weapons.json: (file)", "missing file"))
 
 
+## M0-05 dual path: Godot must report exactly the golden errors that tools/data_rules.py reports.
+func test_every_fixture_matches_python_golden_list() -> void:
+	var golden: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FIXTURES.path_join("expected_errors.json")))
+	var cases: int = 0
+	for name: String in golden.keys():
+		if name.begins_with("_comment"):
+			continue
+		cases += 1
+		var dir: String = "res://data"
+		if name == "_missing_dir":
+			dir = FIXTURES.path_join("does_not_exist")
+		elif name != "_real_data":
+			dir = _fixture_dir(name)
+		reg.load_dir(dir)
+		assert_eq(_normalized(reg.errors), Array(golden[name]), name)
+	assert_gte(cases, 8)
+
+
+func test_every_fixture_folder_is_in_golden_list() -> void:
+	var golden: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FIXTURES.path_join("expected_errors.json")))
+	for d: String in DirAccess.get_directories_at(FIXTURES):
+		if d.begins_with("data_"):
+			assert_true(golden.has(d), d + " missing from expected_errors.json")
+
+
+func _normalized(errs: Array[String]) -> Array:
+	var re: RegEx = RegEx.create_from_string("invalid JSON at line \\d+")
+	var out: Array = []
+	for e: String in errs:
+		out.append(re.sub(e, "invalid JSON"))
+	out.sort()
+	return out
+
+
 func test_data_autoload_is_loaded_and_valid() -> void:
 	var data: Node = get_tree().root.get_node_or_null("Data")
 	assert_not_null(data, "Data autoload present")

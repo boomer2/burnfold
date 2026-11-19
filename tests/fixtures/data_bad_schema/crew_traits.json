@@ -1,0 +1,117 @@
+{
+  "_meta": {
+    "schema": "crew_trait",
+    "schema_version": 1,
+    "tuning": "TBD"
+  },
+  "items": [
+    {
+      "id": "steady_hands",
+      "name_key": "trait_steady_hands_name",
+      "desc_key": "TRAIT_STEADY_HANDS_DESC",
+      "polarity": "positive",
+      "effects": {
+        "cqb_accuracy_pct": 10
+      },
+      "species_allowed": [
+        "*"
+      ],
+      "mvp": true
+    },
+    {
+      "id": "grease_monkey",
+      "name_key": "TRAIT_GREASE_MONKEY_NAME",
+      "desc_key": "TRAIT_GREASE_MONKEY_DESC",
+      "polarity": "positive",
+      "effects": {
+        "repair_speed_mult": 1.3
+      },
+      "species_allowed": [
+        "*"
+      ],
+      "mvp": true
+    },
+    {
+      "id": "g_hardened",
+      "name_key": "TRAIT_G_HARDENED_NAME",
+      "desc_key": "TRAIT_G_HARDENED_DESC",
+      "polarity": "positive",
+      "effects": {
+        "high_g_strain_mult": 0.75
+      },
+      "species_allowed": [
+        "human",
+        "silik",
+        "karmak"
+      ],
+      "mvp": true
+    },
+    {
+      "id": "vacuum_trained",
+      "name_key": "TRAIT_VACUUM_TRAINED_NAME",
+      "desc_key": "TRAIT_VACUUM_TRAINED_DESC",
+      "polarity": "positive",
+      "effects": {
+        "suit_air_turns_bonus": 2
+      },
+      "species_allowed": [
+        "*"
+      ],
+      "mvp": true
+    },
+    {
+      "id": "ex_admin",
+      "name_key": "TRAIT_EX_ADMIN_NAME",
+      "desc_key": "TRAIT_EX_ADMIN_DESC",
+      "polarity": "mixed",
+      "effects": {
+        "inspection_pass_bonus_pct": 15,
+        "syndicate_contract_reward_mult": 0.9
+      },
+      "species_allowed": [
+        "human"
+      ],
+      "mvp": true
+    },
+    {
+      "id": "debt_runner",
+      "name_key": "TRAIT_DEBT_RUNNER_NAME",
+      "desc_key": "TRAIT_DEBT_RUNNER_DESC",
+      "polarity": "negative",
+      "effects": {
+        "random_debt_collector_event": true
+      },
+      "species_allowed": [
+        "*"
+      ],
+      "mvp": true
+    },
+    {
+      "id": "jittery",
+      "name_key": "TRAIT_JITTERY_NAME",
+      "desc_key": "TRAIT_JITTERY_DESC",
+      "polarity": "negative",
+      "effects": {
+        "cqb_accuracy_pct": -10,
+        "initiative_bonus": 1
+      },
+      "species_allowed": [
+        "*"
+      ],
+      "mvp": true
+    },
+    {
+      "id": "chatterbox",
+      "name_key": "TRAIT_CHATTERBOX_NAME",
+      "desc_key": "TRAIT_CHATTERBOX_DESC",
+      "polarity": "flavor",
+      "effects": {
+        "banter_weight_mult": 2.0
+      },
+      "species_allowed": [
+        "*"
+      ],
+      "mvp": true
+    }
+  ]
+}

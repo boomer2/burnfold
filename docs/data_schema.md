@@ -1,7 +1,7 @@
 # Burnfold — 데이터 스키마 (schema_version 1, M0 초안)
 
 모든 게임 내용은 `data/*.json`과 `localization/*.csv`에 있어요. 코드는 이 파일을 읽기만 하고 숫자를 하드코딩하지 않아요.
-검증: `python3 tools/validate_data.py` (M0-05, M0-10에서 보강)
+검증: `python3 tools/validate_data.py` (Python, CI) + Godot `DataRegistry`(게임 시작 시). 두 검증기는 같은 오류를 내야 해요(아래 '검증 규칙').
 
 ## 공통 규칙
 
@@ -16,13 +16,31 @@
 | 자리표시 숫자 | `_meta.tuning`이 `TBD`이면 숫자는 전부 임시값 |
 | 시간 단위 | 함선전은 초(`_sec`), CQB는 턴. 1턴 = 2.0초(`cqb_rules.time`) |
 
+## 검증 규칙 (M0-05, 두 검증기 공통)
+
+`tools/data_rules.py`(Python)와 `game/core/data_registry.gd`(Godot)가 같은 규칙을 한 줄씩 따라 써요. 오류 형식은 둘 다 `파일.json: 키: 이유`.
+`tests/fixtures/expected_errors.json`에 픽스처마다 나와야 하는 오류 목록(정답)이 있고, 두 쪽 테스트가 모두 이 목록과 정확히 같은지 확인해요. 한쪽에만 규칙을 추가하면 테스트가 실패해요.
+
+| 규칙 | 오류 예 |
+|---|---|
+| 파일 없음·JSON 문법·최상위 객체 | `weapons.json: (file): invalid JSON at line 3` |
+| `_meta.schema_version` = 1, `_meta.schema` = 파일별 이름 | `notoriety.json: _meta.schema: expected 'notoriety_rules', got 'notoriety'` |
+| 필수 필드, 중복 id, id는 소문자 snake_case | `factions.json: quiet_hand: missing field 'kind'` |
+| enum 값(위 표) | `weapons.json: rail_light.type: 'laser' not one of emp_torpedo, railgun, torpedo` |
+| `name_key`·`desc_key`는 대문자 snake_case | `crew_traits.json: steady_hands.name_key: ... must be UPPER_SNAKE_CASE` |
+| `power_per_level` 길이 = `max_level` | `ship_systems.json: ecm.power_per_level: length 2 != max_level 3` |
+| 규칙 파일 필수 블록 | `cqb_rules.json: downed: missing block` |
+| 참조: 무기→시스템, 발주처→세력, 특성→종족 | `weapons.json: rail_light.system: unknown ship_systems id 'x'` |
+| 확정값: 계약 배율, 1턴 = 2.0초, 빈사 2턴, 비콘 250cr, 영입 종족 4개 | `cqb_rules.json: recall_beacon.cost_cr: must be 250 (confirmed v0.4)` |
+| 외계 종족 등장 비중 25% 이하 | `crew_species.json: spawn_weight: aliens are 33% of spawns, max 25% (GDD v0.8)` |
+
 ## ship_systems.json — 함선 시스템 (`schema: ship_system`)
 
 | 필드 | 형식 | 필수 | 설명 |
 |---|---|---|---|
 | id | string | ✔ | 예: `reactor`, `pdc`, `fold_drive` |
 | name_key | string | ✔ | `SYS_*_NAME` |
-| category | enum | ✔ | `core` / `weapon_mount` / `defense` / `subsystem` / `boarding` / `utility` |
+| category | enum | ✔ | `system` / `subsystem` / `hull` (M0-05: 데이터에 맞춰 정리) |
 | replaces_ftl | string\|null |  | 대응하는 FTL 시스템(참고용) |
 | max_level | int | ✔ | 최대 레벨 |
 | mvp_max_level | int |  | MVP에서의 상한(예: ECM 2) |
@@ -39,7 +57,7 @@
 |---|---|---|---|
 | id | string | ✔ | `rail_light`, `torpedo_emp` 등 |
 | name_key | string | ✔ | `WPN_*_NAME` |
-| type | enum | ✔ | `railgun` / `torpedo` |
+| type | enum | ✔ | `railgun` / `torpedo` / `emp_torpedo` |
 | system | ref | ✔ | `ship_systems.id` (예: `railgun_mount`, `torpedo_bay`) |
 | power | int | ✔ | 필요 전력 |
 | charge_sec | number | ✔ | 장전 시간(초) |
@@ -63,7 +81,7 @@
 | mvp | bool | ✔ | MVP 종족: human, turgan, vask |
 | post_mvp | bool |  | MVP 이후 추가 |
 | spawn_weight | int | ✔ | 등장 가중치. 외계 종족 합계 25% 이하 |
-| speech | enum | ✔ | `common` / `interjection_only` / `pictograph_only` |
+| speech | enum | ✔ | `common` / `common_with_interjections` / `common_no_humor` / `interjection_only` / `pictograph_only` |
 | interjection_ids | ref[] | ✔ | `glossary.csv`의 `INTJ_*` (4개 언어 같은 표기) |
 | pictograph_set | string |  | 그림문자 세트 id(바스크) |
 | modifiers | object |  | `max_hp`, `high_g_strain_mult`(투르간 0.5), `zero_g_move_penalty`, `vent_movement` 등 |
@@ -75,7 +93,7 @@
 |---|---|---|---|
 | id | string | ✔ | `steady_hands` 등 |
 | name_key / desc_key | string | ✔ | `TRAIT_*_NAME` / `TRAIT_*_DESC` |
-| polarity | enum | ✔ | `positive` / `negative` / `mixed` |
+| polarity | enum | ✔ | `positive` / `negative` / `mixed` / `flavor` |
 | effects | object | ✔ | 수치 효과(예: `cqb_accuracy_pct`) |
 | species_allowed | string[] | ✔ | `["*"]` 또는 종족 id 목록 |
 | mvp | bool | ✔ | |

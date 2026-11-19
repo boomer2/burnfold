@@ -2,13 +2,17 @@
 """Burnfold M0 data + localization validator (draft).
 
 Runs without Godot so CI can gate PRs cheaply. Exit code 1 on any ERROR.
-Usage: python3 tools/validate_data.py [--strict] [--strings PATH] [--fonts DIR]
+Usage: python3 tools/validate_data.py [--strict] [--data DIR] [--data-overlay DIR] [--strings PATH] [--fonts DIR]
   --strict   turns WARN into ERROR
+  --data / --data-overlay  validate another data folder / data/ with a fixture folder on top
   --strings  check another strings.csv (test fixtures); --fonts: another font folder
 Glyph check needs fontTools: pip install -r tools/requirements.txt
 """
 import csv, json, re, sys, unicodedata
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import data_rules  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA, LOC = ROOT / "data", ROOT / "localization"
@@ -24,74 +28,11 @@ LANGS = ["en", "ko", "ja", "zh_Hans"]
 PH = re.compile(r"\{[a-z_]+\}")
 # Display-width budgets (CJK full-width = 2) for the 640x360 UI at 12px; TBD in M0-10.
 WIDTH_BUDGET = {"UI_MENU_": 24, "UI_": 48, "CONTRACT_": 32, "FACTION_": 28, "SPECIES_": 20, "SYS_": 24, "EVT_": 120, "CQB_": 60}
-REQUIRED = {
-    "ship_systems": ["id", "name_key", "category", "max_level", "power_per_level", "mvp"],
-    "weapons": ["id", "name_key", "type", "system", "power", "charge_sec", "damage", "pdc_interceptable", "mvp"],
-    "crew_species": ["id", "name_key", "recruitable", "mvp", "spawn_weight", "speech", "interjection_ids"],
-    "crew_traits": ["id", "name_key", "desc_key", "polarity", "effects", "species_allowed", "mvp"],
-    "contracts": ["id", "name_key", "outcome_multipliers", "mvp"],
-    "factions": ["id", "name_key", "kind", "mvp"],
-}
+REQUIRED = data_rules.ITEM_FILES  # data rules live in tools/data_rules.py (mirror of DataRegistry)
 errors, warns = [], []
 GLOSSARY = []
 def err(m): errors.append(m)
 def warn(m): warns.append(m)
-
-def load_json():
-    out = {}
-    for p in sorted(DATA.glob("*.json")):
-        try:
-            out[p.stem] = json.loads(p.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as e:
-            err(f"{p.name}: invalid JSON: {e}")
-    return out
-
-def check_items(d):
-    ids = {}
-    for name, req in REQUIRED.items():
-        doc = d.get(name)
-        if doc is None:
-            err(f"missing data/{name}.json"); continue
-        if "_meta" not in doc or "schema_version" not in doc["_meta"]:
-            err(f"{name}: _meta.schema_version missing")
-        seen = set()
-        for i, it in enumerate(doc.get("items", [])):
-            for k in req:
-                if k not in it:
-                    err(f"{name}[{i}]: missing field '{k}'")
-            iid = it.get("id")
-            if iid in seen:
-                err(f"{name}: duplicate id '{iid}'")
-            seen.add(iid)
-        ids[name] = seen
-    return ids
-
-def check_refs(d, ids):
-    for w in d.get("weapons", {}).get("items", []):
-        if w.get("system") not in ids.get("ship_systems", set()):
-            err(f"weapons.{w.get('id')}: unknown system '{w.get('system')}'")
-    for c in d.get("contracts", {}).get("issuers", []):
-        if c.get("faction") not in ids.get("factions", set()):
-            err(f"contracts.issuers: unknown faction '{c.get('faction')}'")
-    species = ids.get("crew_species", set())
-    for t in d.get("crew_traits", {}).get("items", []):
-        for s in t.get("species_allowed", []):
-            if s != "*" and s not in species:
-                err(f"crew_traits.{t['id']}: unknown species '{s}'")
-    recruit = {s["id"] for s in d.get("crew_species", {}).get("items", []) if s.get("recruitable")}
-    if recruit != {"human", "turgan", "silik", "karmak"}:
-        err(f"crew_species: recruitable set {sorted(recruit)} != human/turgan/silik/karmak (GDD v0.9)")
-    m = {c["id"]: c["outcome_multipliers"] for c in d.get("contracts", {}).get("items", [])}
-    expect = {"capture_only": {"capture": 1.5}, "dead_or_alive": {"capture": 1.5, "kill": 1.0, "destroy": 0.6}, "kill_only": {"kill": 1.2}}
-    for cid, mm in expect.items():
-        for k, v in mm.items():
-            if m.get(cid, {}).get(k) != v:
-                err(f"contracts.{cid}.{k} must be {v} (confirmed GDD v0.5)")
-    cqb = d.get("cqb_rules", {})
-    if cqb.get("time", {}).get("ship_seconds_per_cqb_turn") != 2.0:
-        err("cqb_rules: 1 CQB turn must equal 2.0 ship seconds (confirmed)")
-    if cqb.get("downed", {}).get("turns_before_death") != 2 or cqb.get("recall_beacon", {}).get("cost_cr") != 250:
-        err("cqb_rules: downed=2 turns and recall_beacon=250cr are confirmed values")
 
 def read_csv(path):
     with open(path, newline="", encoding="utf-8") as f:
@@ -183,9 +124,8 @@ def main():
     strict = "--strict" in sys.argv
     STRINGS = _opt("--strings") or STRINGS
     FONTS = _opt("--fonts") or FONTS
-    d = load_json()
-    ids = check_items(d)
-    check_refs(d, ids)
+    data_errors, d = data_rules.validate(_opt("--data") or DATA, _opt("--data-overlay"))
+    errors.extend(data_errors)
     strings = check_loc(d)
     check_glyphs(strings, GLOSSARY)
     for w in warns: print("WARN ", w)
