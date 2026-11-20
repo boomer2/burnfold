@@ -240,3 +240,8 @@ UI_STACK_PROTO_HINT,Walls fade when they hide a unit,벽이 유닛을 가리면 
 UI_STACK_PROTO_CQB,CQB,CQB,CQB,CQB
 UI_STACK_PROTO_SHIP,Ship,함선,艦船,舰船
 UI_STACK_PROTO_YAW,Facing {deg}°,방향 {deg}°,向き {deg}°,朝向 {deg}°
+UI_QUALITY_TITLE,Quality target,품질 목표,品質目標,质量目标
+UI_QUALITY_HINT,Q/E turns units. Camera is fixed,Q/E로 유닛을 돌림. 카메라 고정,Q/Eでユニット回転。カメラ固定,Q/E转动单位。摄像机固定
+UI_QUALITY_SCALE16,16px game scale,16px 게임 크기,16px ゲーム尺度,16px 游戏尺寸
+UI_QUALITY_HERO32,32px hero close-up,32px 확대,32px 拡大,32px 特写
+UI_QUALITY_DIORAMA,Diorama,디오라마,ジオラマ,场景

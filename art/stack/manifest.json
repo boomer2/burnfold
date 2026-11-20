@@ -1,6 +1,6 @@
 {
   "palette_name": "cold_signal",
-  "palette_name_ko": "찬 신호",
+  "palette_name_ko": "\ucc2c \uc2e0\ud638",
   "palette": {
     "void": "#07080C",
     "panel": "#0E1116",
@@ -39,7 +39,8 @@
       "slice_w": 16,
       "slice_h": 16,
       "slices": 3,
-      "layout": "horizontal"
+      "layout": "horizontal",
+      "quality": true
     },
     "floor_stripe": {
       "id": "floor_stripe",
@@ -55,7 +56,8 @@
       "slice_w": 16,
       "slice_h": 16,
       "slices": 20,
-      "layout": "horizontal"
+      "layout": "horizontal",
+      "quality": true
     },
     "wall_window": {
       "id": "wall_window",
@@ -70,8 +72,9 @@
       "path": "crate.png",
       "slice_w": 16,
       "slice_h": 16,
-      "slices": 14,
-      "layout": "horizontal"
+      "slices": 8,
+      "layout": "horizontal",
+      "quality": true
     },
     "soldier": {
       "id": "soldier",
@@ -79,7 +82,8 @@
       "slice_w": 16,
       "slice_h": 16,
       "slices": 24,
-      "layout": "horizontal"
+      "layout": "horizontal",
+      "quality": true
     },
     "crew": {
       "id": "crew",
@@ -134,8 +138,45 @@
       "path": "door.png",
       "slice_w": 16,
       "slice_h": 16,
-      "slices": 18,
-      "layout": "horizontal"
+      "slices": 20,
+      "layout": "horizontal",
+      "quality": true
+    },
+    "crate_hero": {
+      "id": "crate_hero",
+      "path": "crate_hero.png",
+      "slice_w": 32,
+      "slice_h": 32,
+      "slices": 12,
+      "layout": "horizontal",
+      "quality": true
+    },
+    "wall_hero": {
+      "id": "wall_hero",
+      "path": "wall_hero.png",
+      "slice_w": 32,
+      "slice_h": 16,
+      "slices": 26,
+      "layout": "horizontal",
+      "quality": true
+    },
+    "door_hero": {
+      "id": "door_hero",
+      "path": "door_hero.png",
+      "slice_w": 32,
+      "slice_h": 16,
+      "slices": 26,
+      "layout": "horizontal",
+      "quality": true
+    },
+    "soldier_hero": {
+      "id": "soldier_hero",
+      "path": "soldier_hero.png",
+      "slice_w": 32,
+      "slice_h": 32,
+      "slices": 40,
+      "layout": "horizontal",
+      "quality": true
     }
   },
   "notes": "Procedural Art-00 prototype slices. Camera is fixed; object yaw is in the scene, not the camera."
