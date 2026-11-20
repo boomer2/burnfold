@@ -8,6 +8,7 @@ const SLOT_H: float = 30.0
 
 var items: Array[Dictionary] = []   # {id, label_key, ap, enabled, hotkey}
 var highlighted: int = 0
+var hover_i: int = -1   # A-04b: mouse hover (brighter frame, no hazard underline)
 
 
 func _init() -> void:
@@ -22,7 +23,28 @@ func set_items(list: Array[Dictionary], hi: int = 0) -> void:
 
 
 func slot_width(it: Dictionary) -> float:
-	return maxf(56.0, CqbHudStyle.text_width(self, tr(str(it["label_key"]))) + 16.0)
+	return maxf(46.0, CqbHudStyle.text_width(self, tr(str(it["label_key"]))) + 15.0)
+
+
+func set_hover(i: int) -> void:
+	if i != hover_i:
+		hover_i = i
+		queue_redraw()
+
+
+func slot_rect(i: int) -> Rect2:
+	var x: float = 6.0
+	for k: int in i:
+		x += slot_width(items[k]) + 3.0
+	return Rect2(x, 4, slot_width(items[i]), SLOT_H)
+
+
+## Local position -> slot index, or -1.
+func slot_at(local: Vector2) -> int:
+	for i: int in items.size():
+		if slot_rect(i).has_point(local):
+			return i
+	return -1
 
 
 func _resize() -> void:
@@ -48,6 +70,8 @@ func _draw() -> void:
 				draw_line(Vector2(x + k, 4), Vector2(x + k - SLOT_H, 4 + SLOT_H), CqbHudStyle.PANEL_EDGE_LO, 1.0)
 				k += 4.0
 		var edge: Color = CqbHudStyle.CYAN if i == highlighted else CqbHudStyle.PANEL_EDGE
+		if i == hover_i and i != highlighted:
+			edge = CqbHudStyle.TEXT
 		draw_rect(r, edge, false)
 		if i == highlighted:
 			draw_rect(Rect2(x + 2, 4 + SLOT_H - 2, w - 4, 1), CqbHudStyle.HAZARD)

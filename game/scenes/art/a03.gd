@@ -416,6 +416,16 @@ func _take_screenshot(path: String, scale: int) -> void:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var img: Image = get_viewport().get_texture().get_image()
+	if _arg("--window-shot") != "":
+		# Whole OS window as the player sees it (letterbox + integer stretch), e.g. Steam Deck
+		# 1280x800 with --resolution 1280x800. Needs a real X display (xvfb is fine).
+		var scr: Image = DisplayServer.screen_get_image(DisplayServer.window_get_current_screen())
+		if scr != null and not scr.is_empty():
+			var wp: Vector2i = DisplayServer.window_get_position()
+			var ws: Vector2i = DisplayServer.window_get_size()
+			img = scr.get_region(Rect2i(wp, ws))
+			scale = 1
+			print("[a03] window-shot %dx%d at %s, root final scale %s" % [ws.x, ws.y, wp, get_tree().root.get_final_transform().get_scale()])
 	if img == null or img.is_empty():
 		push_error("[a03] screenshot needs a display (try xvfb-run)")
 		get_tree().quit(1)
