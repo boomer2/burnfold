@@ -125,6 +125,14 @@
       }
     }
   },
+  "ai": {
+    "tuning": "TBD",
+    "flee_hull_pct": 50,
+    "flee_drive_damaged_bars": 1,
+    "fight_gee": "g1",
+    "flee_gee": "g6",
+    "radiator_heat": 70
+  },
   "crew": {
     "extinguish_sec": 4.0,
     "seal_sec": 4.0,

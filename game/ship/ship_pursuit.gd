@@ -66,6 +66,14 @@ func set_fold_charging(side: String, charging: bool) -> Dictionary:
 	return {"ok": true, "reason": ""}
 
 
+func vector(side: String) -> int:
+	return int(_side(side).get("vector", 0))
+
+
+func is_fold_charging(side: String) -> bool:
+	return bool(_side(side).get("fold_charging", false))
+
+
 func gee_id(side: String) -> String:
 	return str(_side(side).get("gee_id", COAST))
 

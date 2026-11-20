@@ -7,7 +7,9 @@ func _reg() -> DataRegistry:
 
 
 func _combat(seed_value: int = 1) -> ShipCombat:
-	return ShipCombat.create(_reg(), "sparrow", "smuggler_runner", seed_value)
+	var c: ShipCombat = ShipCombat.create(_reg(), "sparrow", "smuggler_runner", seed_value)
+	c.ai_enabled = false
+	return c
 
 
 func test_two_seconds_are_exactly_tick_hz_times_two() -> void:
