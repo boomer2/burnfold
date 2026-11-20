@@ -62,7 +62,7 @@ GitHub Free 비공개 저장소는 월 약 2,000분(Linux) 무료예요. 잡마�
 ## 규칙 / Rules — `docs/CONTRIBUTING.md`
 GitHub Free라 보호 브랜치가 없어요. 규칙은 약속으로 지켜요. No branch protection on GitHub Free; rules are by convention.
 - main 직접 푸시 금지, 항상 PR. Never push to main; always open a PR.
-- 한 작업 = 한 PR, CI 초록 + Stefan 승인 후 Stefan이 squash merge. One task per PR; Stefan merges after green CI + approval.
+- 한 작업 = 한 PR, CI 초록이면 에이전트가 squash merge. 작업 브랜치는 리베이스 후 `--force-with-lease`만. main 직접 푸시·main force-push는 금지. One task per PR; the agent squash-merges when CI is green.
 - 코드에 문자열·숫자 하드코딩 금지 — 키와 데이터 파일만. No hardcoded strings or numbers.
 - 코드 스타일 / Code style: `docs/STYLE_GDSCRIPT.md`, `.editorconfig`.
 

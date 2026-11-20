@@ -7,9 +7,9 @@
 ## 반드시 지킬 것 / Hard rules
 1. **main에 직접 푸시하지 않아요.** Never push to `main`.
 2. **모든 변경은 작업 브랜치에서 PR로.** Always open a pull request from a task branch (names below).
-3. **스스로 합치지 않아요.** Never merge your own PR. **Stefan(@boomer2)이 CI 초록 + 승인 후 squash merge 해요.** Stefan squash-merges after CI is green **and** he approves.
+3. **CI 초록이면 에이전트가 squash merge 해요.** After CI is green, the agent squash-merges the PR (Stefan 결정, 2026-11-20). **main에는 직접 푸시하지 않아요.** Never push commits directly to `main`.
 4. **한 작업 = 한 브랜치 = 한 PR.** One task (id from `docs/M?_spec.md` or an issue) per PR. No drive-by changes.
-5. **force push·히스토리 수정 금지(main).** Never force-push or rewrite history on `main`. On your own branch, prefer new commits.
+5. **force push·히스토리 수정 금지(main).** Never force-push or rewrite history on `main`. 작업 브랜치는 쌓인 PR을 리베이스할 때 `--force-with-lease`로만 푸시해요. Work branches may be force-pushed with `--force-with-lease` after a rebase (for example after a stacked PR is squash-merged). Prefer new commits when a rebase is not needed.
 6. **확정값을 바꾸지 않아요.** Values marked `confirmed`/`decision` follow the GDD. Change the GDD (Stefan) first.
 7. **문자열·숫자 하드코딩 금지.** Text via localization keys only; numbers via `data/*.json` only.
 8. **비밀 값을 커밋하지 않아요.** No keys, tokens, or credentials in the repo.
@@ -29,7 +29,11 @@
 ## 합치기 / Merging (squash only)
 - 저장소 설정은 **squash merge만** 허용, 합친 브랜치는 자동 삭제(`docs/UPLOAD_GUIDE.md`).
 - squash 커밋 메시지는 PR 제목이에요. 그래서 PR 제목을 위 형식으로 써요. main 기록은 "작업 하나 = 커밋 하나".
-- The squash commit message is the PR title, so main history reads one commit per task.
+- The squash commit message is the PR title, so main history reads one task = one commit.
+- **CI가 초록이면 에이전트가 squash merge 해요**(Stefan 결정, 2026-11-20). 제목은 `M1-03: ...`처럼 PR 제목과 같게 둬요.
+- 쌓인 PR은 하나를 합친 뒤 다음 PR의 기준을 `main`으로 바꾸고, 작업 브랜치를 새 `main` 위에 리베이스한 다음 `--force-with-lease`로 푸시해요. CI가 다시 초록이 되면 그 PR을 squash merge 해요.
+  After each stacked merge, retarget the next PR to `main`, rebase the work branch onto the new `main`, force-push with `--force-with-lease`, wait for CI, then squash-merge.
+- **main에 직접 푸시하거나 main을 force-push하거나 저장소 설정을 바꾸거나 토큰을 출력하지 않아요.**
 - 합친 뒤 main에서 별도 CI는 돌지 않아요(Stefan 결정). 매일 03:00 KST 야간 실행이 main을 검사해요. 두 PR을 연달아 합쳤다면 다음 날 야간 결과를 확인해요.
   No CI run on main after merging (Stefan's decision); the nightly run checks main.
 
@@ -47,7 +51,7 @@ tools/ci_local.sh lint                            # CI·셸을 바꿨다면 / if
 - 시뮬 정답 해시(`tests/fixtures/sim_golden/expected.json`)는 시뮬 코드를 일부러 바꾼 작업에서만 갱신해요.
 
 ## 에이전트 권한 / Agent access
-- 에이전트용 토큰은 **이 저장소 하나**만, 최소 권한: Contents 읽기·쓰기(작업 브랜치 푸시), Pull requests 읽기·쓰기, Issues 읽기·쓰기(선택), Metadata 읽기. Administration·Secrets·Actions 설정 권한은 주지 않아요. Workflows 권한은 CI 작업일 때만.
+- 에이전트용 토큰은 **이 저장소 하나**만, 최소 권한: Contents 읽기·쓰기(작업 브랜치 푸시, `--force-with-lease` 리베이스), Pull requests 읽기·쓰기(squash merge 포함), Issues 읽기·쓰기(선택), Metadata 읽기. Administration·Secrets·Actions 설정 권한은 주지 않아요. Workflows 권한은 CI 작업일 때만. main 푸시·main force-push는 토큰이 허용하더라도 하지 않아요.
 - Fine-grained token for this one repo only; never admin. GitHub Free cannot stop a token from pushing to main, so rule 1 is a promise.
 
 ## 실수했을 때 / If something goes wrong

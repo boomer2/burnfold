@@ -32,8 +32,9 @@ class ConventionTests(unittest.TestCase):
 
     def test_squash_merge_and_approval_rule_is_written(self):
         self.assertIn("squash merge", CONTRIB)
-        self.assertIn("CI 초록 + 승인 후 squash merge", CONTRIB)
-        self.assertIn("Stefan이 squash merge", PR)
+        self.assertIn("CI 초록이면 에이전트가 squash merge", CONTRIB)
+        self.assertIn("에이전트가 squash merge", PR)
+        self.assertIn("--force-with-lease", CONTRIB)
 
     def test_pr_template_names_the_real_ci_checks(self):
         jobs = re.findall(r"^  ([a-z-]+):\n    name: \1$", CI.split("\njobs:\n", 1)[1], re.M)
