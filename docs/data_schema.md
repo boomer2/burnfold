@@ -214,12 +214,13 @@ v1 → v2: `action_points` 블록 삭제(자세표로 대체), 위 블록 추가
 
 ## ships/*.json — 함선 배치 (`schema: ship`, M2-02)
 
-파일 하나 = 함선 하나, `id`는 파일 이름과 같아야 해요. 방은 세로 단면 그래프(`deck` 숫자가 클수록 선수). 승선 튜브·하푼은 데이터에만 넣을 수 있고 M2에서는 쓰지 않아요.
+파일 하나 = 함선 하나, `id`는 파일 이름과 같아야 해요. 방은 갑판별 위에서 본 평면(A-05, `deck` 숫자가 클수록 위층). 승선 튜브·하푼은 데이터에만 넣을 수 있고 M2에서는 쓰지 않아요.
 
 | 필드 | 설명 | 검사 |
 |---|---|---|
 | hull, reactor_power, crew_capacity, weapon_slots, brig_berths | 선체·원자로 출력·정원·무기 슬롯·구금 자리 | 스패로(`sparrow`)는 20, 6, 3, 2, 1 (기획서 14장, 확정 v1.2.15) |
-| rooms | `[{id, name_key, deck, system, max_hp, links}]` | id 유일, 링크는 있는 방이어야 하고 서로 가리켜야 함, 그래프가 하나로 이어져야 함, `system`은 `ship_systems` id |
+| grid | `{w, h}` 갑판 하나의 칸 수(32px 칸, 갑판마다 같은 크기) | 정수, w 1..20, h 1..10 (A-05) |
+| rooms | `[{id, name_key, deck, x, y, w, h, system, max_hp, links}]` | id 유일, 링크는 있는 방이어야 하고 서로 가리켜야 함, 그래프가 하나로 이어져야 함, `system`은 `ship_systems` id. A-05: `x,y`(≥0)와 `w,h`(≥1)는 칸 단위 정수, 격자 안, 같은 갑판에서 겹치지 않음, 같은 갑판 링크는 벽을 공유, 다른 갑판 링크는 한 칸 이상 겹치고 한 갑판 차이까지 |
 | systems | `[{room, system, level}]` | 방·시스템 id 존재, 방마다 시스템 하나, level은 1..max_level |
 | loadout | `[{room, weapon}]` | 무기·방 id 존재, 방의 시스템이 무기의 `system`과 같음, 개수 ≤ `weapon_slots` |
 

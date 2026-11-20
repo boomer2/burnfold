@@ -341,12 +341,99 @@ CONFIRMED_OUTCOMES = ["escaped", "destroyed", "disabled"]
 CONFIRMED_SPARROW = {
     "hull": 20, "reactor_power": 6, "crew_capacity": 3, "weapon_slots": 2, "brig_berths": 1,
 }
-SHIP_FIELDS = ["id", "name_key", "hull", "reactor_power", "crew_capacity", "weapon_slots", "rooms", "systems", "loadout"]
-ROOM_FIELDS = ["id", "name_key", "deck", "links"]
+SHIP_FIELDS = ["id", "name_key", "hull", "reactor_power", "crew_capacity", "weapon_slots", "grid", "rooms", "systems", "loadout"]
+ROOM_FIELDS = ["id", "name_key", "deck", "x", "y", "w", "h", "links"]
+# A-05 floor plan: one deck is a top-down grid of 32px ship cells, at most 20x10 so a deck
+# fits a 640x360 screen at 1x. Rooms are x,y,w,h in cells.
+SHIP_GRID_MAX_W = 20
+SHIP_GRID_MAX_H = 10
 
 
 def _is_num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _is_int(v):
+    return _is_num(v) and float(v).is_integer()
+
+
+def _rects_touch(a, b):
+    """True when two cell rects (x, y, w, h) share an edge of at least one cell."""
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    if ax + aw == bx or bx + bw == ax:
+        return min(ay + ah, by + bh) - max(ay, by) >= 1
+    if ay + ah == by or by + bh == ay:
+        return min(ax + aw, bx + bw) - max(ax, bx) >= 1
+    return False
+
+
+def _rects_overlap(a, b):
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    return min(ax + aw, bx + bw) - max(ax, bx) >= 1 and min(ay + ah, by + bh) - max(ay, by) >= 1
+
+
+def _check_ship_layout(doc, room_by_id, err):
+    """A-05 floor plan: grid size, room rects, no overlap per deck, links stay physical.
+    Same-deck links must share a wall (a door fits), links between decks must share a cell
+    (a ladder shaft), and a link reaches one deck at most."""
+    grid = doc.get("grid")
+    gw = gh = None
+    if "grid" in doc:
+        if not isinstance(grid, dict):
+            err("grid", "must be an object")
+        else:
+            for key, mx in (("w", SHIP_GRID_MAX_W), ("h", SHIP_GRID_MAX_H)):
+                if key not in grid:
+                    err(f"grid.{key}", f"missing field '{key}'")
+                elif not _is_int(grid[key]) or not 1 <= grid[key] <= mx:
+                    err(f"grid.{key}", f"must be an integer 1..{mx}")
+                elif key == "w":
+                    gw = int(grid[key])
+                else:
+                    gh = int(grid[key])
+    rects = {}
+    for rid, room in room_by_id.items():
+        ok = True
+        for key, lo in (("x", 0), ("y", 0), ("w", 1), ("h", 1)):
+            if key in room and (not _is_int(room[key]) or room[key] < lo):
+                err(f"rooms.{rid}.{key}", f"must be an integer >= {lo}")
+                ok = False
+            elif key not in room:
+                ok = False
+        if not ok or not _is_num(room.get("deck")):
+            continue
+        rect = (int(room["x"]), int(room["y"]), int(room["w"]), int(room["h"]))
+        rects[rid] = rect
+        if gw is not None and gh is not None and (rect[0] + rect[2] > gw or rect[1] + rect[3] > gh):
+            err(f"rooms.{rid}", f"extends outside the {gw}x{gh} grid")
+    order = [rid for rid in room_by_id if rid in rects]
+    for j, rid in enumerate(order):
+        for k in range(j):
+            other = order[k]
+            if room_by_id[rid]["deck"] == room_by_id[other]["deck"] and _rects_overlap(rects[rid], rects[other]):
+                err(f"rooms.{rid}", f"overlaps room '{other}' on deck {int(room_by_id[rid]['deck'])}")
+    for rid in order:
+        links = room_by_id[rid].get("links")
+        if not isinstance(links, list):
+            continue
+        for link in links:
+            lid = str(link)
+            if lid not in rects:
+                continue
+            back = room_by_id[lid].get("links")
+            if rid > lid and isinstance(back, list) and rid in [str(x) for x in back]:
+                continue  # the pair is reported once, from the smaller id
+            gap = abs(int(room_by_id[rid]["deck"]) - int(room_by_id[lid]["deck"]))
+            if gap == 0:
+                if not _rects_touch(rects[rid], rects[lid]):
+                    err(f"rooms.{rid}.links", f"room '{lid}' is on the same deck but shares no wall")
+            elif gap == 1:
+                if not _rects_overlap(rects[rid], rects[lid]):
+                    err(f"rooms.{rid}.links", f"room '{lid}' is on the next deck but shares no cell")
+            else:
+                err(f"rooms.{rid}.links", f"room '{lid}' is {gap} decks away (a link reaches 1 deck)")
 
 
 def _check_ship_rules(docs, errors):
@@ -469,6 +556,7 @@ def _check_ships(data_dir, overlay_dir, docs, items, errors):
                             queue.append(lid)
                 if len(seen) != len(room_by_id):
                     err("rooms", "graph is not connected")
+            _check_ship_layout(doc, room_by_id, err)
         systems = doc.get("systems")
         used_rooms = set()
         if not isinstance(systems, list):
