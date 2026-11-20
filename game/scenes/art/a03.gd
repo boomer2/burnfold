@@ -217,6 +217,26 @@ func _light(pos: Vector2, col: Color, energy: float, scale: float, unit_factor: 
 		_world.add_child(rim)
 
 
+## A-03d: a small red light parented to each standing trooper, at the feet, units-only
+## (cull mask UNIT_LIGHT_LAYER). It reddens boots and shins, not the torso, so the suit
+## stays cool white while the soldier reads as standing in the red pool.
+const FLOOR_BOUNCE_ENERGY: float = 0.4
+const FLOOR_BOUNCE_SCALE: float = 0.4
+
+
+func _floor_bounce(unit: CharacterSprite) -> PointLight2D:
+	var light: PointLight2D = PointLight2D.new()
+	light.texture = load("res://art/stack/light_falloff.png") as Texture2D
+	light.color = Color(1.0, 0.18, 0.13)
+	light.energy = FLOOR_BOUNCE_ENERGY
+	light.texture_scale = FLOOR_BOUNCE_SCALE
+	light.position = Vector2(0.0, 2.0)
+	light.range_item_cull_mask = UNIT_LIGHT_LAYER
+	light.name = "FloorBounce"
+	unit.add_child(light)
+	return light
+
+
 func _build_diorama() -> void:
 	var origin: Vector2 = Vector2(48, 120)
 	var cols: int = 14
@@ -317,6 +337,11 @@ func _build_diorama() -> void:
 	_light(origin + Vector2(12.0 * TILE, 2.4 * TILE), Color(1.0, 0.16, 0.12), 1.0, 1.7, RED_ON_UNITS)
 	_light(origin + Vector2(7.0 * TILE, 5.6 * TILE), Color(1.0, 0.2, 0.14), 0.7, 2.0, RED_ON_UNITS)
 	_light(origin + Vector2(2.6 * TILE, 1.3 * TILE), Color(0.35, 1.0, 0.35), 0.45, 0.6)
+	# A-03d: red floor bounce on the boots so standing troopers sit in the red-lit floor.
+	if _arg("--light=") != "work":
+		for u: CharacterSprite in _units:
+			if u != _downed:
+				_floor_bounce(u)
 	_light(origin + Vector2(11.0 * TILE, 1.3 * TILE), Color(0.35, 1.0, 0.35), 0.40, 0.5)
 	_light(origin + Vector2(7.0 * TILE, 3.0 * TILE), Color(0.75, 0.85, 0.95), 0.30, 1.3)
 

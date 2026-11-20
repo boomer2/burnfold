@@ -1,4 +1,4 @@
-# AI concept sources (Art-01 / Art-02 / Art-03 / Art-03b / Art-03c)
+# AI concept sources (Art-01 / Art-02 / Art-03 / Art-03b / Art-03c / Art-03d)
 
 These files are **pre-generated** concept paintings. They are not in-game
 sprites. Environment and prop stacks in `art/stack/` and the 8-direction
@@ -40,6 +40,16 @@ quantize, silhouette cleanup). Nothing is generated at runtime.
 | `eva_downed_headNE.jpg` | EVA trooper face down, head upper-right. Downed source for NE (NW mirrors). | 2026-11-20, for the Burnfold A-03c pass |
 
 `eva_act_downed.jpg` is superseded by the four `eva_downed_head*` paintings (A-03c) and kept for provenance.
+
+| `eva_idle_S.jpg` | EVA trooper standing idle, facing S (front), rifle at low ready. Idle source for S; base of the S walk. | 2026-11-20, for the Burnfold A-03d pass |
+| `eva_idle_SE.jpg` | EVA trooper idle, facing SE. Idle source for SE, mirrored for SW. | 2026-11-20, for the Burnfold A-03d pass |
+| `eva_idle_E.jpg` | EVA trooper idle, facing E (side profile). Idle source for E, mirrored for W. | 2026-11-20, for the Burnfold A-03d pass |
+| `eva_idle_NE.jpg` | EVA trooper idle, facing NE (3/4 back, white pack recoloured to gunmetal in-game). Idle source for NE, mirrored for NW. | 2026-11-20, for the Burnfold A-03d pass |
+| `eva_idle_N.jpg` | EVA trooper idle, facing N (back, white pack recoloured to gunmetal in-game). Idle source for N. | 2026-11-20, for the Burnfold A-03d pass |
+| `eva_walkE_contact.jpg` | EVA trooper walking E, contact pose (heel strike). Walk keys 0/3 for E/W (3 = legs swapped). | 2026-11-20, for the Burnfold A-03d pass |
+| `eva_walkE_passing.jpg` | EVA trooper walking E, passing pose (navy pack recoloured to gunmetal in-game). Walk keys 2/5 for E/W. | 2026-11-20, for the Burnfold A-03d pass |
+
+**Superseded for idle/walk (A-03d, 2026-11-20):** `eva_dir_S/SE/E/NE/N/NW.jpg` and `eva_act_walkE.jpg` are no longer used by the sheet and are kept for provenance.
 
 **Superseded (A-03b, 2026-11-20):** the A-01..A-03 soldier sources above
 (`soldier_turnaround`, `soldier_diag_SE_NE`, `soldier_east_walk`,
@@ -94,5 +104,12 @@ the current Steam rules before shipment.
 | `eva_downed_headN.jpg` | 230418 | `bd61d383cdc8fa14d36b5d24e4be245ec63d72ff995f20a7ca98a8e466c242c4` |
 | `eva_downed_headE.jpg` | 249396 | `42b5c80376dc659fcb16dd1bf81edfb1ee46a0bbe114c033cd4ae6f613ff5bd3` |
 | `eva_downed_headNE.jpg` | 227950 | `391be76f18cb8782d19db94b01674fca6e90eacddf6c3ed1480d959415165526` |
+| `eva_idle_S.jpg` | 200857 | `28b2b19f8d457ce9bca810346bc9df43b383a4d98175d24e8d0d18031f13ab7e` |
+| `eva_idle_SE.jpg` | 223840 | `79db8bc09029efd7c3c47bdaf58bfbda25372ad56ffe8916d1c72e773bb56c1e` |
+| `eva_idle_E.jpg` | 178329 | `3f8fceab9b1aec1ecc3052c1a2c45a2988059286d94e62656515cfd32445b517` |
+| `eva_idle_NE.jpg` | 209163 | `ae7b8e837194d3711d1820449a63e741e3985b6ba33f03f5445980c052ce4d72` |
+| `eva_idle_N.jpg` | 213208 | `fc479a07a6c8456ab040115a7b4b00a5698c2ffec9f329cef2af237b8ff38821` |
+| `eva_walkE_contact.jpg` | 204800 | `badb70880d9c7e6096a3891d149953ab754f0739ec5c298cf30ba4863cc5a916` |
+| `eva_walkE_passing.jpg` | 181499 | `9060970efb7f9935b92155993b446ad168d25370ee540afc2e9aec4c3f8cc832` |
 
-Source paths on the build box (2026-11-20): `/workspace/art-dir/concept/soldier.jpg`, `/workspace/art-dir/concept/props.jpg`, `/workspace/art-dir/concept/soldier-diag-SE-NE.jpg`, `/workspace/art-dir/concept/soldier-east-walk.jpg`, `/workspace/art-dir/concept/soldier-8dir-failed.jpg` (failed attempt, provenance only). A-03 also used `/workspace/art-dir/concept/soldier-actions-E.jpg` and `/workspace/art-dir/concept/soldier-reload-E.jpg`. A-03b used `/workspace/art-dir/concept/` files with hyphens instead of underscores (e.g. `eva-dir-S.jpg`, `soldier-v4-d-eva.jpg`, `env-v3-warship.jpg`).
+Source paths on the build box (2026-11-20): `/workspace/art-dir/concept/soldier.jpg`, `/workspace/art-dir/concept/props.jpg`, `/workspace/art-dir/concept/soldier-diag-SE-NE.jpg`, `/workspace/art-dir/concept/soldier-east-walk.jpg`, `/workspace/art-dir/concept/soldier-8dir-failed.jpg` (failed attempt, provenance only). A-03 also used `/workspace/art-dir/concept/soldier-actions-E.jpg` and `/workspace/art-dir/concept/soldier-reload-E.jpg`. A-03b used `/workspace/art-dir/concept/` files with hyphens instead of underscores (e.g. `eva-dir-S.jpg`, `soldier-v4-d-eva.jpg`, `env-v3-warship.jpg`). A-03d used `/workspace/art-dir/concept/eva-idle-{S,SE,E,NE,N}.jpg` and `eva-walkE-{contact,passing}.jpg`.
