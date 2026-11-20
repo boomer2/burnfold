@@ -13,6 +13,10 @@ const REASON_WEAPON_CHARGED: String = "weapon_charged"
 const REASON_FIRE_STARTED: String = "fire_started"
 const REASON_TORPEDO_INCOMING: String = "torpedo_incoming"
 
+const OUTCOME_ESCAPED: String = "escaped"
+const OUTCOME_DESTROYED: String = "destroyed"
+const OUTCOME_DISABLED: String = "disabled"
+
 var registry: DataRegistry
 var player: ShipState
 var enemy: ShipState
@@ -24,6 +28,10 @@ var ticks: int = 0
 var paused: bool = false
 var auto_pause: bool = true
 var pause_reason: String = ""
+var outcome: String = ""
+var player_defeated: bool = false
+var ai: RefCounted = null
+var ai_enabled: bool = false
 var action_log: Array[Dictionary] = []
 var input_log: Array[Dictionary] = []
 
@@ -57,16 +65,16 @@ func ticks_for_seconds(seconds: float) -> int:
 ## Advance `n_ticks` or stop early on pause / auto-pause. step(0) is a no-op.
 func step(n_ticks: int) -> Dictionary:
 	var ran: int = 0
-	if n_ticks <= 0 or paused:
-		return {"ok": true, "reason": "", "ticks_run": 0, "paused": paused, "pause_reason": pause_reason}
+	if n_ticks <= 0 or paused or is_resolved():
+		return {"ok": true, "reason": "", "ticks_run": 0, "paused": paused, "pause_reason": pause_reason, "outcome": outcome, "player_defeated": player_defeated}
 	for _i: int in n_ticks:
-		if paused:
+		if paused or is_resolved():
 			break
 		_tick_once()
 		ran += 1
-		if paused:
+		if paused or is_resolved():
 			break
-	return {"ok": true, "reason": "", "ticks_run": ran, "paused": paused, "pause_reason": pause_reason}
+	return {"ok": true, "reason": "", "ticks_run": ran, "paused": paused, "pause_reason": pause_reason, "outcome": outcome, "player_defeated": player_defeated}
 
 
 func pause() -> void:
@@ -81,11 +89,16 @@ func set_auto_pause(enabled: bool) -> void:
 	auto_pause = enabled
 
 
+func is_resolved() -> bool:
+	return outcome != "" or player_defeated
+
+
 ## Replay a recorded input log (each entry: {tick, action}) up to end_tick (-1 = last command tick).
 static func replay(reg: DataRegistry, player_id: String, enemy_id: String, seed_value: int, log: Array, end_tick: int = -1) -> ShipCombat:
 	var combat: ShipCombat = ShipCombat.create(reg, player_id, enemy_id, seed_value)
 	if combat == null:
 		return null
+	combat.ai_enabled = false
 	var last: int = end_tick
 	if last < 0:
 		last = 0
@@ -213,6 +226,7 @@ func apply(action: Dictionary) -> Dictionary:
 	if result.get("ok", false):
 		action_log.append(action.duplicate(true))
 		input_log.append({"tick": ticks, "action": action.duplicate(true)})
+	_refresh_outcome()
 	return result
 
 
@@ -223,6 +237,8 @@ func state_dict() -> Dictionary:
 		"paused": paused,
 		"auto_pause": auto_pause,
 		"pause_reason": pause_reason,
+		"outcome": outcome,
+		"player_defeated": player_defeated,
 		"player": player.state_dict(),
 	}
 	if player_heat != null:
@@ -259,6 +275,10 @@ func _setup(reg: DataRegistry, player_id: String, enemy_id: String, seed_value: 
 	auto_pause = bool(_auto_rules.get("default_on", true))
 	paused = false
 	pause_reason = ""
+	outcome = ""
+	player_defeated = false
+	ai = null
+	ai_enabled = false
 	ticks = 0
 	action_log.clear()
 	input_log.clear()
@@ -292,6 +312,11 @@ func _setup(reg: DataRegistry, player_id: String, enemy_id: String, seed_value: 
 		player_crew.setup(reg, player, player_hazards, pursuit)
 		enemy_crew = ShipCrew.new()
 		enemy_crew.setup(reg, enemy, enemy_hazards, pursuit)
+		var script: GDScript = load("res://game/ship/ship_ai.gd") as GDScript
+		var brain: RefCounted = script.new() as RefCounted
+		brain.call("setup", reg)
+		ai = brain
+		ai_enabled = true
 	else:
 		player_crew = ShipCrew.new()
 		player_crew.setup(reg, player, player_hazards, null)
@@ -299,6 +324,8 @@ func _setup(reg: DataRegistry, player_id: String, enemy_id: String, seed_value: 
 
 
 func _tick_once() -> void:
+	if ai != null and ai_enabled and ai.has_method("act"):
+		ai.call("act", self)
 	_sync_heat()
 	if player_weapons != null:
 		player_weapons.tick()
@@ -322,6 +349,7 @@ func _tick_once() -> void:
 	ticks += 1
 	if clock != null:
 		clock.ship_time_sec = float(ticks) / float(tick_hz)
+	_refresh_outcome()
 	_maybe_auto_pause()
 
 
@@ -390,6 +418,60 @@ func _any_new_fire() -> bool:
 				_fires_seen[key] = true
 				found = true
 	return found
+
+
+
+func _refresh_outcome() -> void:
+	if player != null:
+		player_defeated = player.hull <= 0
+	if outcome != "" or enemy == null:
+		return
+	if enemy.hull <= 0:
+		outcome = OUTCOME_DESTROYED
+		return
+	if _enemy_escaped():
+		outcome = OUTCOME_ESCAPED
+		return
+	if _enemy_disabled():
+		outcome = OUTCOME_DISABLED
+
+
+func _enemy_escaped() -> bool:
+	if pursuit == null:
+		return false
+	if not pursuit.at_jump_limit() or not pursuit.fold_ready(ShipPursuit.SIDE_ENEMY):
+		return false
+	return not _system_down(enemy, "fold_drive")
+
+
+func _enemy_disabled() -> bool:
+	# Cannot flee (fold drive down) and cannot fight (no usable mount).
+	if not _system_down(enemy, "fold_drive"):
+		return false
+	return not _can_fight(enemy, enemy_weapons)
+
+
+func _can_fight(ship: ShipState, guns: ShipWeapons) -> bool:
+	if ship == null or guns == null:
+		return false
+	for rid: String in guns.mount_ids():
+		if not ship.rooms.has(rid):
+			continue
+		var room: Dictionary = ship.rooms[rid]
+		if int(room.get("damaged", 0)) < int(room.get("level", 1)):
+			return true
+	return false
+
+
+func _system_down(ship: ShipState, system_id: String) -> bool:
+	if ship == null:
+		return true
+	for rid: String in ship.rooms.keys():
+		var room: Dictionary = ship.rooms[rid]
+		if str(room.get("system", "")) != system_id:
+			continue
+		return int(room.get("damaged", 0)) >= int(room.get("level", 1))
+	return true
 
 
 func _set_paused(on: bool, reason: String) -> void:

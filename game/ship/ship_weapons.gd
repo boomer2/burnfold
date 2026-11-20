@@ -110,6 +110,27 @@ func ammo(kind: String) -> int:
 	return int(_ammo.get(kind, 0))
 
 
+
+func mount_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for rid: String in _mounts.keys():
+		ids.append(rid)
+	ids.sort()
+	return ids
+
+
+func is_charged(room_id: String) -> bool:
+	if not _mounts.has(room_id):
+		return false
+	return int(_mounts[room_id]["charge_milli"]) >= SCALE
+
+
+func is_charging(room_id: String) -> bool:
+	if not _mounts.has(room_id):
+		return false
+	return bool(_mounts[room_id]["charging"])
+
+
 func begin_charge(room_id: String, target_room: String) -> Dictionary:
 	if not _mounts.has(room_id):
 		return {"ok": false, "reason": R_UNKNOWN_MOUNT}
