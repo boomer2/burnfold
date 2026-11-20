@@ -1,0 +1,142 @@
+{
+  "palette_name": "cold_signal",
+  "palette_name_ko": "찬 신호",
+  "palette": {
+    "void": "#07080C",
+    "panel": "#0E1116",
+    "panel2": "#151A22",
+    "floor": "#1A1F28",
+    "floor_hi": "#242A34",
+    "floor_lo": "#12161C",
+    "wall": "#3A424C",
+    "wall_hi": "#5A6570",
+    "wall_lo": "#252A32",
+    "metal": "#8A949E",
+    "steel": "#6A7380",
+    "ink": "#050608",
+    "cream": "#D6DCE4",
+    "dim": "#7A8490",
+    "teal": "#3AD4E0",
+    "teal_dk": "#1A6A74",
+    "teal_lt": "#9AF0F4",
+    "amber": "#E0A030",
+    "amber_dk": "#8A6018",
+    "signal_red": "#C03A3A",
+    "blood": "#6A2020",
+    "fire": "#E06028",
+    "fire_core": "#F0C878",
+    "life": "#3A8A78",
+    "cover": "#2A3238",
+    "window": "#4A7A9A",
+    "gold": "#C8B070",
+    "gold_dk": "#6A5A30",
+    "rust": "#5A3A32"
+  },
+  "sheets": {
+    "floor": {
+      "id": "floor",
+      "path": "floor.png",
+      "slice_w": 16,
+      "slice_h": 16,
+      "slices": 3,
+      "layout": "horizontal"
+    },
+    "floor_stripe": {
+      "id": "floor_stripe",
+      "path": "floor_stripe.png",
+      "slice_w": 16,
+      "slice_h": 16,
+      "slices": 3,
+      "layout": "horizontal"
+    },
+    "wall": {
+      "id": "wall",
+      "path": "wall.png",
+      "slice_w": 16,
+      "slice_h": 16,
+      "slices": 20,
+      "layout": "horizontal"
+    },
+    "wall_window": {
+      "id": "wall_window",
+      "path": "wall_window.png",
+      "slice_w": 16,
+      "slice_h": 16,
+      "slices": 20,
+      "layout": "horizontal"
+    },
+    "crate": {
+      "id": "crate",
+      "path": "crate.png",
+      "slice_w": 16,
+      "slice_h": 16,
+      "slices": 14,
+      "layout": "horizontal"
+    },
+    "soldier": {
+      "id": "soldier",
+      "path": "soldier.png",
+      "slice_w": 16,
+      "slice_h": 16,
+      "slices": 24,
+      "layout": "horizontal"
+    },
+    "crew": {
+      "id": "crew",
+      "path": "crew.png",
+      "slice_w": 12,
+      "slice_h": 12,
+      "slices": 16,
+      "layout": "horizontal"
+    },
+    "console": {
+      "id": "console",
+      "path": "console.png",
+      "slice_w": 16,
+      "slice_h": 16,
+      "slices": 14,
+      "layout": "horizontal"
+    },
+    "railgun": {
+      "id": "railgun",
+      "path": "railgun.png",
+      "slice_w": 32,
+      "slice_h": 16,
+      "slices": 18,
+      "layout": "horizontal"
+    },
+    "ship_floor": {
+      "id": "ship_floor",
+      "path": "ship_floor.png",
+      "slice_w": 16,
+      "slice_h": 16,
+      "slices": 3,
+      "layout": "horizontal"
+    },
+    "ship_wall": {
+      "id": "ship_wall",
+      "path": "ship_wall.png",
+      "slice_w": 16,
+      "slice_h": 16,
+      "slices": 12,
+      "layout": "horizontal"
+    },
+    "hull_rim": {
+      "id": "hull_rim",
+      "path": "hull_rim.png",
+      "slice_w": 16,
+      "slice_h": 16,
+      "slices": 16,
+      "layout": "horizontal"
+    },
+    "door": {
+      "id": "door",
+      "path": "door.png",
+      "slice_w": 16,
+      "slice_h": 16,
+      "slices": 18,
+      "layout": "horizontal"
+    }
+  },
+  "notes": "Procedural Art-00 prototype slices. Camera is fixed; object yaw is in the scene, not the camera."
+}
