@@ -149,7 +149,7 @@
 |---|---|---|
 | time | `ship_seconds_per_cqb_turn` = 2.0 | 확정 v0.2 |
 | squad | `min_size` 1, `max_size` 4, `captain_can_join`, `threat_budget_pct`(1~4인: 50/80/100/120), `elite_extra_at_size` 4, `solo_focus`(3턴마다 +1AP), `captain_field_command`(교전당 1회 +1AP, 2인 이상) | 인원 확정, 나머지 TBD |
-| grid | `cell_px` 16, `ship_tile_px` 64, `max_map_cells` [40, 22], `legend`(`#` wall, `.` floor, `D` door, `c` cover, `E` exit), `walkable`(floor·door·exit), `blocks_sight`(wall·닫힌 door) | 셀 크기 확정, 나머지 TBD |
+| grid | `cell_px` 16, `ship_tile_px` 64, `max_map_cells` [40, 22], `legend`(`#` wall, `.` floor, `D` door, `c` cover, `E` exit), `walkable`(floor·door·exit), `blocks_sight`(wall·닫힌 door), `door_start_state` closed(M1-02) | 셀 크기 확정, 나머지 TBD |
 | movement | `diagonal` true, `corner_cutting` false, `diagonal_cost_cells` 1 | 확정 v1.2.9 (Q4) |
 | unit | `base_hp` | TBD |
 | stances | `default`, `change_only_at_turn_start`, `items[]`: id, name_key, `ap_per_turn`, `cells_per_ap`, `detect_mult_pct`, `accuracy_pct`, `allows_interact`, `interact_ap_free` | AP·칸 확정 v1.2.9 (Q1: 은밀 2/1, 보통 3/2, 질주 4/3) |

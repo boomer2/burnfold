@@ -15,8 +15,8 @@ Burnfold uses Godot 4.7.2 and GDScript only. Godot's official style guide applie
 
 ## 2. 이름 / Naming
 - 파일·폴더: `snake_case.gd`, `snake_case.tscn`. Files and folders: snake_case.
-- 클래스: `class_name PascalCase`. 다른 스크립트가 쓰는 로직 클래스(`game/core/`)에만 붙여요. 오토로드 스크립트(`game/autoload/`)에는 붙이지 않아요(오토로드 이름과 충돌).
-  `class_name` only on reusable logic classes in `game/core/` and `game/sim/`; never on autoload scripts.
+- 클래스: `class_name PascalCase`. 다른 스크립트가 쓰는 로직 클래스(`game/core/`, `game/cqb/`, `game/sim/`)에만 붙여요. 오토로드 스크립트(`game/autoload/`)에는 붙이지 않아요(오토로드 이름과 충돌).
+  `class_name` only on reusable logic classes in `game/core/`, `game/cqb/` (M1) and `game/sim/`; never on autoload scripts.
 - 함수·변수: `snake_case`. 비공개는 `_` 접두사. 상수·enum 값: `UPPER_SNAKE`. 시그널: 과거형 `snake_case`(`locale_changed`).
 - 번역 키: `UPPER_SNAKE`, 접두사 목록은 `docs/data_schema.md`. 데이터 id: `lower_snake`.
 

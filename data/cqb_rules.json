@@ -57,7 +57,8 @@
     "blocks_sight": [
       "wall",
       "door"
-    ]
+    ],
+    "door_start_state": "closed"
   },
   "movement": {
     "diagonal": true,
