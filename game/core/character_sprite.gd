@@ -162,13 +162,18 @@ func _draw() -> void:
 
 
 func _draw_shadow() -> void:
-	var alpha: float = 0.40 * fade_alpha
+	# A-03d: two-layer contact shadow. A wide soft ellipse plus a dark core right under
+	# the boots, so the trooper is planted on the floor instead of floating over it.
+	var alpha: float = 0.34 * fade_alpha
 	if alpha <= 0.01:
 		return
-	var rx: float = float(frame_w) * 0.22
-	var ry: float = 3.0
+	_ellipse(float(frame_w) * 0.24, 3.5, Color(0.0, 0.0, 0.0, alpha))
+	_ellipse(float(frame_w) * 0.13, 1.8, Color(0.0, 0.0, 0.0, 0.62 * fade_alpha))
+
+
+func _ellipse(rx: float, ry: float, col: Color) -> void:
 	var pts: PackedVector2Array = PackedVector2Array()
 	for k: int in 16:
 		var a: float = float(k) * TAU / 16.0
 		pts.append(Vector2(cos(a) * rx, sin(a) * ry))
-	draw_colored_polygon(pts, Color(0.0, 0.0, 0.0, alpha))
+	draw_colored_polygon(pts, col)

@@ -70,13 +70,13 @@
       "anchor": "feet",
       "source": "art/source_ai/soldier_turnaround.jpg",
       "sources": [
-        "art/source_ai/eva_dir_S.jpg",
-        "art/source_ai/eva_dir_SE.jpg",
-        "art/source_ai/eva_dir_E.jpg",
-        "art/source_ai/eva_dir_NE.jpg",
-        "art/source_ai/eva_dir_N.jpg",
-        "art/source_ai/eva_dir_NW.jpg",
-        "art/source_ai/eva_act_walkE.jpg",
+        "art/source_ai/eva_idle_S.jpg",
+        "art/source_ai/eva_idle_SE.jpg",
+        "art/source_ai/eva_idle_E.jpg",
+        "art/source_ai/eva_idle_NE.jpg",
+        "art/source_ai/eva_idle_N.jpg",
+        "art/source_ai/eva_walkE_contact.jpg",
+        "art/source_ai/eva_walkE_passing.jpg",
         "art/source_ai/eva_act_fireE.jpg",
         "art/source_ai/eva_act_reloadE.jpg",
         "art/source_ai/eva_aim_S.jpg",
@@ -90,12 +90,12 @@
       ],
       "muzzle": {
         "S": [
-          -11,
-          -9
+          -1,
+          -15
         ],
         "SE": [
-          6,
-          -9
+          14,
+          -19
         ],
         "E": [
           14,
@@ -118,13 +118,14 @@
           -22
         ],
         "SW": [
-          -7,
-          -9
+          -15,
+          -19
         ]
       },
       "design": "eva_assault_trooper",
       "distress_lamp": true,
-      "suit": "cool_white_a03c"
+      "suit": "cool_white_a03d",
+      "backpack": "gunmetal"
     }
   }
 }

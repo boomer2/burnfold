@@ -30,9 +30,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "art/source_ai"
 SHEET_PATH = ROOT / "art/units/soldier.png"
 MANIFEST = ROOT / "art/units/manifest.json"
-PREVIEW = Path("/tmp/a03c-preview")
-BOX = Path("/workspace/art-dir/a03c")
-REPO = ROOT / "docs/art-direction/a03c"
+PREVIEW = Path("/tmp/a03d-preview")
+BOX = Path("/workspace/art-dir/a03d")
+REPO = ROOT / "docs/art-direction/a03d"
+BEFORE = Path("/tmp/soldier_before_a03d.png")  # git show 6a8010c:art/units/soldier.png
 
 FW, FH = 48, 40
 DIRS = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]
@@ -189,6 +190,119 @@ def lamp(im: Image.Image, on: bool) -> Image.Image:
 
 
 BAND_RED = (178, 44, 38)
+# A-03d: arm bands are the squad's one saturated mark; at 1x they need >= 2px of a
+# strong red, with a darker shade underneath so they still read as a band.
+BAND_STRONG = (218, 40, 32)
+BAND_SHADE = (150, 26, 22)
+GUNMETAL_LUM = (0.10, 0.36)  # backpack luminance band before grading (dark gunmetal)
+
+# Backpack boxes per painting, as fractions of the cut-out bbox (x0, y0, x1, y1). The
+# concepts paint the pack brown-grey (E), white (NE, N) or navy (walk passing); every
+# box is re-lit to the same gunmetal before grading. Authored by eye on a 5% grid.
+PACK_RECTS = {
+    "eva_idle_S": [(0.86, 0.03, 1.00, 0.24)],
+    "eva_idle_SE": [(0.00, 0.04, 0.24, 0.31)],
+    "eva_idle_E": [(0.00, 0.04, 0.30, 0.40)],
+    "eva_idle_NE": [(0.56, 0.12, 1.00, 0.47)],
+    "eva_idle_N": [(0.21, 0.17, 0.79, 0.60)],
+    "eva_walkE_contact": [(0.10, 0.07, 0.42, 0.42)],
+    "eva_walkE_passing": [(0.07, 0.07, 0.33, 0.42)],
+    # A-03c action paintings: same gunmetal pack so idle, walk and aim match.
+    "eva_aim_SE": [(0.00, 0.02, 0.22, 0.40), (0.08, 0.00, 0.30, 0.12)],
+    "eva_act_fireE": [(0.00, 0.00, 0.22, 0.42)],
+    "eva_aim_NE": [(0.00, 0.13, 0.42, 0.53)],
+    "eva_aim_N": [(0.24, 0.44, 0.76, 0.79)],
+    "eva_act_reloadE": [(0.00, 0.04, 0.25, 0.45)],
+}
+
+
+def gunmetal_pack(cut: Image.Image, rects: list[tuple[float, float, float, float]]) -> Image.Image:
+    """Re-light the backpack boxes to one dark gunmetal grey (keeps the painted detail)."""
+    a = np.array(cut).astype(np.float32)
+    h, w = a.shape[:2]
+    for x0, y0, x1, y1 in rects:
+        xs, xe, ys, ye = int(x0 * w), int(x1 * w), int(y0 * h), int(y1 * h)
+        blk = a[ys:ye, xs:xe]
+        op = blk[..., 3] > 0
+        if not op.any():
+            continue
+        lum = (0.299 * blk[..., 0] + 0.587 * blk[..., 1] + 0.114 * blk[..., 2]) / 255.0
+        lo_, hi_ = np.percentile(lum[op], 3), np.percentile(lum[op], 97)
+        t = np.clip((lum - lo_) / max(1e-3, hi_ - lo_), 0, 1)
+        r = blk[..., 0] / 255.0
+        red = (r > 1.6 * blk[..., 1] / 255.0) & (r > 1.6 * blk[..., 2] / 255.0) & (r > 0.30)
+        nl = (GUNMETAL_LUM[0] + t * (GUNMETAL_LUM[1] - GUNMETAL_LUM[0])) * 255.0
+        keep = ~op | red  # never touch transparent pixels or a red band overlapping the box
+        for ch, tint in enumerate((0.96, 1.0, 1.08)):
+            blk[..., ch] = np.where(keep, blk[..., ch], np.clip(nl * tint, 0, 255))
+        a[ys:ye, xs:xe] = blk
+    return Image.fromarray(a.astype(np.uint8))
+
+
+def band_boost(cut: Image.Image, out_h: int, min_px: float = 2.4) -> Image.Image:
+    """Thicken the painted arm bands at full resolution so they survive the 38px reduce
+    as >= 2 rows of saturated red (painted bands are ~1 output px and blur to pink)."""
+    import cv2
+    a = np.array(cut)
+    rgb = a[..., :3].astype(np.float32) / 255.0
+    r, gg, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    mx, mn = rgb.max(axis=2), rgb.min(axis=2)
+    sat = np.where(mx > 1e-4, (mx - mn) / np.maximum(mx, 1e-4), 0.0)
+    red = (a[..., 3] > 0) & (sat > 0.35) & (r > gg * 1.5) & (r > b * 1.5) & (r > 0.30)
+    scale = out_h / cut.height
+    target = int(math.ceil(min_px / scale))
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(red.astype(np.uint8), connectivity=8)
+    min_area = (0.6 / scale) ** 2
+    h = a.shape[0]
+    for k in range(1, n):
+        if stats[k, cv2.CC_STAT_AREA] < min_area:
+            continue
+        ys, xs = np.nonzero(lab == k)
+        for x in np.unique(xs):
+            col = ys[xs == x]
+            y0, y1 = int(col.min()), int(col.max())
+            if y1 - y0 + 1 < target:
+                cy = (y0 + y1) // 2
+                y0, y1 = max(0, cy - target // 2), min(h - 1, cy + target // 2)
+            rows = np.arange(y0, y1 + 1)
+            rows = rows[a[rows, x, 3] > 0]
+            a[rows, x, :3] = BAND_STRONG
+    return Image.fromarray(a)
+
+
+def strengthen_bands(fr: Image.Image) -> Image.Image:
+    """Snap arm-band reds to BAND_STRONG and make every band at least 2px tall and wide."""
+    import cv2
+    a = np.array(fr)
+    r, gg, b, al = (a[..., i].astype(int) for i in range(4))
+    distress = np.zeros(al.shape, bool)
+    for col in (DISTRESS_ON, DISTRESS_DIM, DISTRESS_CORE):
+        distress |= (r == col[0]) & (gg == col[1]) & (b == col[2])
+    red = (al > 0) & (r > 90) & (r > gg * 1.8) & (r > b * 1.8) & ~distress
+    if not red.any():
+        return fr
+    a[red, :3] = BAND_STRONG
+    lum = 0.299 * r + 0.587 * gg + 0.114 * b
+    body = (al > 0) & (lum > 40) & ~red & ~distress  # opaque, not outline
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(red.astype(np.uint8), connectivity=8)
+    h, w = red.shape
+    for k in range(1, n):
+        ys, xs = np.nonzero(lab == k)
+        if stats[k, cv2.CC_STAT_HEIGHT] < 2:
+            for y, x in zip(ys, xs):
+                for ny in (y + 1, y - 1):
+                    if 0 <= ny < h and body[ny, x]:
+                        a[ny, x, :3] = BAND_SHADE if ny > y else BAND_STRONG
+                        body[ny, x] = False
+                        break
+        if stats[k, cv2.CC_STAT_WIDTH] < 2:
+            for y, x in zip(ys, xs):
+                for nx in (x + 1, x - 1):
+                    if 0 <= nx < w and body[y, nx]:
+                        a[y, nx, :3] = BAND_STRONG
+                        body[y, nx] = False
+                        break
+    return Image.fromarray(a)
 
 
 # Cool suit ramp (A-03c). Luminance -> cool white / blue-grey / gunmetal. Warm mids are
@@ -260,8 +374,19 @@ def muzzle_offset(aim: Image.Image, facing: int) -> list[int]:
     a = np.array(aim).astype(int)
     mx, my = -RECOIL[facing][0], -RECOIL[facing][1]
     ox, oy = FW / 2.0, float(FH - 1)
+    if facing == 0:
+        # A-03d: S fires straight at the camera. The painted barrel runs down between the
+        # legs, so its "tip" reads as a flash beside the shins. Put the flash on the
+        # barrel's centre line at hip height, in front of the body.
+        xs = [x for y in range(FH - 17, FH - 1) for x in range(FW)
+              if a[y, x, 3] and abs(x - ox) <= 4 and (0.299 * a[y, x, 0] + 0.587 * a[y, x, 1] + 0.114 * a[y, x, 2]) <= 95]
+        cxm = int(round(float(np.median(xs)))) if xs else int(ox)
+        return [int(cxm - ox), -15]
     best, bd = None, -1e9
-    for y in range(FH - 9):
+    # A-03d: SE/SW aim toward the camera, so the furthest dark pixel is the low rifle
+    # tip beside the legs. Search above the knees only so the flash sits at the barrel.
+    ylim = FH - 1 - 17 if facing in (1, 7) else FH - 9
+    for y in range(ylim):
         for x in range(FW):
             r, gg, b, al = a[y, x]
             if al == 0:
@@ -304,6 +429,103 @@ def downed_for(cut: Image.Image, facing: int, scale: float) -> Image.Image:
     fr = blank()
     fr.alpha_composite(lo, ((FW - lo.width) // 2, FH - lo.height - 2))
     return fr
+
+
+# ------------------------------------------------------------------------- walk
+def swap_legs(im: Image.Image, split: float = 0.68) -> Image.Image:
+    """Other-foot key: mirror the lower legs about the midpoint of the footprint (not the
+    torso centre) so the stride stays under the body."""
+    a = np.array(im)
+    op = a[..., 3] > 0
+    ys, xs = np.nonzero(op)
+    y0, y1 = ys.min(), ys.max()
+    cut = y0 + int((y1 - y0 + 1) * split)
+    feet = np.nonzero(op[max(cut, y1 - 4):y1 + 1].any(axis=0))[0]
+    axis = (feet.min() + feet.max()) / 2.0
+    out = a.copy()
+    out[cut:] = 0
+    for y in range(cut, a.shape[0]):
+        for x in range(a.shape[1]):
+            if not op[y, x]:
+                continue
+            nx = int(round(2 * axis - x))
+            if not (feet.min() - 2 <= x <= feet.max() + 2):
+                out[y, x] = a[y, x]  # rifle tip / pouch outside the footprint stays put
+                continue
+            if 0 <= nx < a.shape[1] and out[y, nx, 3] == 0:
+                out[y, nx] = a[y, x]
+    # Fill 1px seams left by rounding with the pixel to the left.
+    for y in range(cut, a.shape[0]):
+        for x in range(1, a.shape[1] - 1):
+            if out[y, x, 3] == 0 and out[y, x - 1, 3] and out[y, x + 1, 3]:
+                out[y, x] = out[y, x - 1]
+    return g.drop_specks(Image.fromarray(out).copy(), min_size=6)
+
+
+# Lift-step table for directions without a painted stride:
+# (lift left, lift right, upper-body drop). Frames 2 and 5 are the passing pose.
+LIFT_STEPS = [(2, 0, 0), (1, 0, 1), (0, 0, 0), (0, 2, 0), (0, 1, 1), (0, 0, 0)]
+
+
+def walk_lift(idle: Image.Image, frame: int, facing: int, split: float = 0.70) -> Image.Image:
+    """Walk over a direction's own idle: the stepping shin lifts (and moves 1px along the
+    facing's screen x), the torso dips 1px on the recoil frames. Replaces the A-03c
+    shin-offset in-betweens, which tore the oblique legs into hollow hooks."""
+    a = np.array(idle)
+    op = a[..., 3] > 0
+    ys, _xs = np.nonzero(op)
+    y0, y1 = ys.min(), ys.max()
+    cut = y0 + int((y1 - y0 + 1) * split)
+    # Split between the legs: the emptiest column of the leg band (ties -> centre).
+    cols = op[cut:y1 + 1].sum(axis=0)
+    span = np.nonzero(cols)[0]
+    lo_, hi_ = span.min() + 2, span.max() - 2
+    mid = (span.min() + span.max()) / 2.0
+    cx = min(range(lo_, hi_ + 1), key=lambda x: (cols[x], abs(x - mid))) if hi_ > lo_ else int(mid)
+    fx = int(np.sign(round(math.cos(math.radians(FACING_DEG[facing])), 3)))
+    ll, rl, drop = LIFT_STEPS[frame % 6]
+    out = np.zeros_like(a)
+    h, w = a.shape[:2]
+    legs = a[cut:].copy()
+    for lift, x0, x1 in ((ll, 0, cx), (rl, cx, w)):
+        dx = fx if lift == 2 else 0
+        part = np.zeros_like(legs)
+        part[:, x0:x1] = legs[:, x0:x1]
+        for y in range(part.shape[0]):
+            ty = cut + y - lift
+            for x in range(x0, x1):
+                if part[y, x, 3] == 0:
+                    continue
+                tx = x + dx
+                if 0 <= ty < h and 0 <= tx < w:
+                    out[ty, tx] = part[y, x]
+    upper = a[:cut]
+    for y in range(cut):
+        ty = y + drop
+        row = upper[y]
+        m = row[:, 3] > 0
+        out[ty, m] = row[m]
+    return g.drop_specks(Image.fromarray(out).copy(), min_size=3)
+
+
+def walk_cycle_e(contact: Image.Image, passing: Image.Image) -> list[Image.Image]:
+    """6-frame E walk from the painted contact and passing keys.
+
+    0 contact A | 1 recoil A | 2 passing A (1px up) | 3 contact B | 4 recoil B | 5 passing B.
+    B frames swap the legs (lower legs mirrored about the hip), so each painted key
+    serves both feet.
+    """
+    contact_b = swap_legs(contact)
+    passing_b = swap_legs(passing)
+
+    def recoil(c: Image.Image, lead_left: bool) -> Image.Image:
+        left, right, thigh, _cx = g._shin_halves(c)
+        if lead_left:
+            return g._replant(c, left, right, thigh, 1, -1, 1, 0, -1)
+        return g._replant(c, left, right, thigh, -1, 1, 0, 1, -1)
+
+    return [contact, recoil(contact, True), shifted(passing, 0, -1),
+            contact_b, recoil(contact_b, False), shifted(passing_b, 0, -1)]
 
 
 # ------------------------------------------------------------------------- main
@@ -356,26 +578,36 @@ def downed_from(cut: Image.Image, rot: float, mirror: bool) -> Image.Image:
 
 
 def main() -> None:
-    cuts = {d: load(f"eva_dir_{d}") for d in ("S", "SE", "E", "NE", "N", "NW")}
-    walk_e = load("eva_act_walkE")
-    reload_e = load("eva_act_reloadE")
+    # A-03d: idle and walk come from the new concepts; packs re-lit to gunmetal.
+    def load_pack(name: str) -> Image.Image:
+        return band_boost(gunmetal_pack(load(name), PACK_RECTS[name]), STAND_H)
+
+    cuts = {d: load_pack(f"eva_idle_{d}") for d in ("S", "SE", "E", "NE", "N")}
+    walk_c = load_pack("eva_walkE_contact")
+    walk_p = load_pack("eva_walkE_passing")
+    reload_e = band_boost(gunmetal_pack(load("eva_act_reloadE"), PACK_RECTS["eva_act_reloadE"]), ACTION_H)
     # Per-direction aim paintings (A-03c). E is the fire painting. Flashes are stripped.
+    def prep(name: str, cut: Image.Image, h: int) -> Image.Image:
+        return band_boost(gunmetal_pack(cut, PACK_RECTS.get(name, [])), h)
+
     aim_cut = {
-        "S": load("eva_aim_S"),
-        "SE": e.strip_flash(load("eva_aim_SE"))[0],
-        "E": e.strip_flash(load("eva_act_fireE"))[0],
-        "NE": load("eva_aim_NE"),
-        "N": load("eva_aim_N"),
+        "S": prep("eva_aim_S", load("eva_aim_S"), ACTION_H),
+        "SE": prep("eva_aim_SE", e.strip_flash(load("eva_aim_SE"))[0], ACTION_H),
+        "E": prep("eva_act_fireE", e.strip_flash(load("eva_act_fireE"))[0], ACTION_H),
+        "NE": prep("eva_aim_NE", load("eva_aim_NE"), ACTION_H),
+        "N": prep("eva_aim_N", load("eva_aim_N"), ACTION_H),
     }
     down_cut = {k: largest_only(load(f"eva_downed_{k}")) for k in ("headS", "headN", "headE", "headNE")}
 
     # Idle, raw (unquantized) 48x40 frames.
     idle_raw: list[Image.Image] = [None] * 8  # type: ignore[list-item]
-    for d in ("S", "SE", "E", "NE", "N", "NW"):
+    for d in ("S", "SE", "E", "NE", "N"):
         idle_raw[DIRS.index(d)] = frame_from(fit_height(cuts[d], STAND_H))
-    idle_raw[6] = g.mirror(idle_raw[2])
-    idle_raw[7] = g.mirror(idle_raw[1])
-    stride_e = frame_from(e.reduce(walk_e, STAND_H / walk_e.height))
+    idle_raw[5] = g.mirror(idle_raw[3])  # NW <- NE
+    idle_raw[6] = g.mirror(idle_raw[2])  # W <- E
+    idle_raw[7] = g.mirror(idle_raw[1])  # SW <- SE
+    stride_e = frame_from(fit_height(walk_c, STAND_H))
+    passing_e = frame_from(fit_height(walk_p, STAND_H))
     reload_pose_e = frame_from(e.reduce(reload_e, ACTION_H / reload_e.height))
     aim_raw: list[Image.Image] = [None] * 8  # type: ignore[list-item]
     for d, cut in aim_cut.items():
@@ -389,30 +621,33 @@ def main() -> None:
     idle_raw = [grade(f) for f in idle_raw]
     aim_raw = [grade(f) for f in aim_raw]
     down_raw = [grade(f) for f in down_raw]
-    stride_e, reload_pose_e = grade(stride_e), grade(reload_pose_e)
-    keys = idle_raw + aim_raw + down_raw + [stride_e, reload_pose_e]
+    stride_e, passing_e, reload_pose_e = grade(stride_e), grade(passing_e), grade(reload_pose_e)
+    keys = idle_raw + aim_raw + down_raw + [stride_e, passing_e, reload_pose_e]
     pal = e.build_palette(keys, 24)
     ramp_fixed = np.array([c for _, c in SUIT_RAMP], np.uint8)
     pal = np.vstack([pal, ramp_fixed,
-                     np.array([e.OUTLINE, BAND_RED, DISTRESS_ON, DISTRESS_DIM, DISTRESS_CORE], np.uint8)])
+                     np.array([e.OUTLINE, BAND_RED, BAND_STRONG, BAND_SHADE, DISTRESS_ON, DISTRESS_DIM, DISTRESS_CORE], np.uint8)])
 
     idle = [finish(f, pal) for f in idle_raw]
     aim = [finish(f, pal) for f in aim_raw]
     stride_q = finish(stride_e, pal)
+    passing_q = finish(passing_e, pal)
     reload_q = finish(reload_pose_e, pal)
 
     rows: list[list[Image.Image]] = []
     rows.append(idle)
-    # Walk: painted stride for E/W, limb offsets elsewhere.
+    # Walk: painted contact + passing for E/W (with leg-swapped counterparts), limb
+    # offsets over each direction's own idle elsewhere.
+    walk_e = walk_cycle_e(stride_q, passing_q)
     for i in range(6):
         row = []
         for c in range(8):
             if c == 2:
-                row.append(g.walk_frame(idle[2], i, "side", stride_q))
+                row.append(walk_e[i])
             elif c == 6:
-                row.append(g.mirror(g.walk_frame(idle[2], i, "side", stride_q)))
+                row.append(g.mirror(walk_e[i]))
             else:
-                row.append(g.walk_frame(idle[c], i, KIND[c], None, amp=2))
+                row.append(walk_lift(idle[c], i, c))
         rows.append(row)
     rows.append(aim)
     # Fire: 3 frames, k = 3, 2, 1 px kick, from each direction's own aim painting.
@@ -444,6 +679,10 @@ def main() -> None:
     rows.append([lamp(f, True) for f in lying])
     rows.append([lamp(breathe(f), False) for f in lying])
 
+    # Arm bands: strong red, >= 2px, on every standing/kneeling row (downed keeps its lamp).
+    for r in range(len(rows) - 2):
+        rows[r] = [strengthen_bands(f) for f in rows[r]]
+
     sheet = Image.new("RGBA", (FW * 8, FH * len(rows)), (0, 0, 0, 0))
     for r, row in enumerate(rows):
         for c, fr in enumerate(row):
@@ -456,16 +695,18 @@ def main() -> None:
     data = json.loads(MANIFEST.read_text())
     s = data["sheets"]["soldier"]
     s["sources"] = [
-        "art/source_ai/eva_dir_S.jpg", "art/source_ai/eva_dir_SE.jpg", "art/source_ai/eva_dir_E.jpg",
-        "art/source_ai/eva_dir_NE.jpg", "art/source_ai/eva_dir_N.jpg", "art/source_ai/eva_dir_NW.jpg",
-        "art/source_ai/eva_act_walkE.jpg", "art/source_ai/eva_act_fireE.jpg",
+        "art/source_ai/eva_idle_S.jpg", "art/source_ai/eva_idle_SE.jpg", "art/source_ai/eva_idle_E.jpg",
+        "art/source_ai/eva_idle_NE.jpg", "art/source_ai/eva_idle_N.jpg",
+        "art/source_ai/eva_walkE_contact.jpg", "art/source_ai/eva_walkE_passing.jpg",
+        "art/source_ai/eva_act_fireE.jpg",
         "art/source_ai/eva_act_reloadE.jpg",
         "art/source_ai/eva_aim_S.jpg", "art/source_ai/eva_aim_SE.jpg",
         "art/source_ai/eva_aim_NE.jpg", "art/source_ai/eva_aim_N.jpg",
         "art/source_ai/eva_downed_headS.jpg", "art/source_ai/eva_downed_headN.jpg",
         "art/source_ai/eva_downed_headE.jpg", "art/source_ai/eva_downed_headNE.jpg",
     ]
-    s["suit"] = "cool_white_a03c"
+    s["suit"] = "cool_white_a03d"
+    s["backpack"] = "gunmetal"
     s["design"] = "eva_assault_trooper"
     s["muzzle"] = muzzle
     s["distress_lamp"] = True
@@ -516,6 +757,31 @@ def previews(sheet: Image.Image) -> None:
         for c in range(8):
             im.alpha_composite(four(sheet.crop((c * FW, r * FH, (c + 1) * FW, (r + 1) * FH))), (4 + c * FW * 4, 20))
         im.save(PREVIEW / name)
+    # Walk 8 dirs x 6 frames, 4x.
+    wk = Image.new("RGBA", (90 + 8 * FW * 4, 24 + 6 * FH * 4), bg)
+    dd = ImageDraw.Draw(wk)
+    for c, n in enumerate(DIRS):
+        g._label(dd, (90 + c * FW * 4 + 8, 4), n)
+    for i in range(6):
+        g._label(dd, (4, 24 + i * FH * 4 + FH * 2 - 6), f"walk{i}")
+        for c in range(8):
+            wk.alpha_composite(four(sheet.crop((c * FW, (1 + i) * FH, (c + 1) * FW, (2 + i) * FH))),
+                               (90 + c * FW * 4, 24 + i * FH * 4))
+    wk.save(PREVIEW / "sheet-walk-8dir-4x.png")
+    # Before / after: idle + walk rows of the previous sheet next to the new one, 2x.
+    if BEFORE.exists():
+        old = Image.open(BEFORE).convert("RGBA")
+        k = 2
+        pw, ph = 8 * FW * k, 7 * FH * k
+        ba = Image.new("RGBA", (70 + 2 * pw + 24, 24 + ph), bg)
+        dd = ImageDraw.Draw(ba)
+        g._label(dd, (74, 4), "BEFORE (A-03c idle + walk)")
+        g._label(dd, (70 + pw + 28, 4), "AFTER (A-03d idle + walk)")
+        for r, n in enumerate(["idle"] + [f"walk{i}" for i in range(6)]):
+            g._label(dd, (4, 24 + r * FH * k + FH - 6), n)
+        ba.alpha_composite(four(old.crop((0, 0, 8 * FW, 7 * FH)), k), (70, 24))
+        ba.alpha_composite(four(sheet.crop((0, 0, 8 * FW, 7 * FH)), k), (70 + pw + 24, 24))
+        ba.save(PREVIEW / "before-after-idle-walk-2x.png")
     for dest in (BOX, REPO):
         dest.mkdir(parents=True, exist_ok=True)
         for p in PREVIEW.glob("*.png"):
