@@ -4,8 +4,8 @@
     "mode": "short",
     "data": "res://tests/fixtures/sim_golden/data"
   },
-  "data_sha256": "39c4e899e12ead0ea5ed50e7a167fede5012ac23cc0136fe3215b01ec23cda44",
-  "summary_hash": "f53b53a88ff31ed9f5eda1019ed1aa09b2cee6ca651c35386e0a2108180e6049",
+  "data_sha256": "cf77f34fb06c0733bb440d720b3823325f4563bb6a85c14f9d66b3885da0e5f4",
+  "summary_hash": "5dec0dc1fa2cd90517a31dd9edf6f80bf4daf7fd99082df58508d81758dbef0e",
   "aggregate": {
     "economy_bankrupt_seeds": 0,
     "outcomes": {

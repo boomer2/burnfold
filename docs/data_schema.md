@@ -1,4 +1,4 @@
-# Burnfold — 데이터 스키마 (schema_version 1, cqb_rules 2 — M0 초안 + M1-01)
+# Burnfold — 데이터 스키마 (schema_version 1, cqb_rules 2 — M0 초안 + M1-01 + M2-02)
 
 모든 게임 내용은 `data/*.json`과 `localization/*.csv`에 있어요. 코드는 이 파일을 읽기만 하고 숫자를 하드코딩하지 않아요.
 검증: `python3 tools/validate_data.py` (Python, CI) + Godot `DataRegistry`(게임 시작 시). 두 검증기는 같은 오류를 내야 해요(아래 '검증 규칙').
@@ -14,7 +14,7 @@
 | 단계 표시 | `mvp`(불리언). MVP가 아니면 `phase`(`"vertical_slice"` 등) 또는 `post_mvp: true` |
 | 확정값 | 기획서에서 확정된 값은 `confirmed: "v0.x"` 또는 `decision: "v1.x"`를 붙임. 검증기가 값 변경을 막음 |
 | 자리표시 숫자 | `_meta.tuning`이 `TBD`이면 숫자는 전부 임시값 |
-| 시간 단위 | 함선전은 초(`_sec`), CQB는 턴. 1턴 = 2.0초(`cqb_rules.time`) |
+| 시간 단위 | 함선전은 초(`_sec`)와 10Hz 틱(`ship_rules.tick_hz`, 확정 v1.2.15). CQB는 턴. 1턴 = 2.0초 = 20틱 |
 
 ## 검증 규칙 (M0-05, 두 검증기 공통)
 
@@ -31,7 +31,7 @@
 | `power_per_level` 길이 = `max_level` | `ship_systems.json: ecm.power_per_level: length 2 != max_level 3` |
 | 규칙 파일 필수 블록 | `cqb_rules.json: downed: missing block` |
 | 참조: 무기→시스템, 발주처→세력, 특성→종족, CQB 적→종족·개인 화기, 맵 스폰→CQB 적 | `weapons.json: rail_light.system: unknown ship_systems id 'x'` |
-| 확정값: 계약 배율, 1턴 = 2.0초, 빈사 2턴, 비콘 250cr, 영입 종족 4개, 분대 1~4인, 자세표·8방향·투르간 특성(v1.2.9), 부위 6개 | `cqb_rules.json: recall_beacon.cost_cr: must be 250 (confirmed v0.4)` |
+| 확정값: 계약 배율, 1턴 = 2.0초, 빈사 2턴, 비콘 250cr, 영입 종족 4개, 분대 1~4인, 자세표·8방향·투르간 특성(v1.2.9), 부위 6개, 함선전 10Hz·자동 일시정지 기본 켜짐·결과 3종·스패로 시작 스탯(v1.2.15) | `cqb_rules.json: recall_beacon.cost_cr: must be 250 (confirmed v0.4)` |
 | 외계 종족 등장 비중 25% 이하 | `crew_species.json: spawn_weight: aliens are 33% of spawns, max 25% (GDD v0.8)` |
 
 ## ship_systems.json — 함선 시스템 (`schema: ship_system`)
@@ -199,6 +199,31 @@ v1 → v2: `action_points` 블록 삭제(자세표로 대체), 위 블록 추가
 | rows | 셀 문자열 행(`cqb_rules.grid.legend`) | 행 길이 같음, 크기 ≤ `max_map_cells`, 모르는 글자 없음, 테두리 벽, 탈출구 ≥1, 걸을 수 있는 셀이 모두 이어짐 |
 | rooms | `[{id, rect: [x, y, w, h]}]`(내부 영역) | 맵 안쪽 |
 | spawns | `player: [[x, y]...]`, `enemies: [{enemy, cell, patrol: [[x, y]...]}]` | 걸을 수 있는 셀, 적 id 존재, 같은 셀 중복 금지 |
+
+
+## ship_rules.json — 함선전 규칙 (`schema: ship_rules`, M2-02)
+
+한 파일, `items` 없음. `tick_hz`는 10으로 고정(확정 v1.2.15, 2.0초 = 20틱). `auto_pause.default_on`은 true, `outcomes`는 `escaped`·`destroyed`·`disabled` 세 키를 가져야 해요. 나머지 숫자는 `_meta.tuning: TBD`.
+
+| 필드 | 설명 | 검사 |
+|---|---|---|
+| tick_hz | 시뮬·전투 틱 주파수 | 반드시 10 |
+| heat, gee, range, fire, breach, depressurize | 열·G·거리·화재·파공·감압 임시값 | 블록 존재 |
+| auto_pause | `default_on`, `weapon_charged`, `fire_started`, `torpedo_incoming` (불리언) | 네 플래그 모두 존재, `default_on`은 true |
+| outcomes | 세 결과의 설명 문자열 | `escaped`, `destroyed`, `disabled` 필수. 승선은 M3 |
+
+## ships/*.json — 함선 배치 (`schema: ship`, M2-02)
+
+파일 하나 = 함선 하나, `id`는 파일 이름과 같아야 해요. 방은 세로 단면 그래프(`deck` 숫자가 클수록 선수). 승선 튜브·하푼은 데이터에만 넣을 수 있고 M2에서는 쓰지 않아요.
+
+| 필드 | 설명 | 검사 |
+|---|---|---|
+| hull, reactor_power, crew_capacity, weapon_slots, brig_berths | 선체·원자로 출력·정원·무기 슬롯·구금 자리 | 스패로(`sparrow`)는 20, 6, 3, 2, 1 (기획서 14장, 확정 v1.2.15) |
+| rooms | `[{id, name_key, deck, system, max_hp, links}]` | id 유일, 링크는 있는 방이어야 하고 서로 가리켜야 함, 그래프가 하나로 이어져야 함, `system`은 `ship_systems` id |
+| systems | `[{room, system, level}]` | 방·시스템 id 존재, 방마다 시스템 하나, level은 1..max_level |
+| loadout | `[{room, weapon}]` | 무기·방 id 존재, 방의 시스템이 무기의 `system`과 같음, 개수 ≤ `weapon_slots` |
+
+시작 함선: `sparrow`(스패로). 적 시험 함선: `smuggler_runner`(밀수선). 방 배치와 밀수선 숫자는 임시값.
 
 ## localization/strings.csv — 번역 문자열
 

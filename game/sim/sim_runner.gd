@@ -14,7 +14,7 @@ const MODES: Dictionary = {
 }
 const SCENARIOS: Array[String] = ["all", "contracts", "economy", "cqb"]
 const DATA_FILES: Array[String] = ["contracts", "cqb_enemies", "cqb_rules", "cqb_weapons", "crew_species", "crew_traits",
-	"factions", "notoriety", "ship_systems", "weapons"]
+	"factions", "notoriety", "ship_rules", "ship_systems", "weapons"]
 
 
 ## Parses "--key=value" / "--key value" / "--flag" arguments (after Godot's "--") into run options.
@@ -125,19 +125,20 @@ static func summary_hash(report: Dictionary) -> String:
 	return to_json(copy).sha256_text()
 
 
-## sha256 over the data files and CQB maps (name + bytes), so a report says which data produced it.
+## sha256 over the data files, CQB maps and ship layouts (name + bytes), so a report says which data produced it.
 static func data_hash(dir: String) -> String:
 	var ctx: HashingContext = HashingContext.new()
 	ctx.start(HashingContext.HASH_SHA256)
 	var stems: Array[String] = DATA_FILES.duplicate()
-	var map_dir: String = dir.path_join(DataRegistry.MAP_DIR)
-	if DirAccess.dir_exists_absolute(map_dir):
-		var maps: Array[String] = []
-		for f: String in DirAccess.get_files_at(map_dir):
-			if f.ends_with(".json"):
-				maps.append(DataRegistry.MAP_DIR.path_join(f.get_basename()))
-		maps.sort()
-		stems.append_array(maps)
+	for sub: String in [DataRegistry.MAP_DIR, DataRegistry.SHIP_DIR]:
+		var sub_dir: String = dir.path_join(sub)
+		if DirAccess.dir_exists_absolute(sub_dir):
+			var extra: Array[String] = []
+			for f: String in DirAccess.get_files_at(sub_dir):
+				if f.ends_with(".json"):
+					extra.append(sub.path_join(f.get_basename()))
+			extra.sort()
+			stems.append_array(extra)
 	for stem: String in stems:
 		var path: String = dir.path_join(stem + ".json")
 		ctx.update((stem + "\n").to_utf8_buffer())
