@@ -26,16 +26,29 @@ const RULE_FILES: Dictionary = {
 	"notoriety": ["range", "stages", "increases", "decreases", "inspection"],
 	"cqb_rules": ["time", "squad", "grid", "movement", "unit", "stances", "action_costs", "vision", "noise", "accuracy",
 		"body_parts", "injuries", "capture", "downed", "recall_beacon", "breach", "decompression"],
+	"ship_rules": ["tick_hz", "heat", "gee", "range", "fire", "breach", "depressurize", "auto_pause", "outcomes"],
 }
 ## One CQB map per file in data/cqb_maps/ (M1-01).
 const MAP_DIR: String = "cqb_maps"
 const MAP_FIELDS: Array[String] = ["id", "name_key", "rows", "rooms", "spawns"]
+## One ship layout per file in data/ships/ (M2-02).
+const SHIP_DIR: String = "ships"
+const SHIP_FIELDS: Array[String] = ["id", "name_key", "hull", "reactor_power", "crew_capacity", "weapon_slots", "rooms", "systems", "loadout"]
+const ROOM_FIELDS: Array[String] = ["id", "name_key", "deck", "links"]
+## Confirmed in GDD v1.2.15 (Stefan, M2 Q1/Q6/Q7/Q8) and GDD ch.14 sparrow starting stats.
+const CONFIRMED_TICK_HZ: int = 10
+const CONFIRMED_AUTO_PAUSE_FLAGS: Array[String] = ["default_on", "weapon_charged", "fire_started", "torpedo_incoming"]
+const CONFIRMED_OUTCOMES: Array[String] = ["escaped", "destroyed", "disabled"]
+const CONFIRMED_SPARROW: Dictionary = {
+	"hull": 20, "reactor_power": 6, "crew_capacity": 3, "weapon_slots": 2, "brig_berths": 1,
+}
 ## Expected `_meta.schema` per file.
 const SCHEMA_NAMES: Dictionary = {
 	"ship_systems": "ship_system", "weapons": "weapon", "crew_species": "crew_species",
 	"crew_traits": "crew_trait", "contracts": "contract_type", "factions": "faction",
 	"notoriety": "notoriety_rules", "cqb_rules": "cqb_rules",
 	"cqb_weapons": "cqb_weapon", "cqb_enemies": "cqb_enemy",
+	"ship_rules": "ship_rules",
 }
 ## Allowed values for enum fields (file -> field -> values). Keep in sync with docs/data_schema.md.
 const ENUMS: Dictionary = {
@@ -70,6 +83,7 @@ var source_dir: String = ""
 var _docs: Dictionary = {}   # file stem -> full parsed Dictionary
 var _items: Dictionary = {}  # file stem -> { id -> item Dictionary }
 var _maps: Dictionary = {}   # map file stem -> parsed map Dictionary (data/cqb_maps/)
+var _ships: Dictionary = {}  # ship file stem -> parsed ship Dictionary (data/ships/)
 
 
 ## Loads every required file from `dir_path` and validates it. Returns true when there are no errors.
@@ -78,6 +92,7 @@ func load_dir(dir_path: String) -> bool:
 	_docs.clear()
 	_items.clear()
 	_maps.clear()
+	_ships.clear()
 	source_dir = dir_path
 	for stem: String in ITEM_FILES.keys() + RULE_FILES.keys():
 		_load_file(stem)
@@ -86,6 +101,8 @@ func load_dir(dir_path: String) -> bool:
 	_check_references()
 	_check_confirmed_values()
 	_check_maps()
+	_check_ship_rules()
+	_check_ships()
 	return errors.is_empty()
 
 
@@ -95,7 +112,7 @@ func is_valid() -> bool:
 
 ## Number of data files that parsed (top-level files + map files).
 func file_count() -> int:
-	return _docs.size() + _maps.size()
+	return _docs.size() + _maps.size() + _ships.size()
 
 
 ## Total items across all item categories.
@@ -202,6 +219,26 @@ func cqb_map(id: String) -> Dictionary:
 		push_error("DataRegistry: %s/%s.json not loaded" % [MAP_DIR, id])
 		return {}
 	return _maps[id]
+
+
+func ship_rules() -> Dictionary:
+	return get_doc("ship_rules")
+
+
+func ship_ids() -> Array[String]:
+	var out: Array[String] = []
+	for k: String in _ships.keys():
+		out.append(k)
+	out.sort()
+	return out
+
+
+## Returns the ship, or {} plus push_error when unknown.
+func ship(id: String) -> Dictionary:
+	if not _ships.has(id):
+		push_error("DataRegistry: %s/%s.json not loaded" % [SHIP_DIR, id])
+		return {}
+	return _ships[id]
 
 
 # --- loading and validation -------------------------------------------------------------
@@ -572,3 +609,209 @@ func _use_cell(name: String, c: Variant, used: Dictionary) -> void:
 	if used.has(key):
 		_map_err(name, "spawns", "cell %s used twice" % key)
 	used[key] = true
+
+
+# --- ship rules and layouts (M2-02), mirror of tools/data_rules.py --------------------
+
+func _ship_err(name: String, key: String, reason: String) -> void:
+	errors.append("%s/%s.json: %s: %s" % [SHIP_DIR, name, key, reason])
+
+
+func _is_num(v: Variant) -> bool:
+	return typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT
+
+
+func _check_ship_rules() -> void:
+	if not _docs.has("ship_rules") or typeof(_docs["ship_rules"]) != TYPE_DICTIONARY:
+		return
+	var rules: Dictionary = _docs["ship_rules"]
+	if rules.has("tick_hz") and int(rules.get("tick_hz", -1)) != CONFIRMED_TICK_HZ:
+		_err("ship_rules", "tick_hz", "must be %d (confirmed v1.2.15)" % CONFIRMED_TICK_HZ)
+	var flags: Variant = rules.get("auto_pause")
+	if typeof(flags) == TYPE_DICTIONARY:
+		var fd: Dictionary = flags
+		for k: String in CONFIRMED_AUTO_PAUSE_FLAGS:
+			if not fd.has(k):
+				_err("ship_rules", "auto_pause.%s" % k, "missing field '%s'" % k)
+			elif typeof(fd[k]) != TYPE_BOOL:
+				_err("ship_rules", "auto_pause.%s" % k, "must be a bool")
+		if fd.get("default_on") == false:
+			_err("ship_rules", "auto_pause.default_on", "must be true (confirmed v1.2.15)")
+	var outcomes: Variant = rules.get("outcomes")
+	if typeof(outcomes) == TYPE_DICTIONARY:
+		var od: Dictionary = outcomes
+		for k: String in CONFIRMED_OUTCOMES:
+			if not od.has(k):
+				_err("ship_rules", "outcomes.%s" % k, "missing field '%s' (confirmed v1.2.15)" % k)
+
+
+func _check_ships() -> void:
+	var dir: String = source_dir.path_join(SHIP_DIR)
+	var names: Array[String] = []
+	if DirAccess.dir_exists_absolute(dir):
+		for f: String in DirAccess.get_files_at(dir):
+			if f.ends_with(".json"):
+				names.append(f.get_basename())
+	names.sort()
+	if names.is_empty():
+		errors.append("%s/: (dir): no ship files" % SHIP_DIR)
+		return
+	var systems_by_id: Dictionary = _items.get("ship_systems", {})
+	var weapons_by_id: Dictionary = _items.get("weapons", {})
+	for name: String in names:
+		var json: JSON = JSON.new()
+		if json.parse(FileAccess.get_file_as_string(dir.path_join(name + ".json"))) != OK:
+			_ship_err(name, "(file)", "invalid JSON at line %d" % json.get_error_line())
+			continue
+		if typeof(json.data) != TYPE_DICTIONARY:
+			_ship_err(name, "(file)", "top level must be an object")
+			continue
+		var doc: Dictionary = json.data
+		_ships[name] = doc
+		if typeof(doc.get("_meta")) != TYPE_DICTIONARY:
+			_ship_err(name, "_meta", "missing object")
+		else:
+			if str(doc["_meta"].get("schema", "")) != "ship":
+				_ship_err(name, "_meta.schema", "expected 'ship', got '%s'" % str(doc["_meta"].get("schema", "")))
+			var sv: Variant = doc["_meta"].get("schema_version")
+			if int(sv if _is_num(sv) else -1) != SCHEMA_VERSION:
+				_ship_err(name, "_meta.schema_version", "expected %d, got %s" % [SCHEMA_VERSION, str(doc["_meta"].get("schema_version", ""))])
+		for field: String in SHIP_FIELDS:
+			if not doc.has(field):
+				_ship_err(name, field, "missing field '%s'" % field)
+		if doc.has("id") and str(doc["id"]) != name:
+			_ship_err(name, "id", "must match file name '%s', got '%s'" % [name, str(doc.get("id", ""))])
+		if doc.has("name_key") and not _KEY_RE.search(str(doc["name_key"])):
+			_ship_err(name, "name_key", "'%s' must be UPPER_SNAKE_CASE" % str(doc["name_key"]))
+		if name == "sparrow":
+			for field: String in CONFIRMED_SPARROW.keys():
+				if doc.has(field) and int(doc.get(field, -1)) != int(CONFIRMED_SPARROW[field]):
+					_ship_err(name, field, "must be %s (confirmed v1.2.15)" % str(int(CONFIRMED_SPARROW[field])))
+		var rooms_v: Variant = doc.get("rooms")
+		var room_by_id: Dictionary = {}
+		if typeof(rooms_v) != TYPE_ARRAY:
+			if doc.has("rooms"):
+				_ship_err(name, "rooms", "must be an array")
+		else:
+			var rooms: Array = rooms_v
+			for i: int in rooms.size():
+				if typeof(rooms[i]) != TYPE_DICTIONARY:
+					_ship_err(name, "rooms[%d]" % i, "must be an object")
+					continue
+				var room: Dictionary = rooms[i]
+				var rid: String = str(room.get("id", ""))
+				if not room.has("id") or rid.is_empty():
+					_ship_err(name, "rooms[%d].id" % i, "missing field 'id'")
+					continue
+				if not _ID_RE.search(rid):
+					_ship_err(name, "rooms.%s" % rid, "'%s' must be lower_snake_case" % rid)
+				if room_by_id.has(rid):
+					_ship_err(name, "rooms.%s" % rid, "duplicate id")
+				room_by_id[rid] = room
+				for field: String in ROOM_FIELDS:
+					if not room.has(field):
+						_ship_err(name, "rooms.%s.%s" % [rid, field], "missing field '%s'" % field)
+				if room.has("name_key") and not _KEY_RE.search(str(room["name_key"])):
+					_ship_err(name, "rooms.%s.name_key" % rid, "'%s' must be UPPER_SNAKE_CASE" % str(room["name_key"]))
+				if room.has("deck") and not _is_num(room["deck"]):
+					_ship_err(name, "rooms.%s.deck" % rid, "must be a number")
+				if room.has("system") and not systems_by_id.has(str(room["system"])):
+					_ship_err(name, "rooms.%s.system" % rid, "unknown ship_systems id '%s'" % str(room["system"]))
+			for rid: String in room_by_id.keys():
+				var room: Dictionary = room_by_id[rid]
+				var links_v: Variant = room.get("links")
+				if room.has("links") and typeof(links_v) != TYPE_ARRAY:
+					_ship_err(name, "rooms.%s.links" % rid, "must be an array")
+					continue
+				if typeof(links_v) != TYPE_ARRAY:
+					continue
+				for link: Variant in links_v:
+					var lid: String = str(link)
+					if not room_by_id.has(lid):
+						_ship_err(name, "rooms.%s.links" % rid, "unknown room id '%s'" % lid)
+					else:
+						var back_v: Variant = room_by_id[lid].get("links")
+						var backs: Array = back_v if typeof(back_v) == TYPE_ARRAY else []
+						var found: bool = false
+						for x: Variant in backs:
+							if str(x) == rid:
+								found = true
+						if not found:
+							_ship_err(name, "rooms.%s.links" % rid, "room '%s' does not link back" % lid)
+			if not room_by_id.is_empty():
+				var start: String = str(room_by_id.keys()[0])
+				var seen: Dictionary = {start: true}
+				var queue: Array[String] = [start]
+				while not queue.is_empty():
+					var cur: String = queue.pop_front()
+					var links_v: Variant = room_by_id[cur].get("links", [])
+					if typeof(links_v) != TYPE_ARRAY:
+						continue
+					for link: Variant in links_v:
+						var lid: String = str(link)
+						if room_by_id.has(lid) and not seen.has(lid):
+							seen[lid] = true
+							queue.append(lid)
+				if seen.size() != room_by_id.size():
+					_ship_err(name, "rooms", "graph is not connected")
+		var systems_v: Variant = doc.get("systems")
+		var used_rooms: Dictionary = {}
+		if typeof(systems_v) != TYPE_ARRAY:
+			if doc.has("systems"):
+				_ship_err(name, "systems", "must be an array")
+		else:
+			var systems: Array = systems_v
+			for i: int in systems.size():
+				if typeof(systems[i]) != TYPE_DICTIONARY:
+					_ship_err(name, "systems[%d]" % i, "must be an object")
+					continue
+				var entry: Dictionary = systems[i]
+				var rid: String = str(entry.get("room", ""))
+				var sid: String = str(entry.get("system", ""))
+				if not entry.has("room"):
+					_ship_err(name, "systems[%d].room" % i, "missing field 'room'")
+				elif not room_by_id.has(rid):
+					_ship_err(name, "systems[%d].room" % i, "unknown room id '%s'" % rid)
+				if not entry.has("system"):
+					_ship_err(name, "systems[%d].system" % i, "missing field 'system'")
+				elif not systems_by_id.has(sid):
+					_ship_err(name, "systems[%d].system" % i, "unknown ship_systems id '%s'" % sid)
+				if not rid.is_empty():
+					if used_rooms.has(rid):
+						_ship_err(name, "systems[%d].room" % i, "room '%s' already has a system" % rid)
+					used_rooms[rid] = true
+				if entry.has("level") and systems_by_id.has(sid):
+					var lvl: int = int(entry.get("level", -1))
+					var mx: int = int(systems_by_id[sid].get("max_level", 0))
+					if lvl < 1 or (mx != 0 and lvl > mx):
+						_ship_err(name, "systems[%d].level" % i, "must be 1..%d" % mx)
+		var loadout_v: Variant = doc.get("loadout")
+		if typeof(loadout_v) != TYPE_ARRAY:
+			if doc.has("loadout"):
+				_ship_err(name, "loadout", "must be an array")
+		else:
+			var loadout: Array = loadout_v
+			var slots: int = int(doc.get("weapon_slots", -1))
+			if slots >= 0 and loadout.size() > slots:
+				_ship_err(name, "loadout", "has %d weapons but weapon_slots is %d" % [loadout.size(), slots])
+			for i: int in loadout.size():
+				if typeof(loadout[i]) != TYPE_DICTIONARY:
+					_ship_err(name, "loadout[%d]" % i, "must be an object")
+					continue
+				var entry: Dictionary = loadout[i]
+				var rid: String = str(entry.get("room", ""))
+				var wid: String = str(entry.get("weapon", ""))
+				if not entry.has("room"):
+					_ship_err(name, "loadout[%d].room" % i, "missing field 'room'")
+				elif not room_by_id.has(rid):
+					_ship_err(name, "loadout[%d].room" % i, "unknown room id '%s'" % rid)
+				if not entry.has("weapon"):
+					_ship_err(name, "loadout[%d].weapon" % i, "missing field 'weapon'")
+				elif not weapons_by_id.has(wid):
+					_ship_err(name, "loadout[%d].weapon" % i, "unknown weapons id '%s'" % wid)
+				elif room_by_id.has(rid):
+					var need: String = str(weapons_by_id[wid].get("system", ""))
+					var have: String = str(room_by_id[rid].get("system", ""))
+					if not need.is_empty() and not have.is_empty() and need != have:
+						_ship_err(name, "loadout[%d].room" % i, "weapon '%s' requires system '%s'" % [wid, need])
+

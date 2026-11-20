@@ -23,14 +23,17 @@ RULE_FILES = {
     "notoriety": ["range", "stages", "increases", "decreases", "inspection"],
     "cqb_rules": ["time", "squad", "grid", "movement", "unit", "stances", "action_costs", "vision", "noise", "accuracy",
                   "body_parts", "injuries", "capture", "downed", "recall_beacon", "breach", "decompression"],
+    "ship_rules": ["tick_hz", "heat", "gee", "range", "fire", "breach", "depressurize", "auto_pause", "outcomes"],
 }
 MAP_DIR = "cqb_maps"  # data/cqb_maps/*.json, one CQB map per file (M1-01)
+SHIP_DIR = "ships"  # data/ships/*.json, one ship layout per file (M2-02)
 MAP_FIELDS = ["id", "name_key", "rows", "rooms", "spawns"]
 SCHEMA_NAMES = {
     "ship_systems": "ship_system", "weapons": "weapon", "crew_species": "crew_species",
     "crew_traits": "crew_trait", "contracts": "contract_type", "factions": "faction",
     "notoriety": "notoriety_rules", "cqb_rules": "cqb_rules",
     "cqb_weapons": "cqb_weapon", "cqb_enemies": "cqb_enemy",
+    "ship_rules": "ship_rules",
 }
 ENUMS = {
     "ship_systems": {"category": ["hull", "subsystem", "system"]},
@@ -212,6 +215,8 @@ def validate(data_dir, overlay_dir=None):
         if any(int(_num(mods.get(k), -99)) != v for k, v in CONFIRMED_TURGAN.items()):
             err("crew_species", "turgan.modifiers", "must be first_part_injury_ignored_per_battle 1, move_cells_per_ap_delta -1, max_hp 0 (confirmed v1.2.9)")
     _check_maps(data_dir, overlay_dir, docs, items, errors)
+    _check_ship_rules(docs, errors)
+    _check_ships(data_dir, overlay_dir, docs, items, errors)
     return errors, docs
 
 
@@ -328,6 +333,199 @@ def _check_maps(data_dir, overlay_dir, docs, items, errors):
     docs[MAP_DIR] = maps
 
 
+
+# Confirmed in GDD v1.2.15 (Stefan, M2 Q1/Q6/Q7/Q8) and GDD ch.14 sparrow starting stats.
+CONFIRMED_TICK_HZ = 10
+CONFIRMED_AUTO_PAUSE_FLAGS = ["default_on", "weapon_charged", "fire_started", "torpedo_incoming"]
+CONFIRMED_OUTCOMES = ["escaped", "destroyed", "disabled"]
+CONFIRMED_SPARROW = {
+    "hull": 20, "reactor_power": 6, "crew_capacity": 3, "weapon_slots": 2, "brig_berths": 1,
+}
+SHIP_FIELDS = ["id", "name_key", "hull", "reactor_power", "crew_capacity", "weapon_slots", "rooms", "systems", "loadout"]
+ROOM_FIELDS = ["id", "name_key", "deck", "links"]
+
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _check_ship_rules(docs, errors):
+    rules = docs.get("ship_rules")
+    if not isinstance(rules, dict):
+        return
+    def err(key, reason):
+        errors.append(f"ship_rules.json: {key}: {reason}")
+    if "tick_hz" in rules and int(_num(rules.get("tick_hz"), -1)) != CONFIRMED_TICK_HZ:
+        err("tick_hz", f"must be {CONFIRMED_TICK_HZ} (confirmed v1.2.15)")
+    flags = rules.get("auto_pause")
+    if isinstance(flags, dict):
+        for k in CONFIRMED_AUTO_PAUSE_FLAGS:
+            if k not in flags:
+                err(f"auto_pause.{k}", f"missing field '{k}'")
+            elif not isinstance(flags[k], bool):
+                err(f"auto_pause.{k}", "must be a bool")
+        if flags.get("default_on") is False:
+            err("auto_pause.default_on", "must be true (confirmed v1.2.15)")
+    outcomes = rules.get("outcomes")
+    if isinstance(outcomes, dict):
+        for k in CONFIRMED_OUTCOMES:
+            if k not in outcomes:
+                err(f"outcomes.{k}", f"missing field '{k}' (confirmed v1.2.15)")
+
+
+def _check_ships(data_dir, overlay_dir, docs, items, errors):
+    """M2-02 ship layout rules. Ship docs go to docs['ships'] = {file stem: doc}."""
+    files = {}
+    for d in [Path(data_dir) / SHIP_DIR] + ([Path(overlay_dir) / SHIP_DIR] if overlay_dir else []):
+        if d.is_dir():
+            for f in sorted(d.glob("*.json")):
+                files[f.stem] = f
+    if not files:
+        errors.append(f"{SHIP_DIR}/: (dir): no ship files")
+        return
+    ships = {}
+    systems_by_id = items.get("ship_systems", {})
+    weapons_by_id = items.get("weapons", {})
+    for name in sorted(files):
+        stem = f"{SHIP_DIR}/{name}"
+        def err(key, reason, stem=stem):
+            errors.append(f"{stem}.json: {key}: {reason}")
+        try:
+            doc = json.loads(files[name].read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            err("(file)", f"invalid JSON at line {e.lineno}"); continue
+        if not isinstance(doc, dict):
+            err("(file)", "top level must be an object"); continue
+        ships[name] = doc
+        meta = doc.get("_meta")
+        if not isinstance(meta, dict):
+            err("_meta", "missing object")
+        else:
+            if str(meta.get("schema", "")) != "ship":
+                err("_meta.schema", f"expected 'ship', got '{meta.get('schema', '')}'")
+            ver = int(_num(meta.get("schema_version"), -1))
+            if ver != SCHEMA_VERSION:
+                err("_meta.schema_version", f"expected {SCHEMA_VERSION}, got {meta.get('schema_version', '')}")
+        for field in SHIP_FIELDS:
+            if field not in doc:
+                err(field, f"missing field '{field}'")
+        if "id" in doc and str(doc["id"]) != name:
+            err("id", f"must match file name '{name}', got '{doc.get('id', '')}'")
+        if "name_key" in doc and not KEY_RE.match(str(doc.get("name_key", ""))):
+            err("name_key", f"'{doc['name_key']}' must be UPPER_SNAKE_CASE")
+        if name == "sparrow":
+            for field, want in CONFIRMED_SPARROW.items():
+                if field in doc and int(_num(doc.get(field), -1)) != want:
+                    err(field, f"must be {want} (confirmed v1.2.15)")
+        rooms = doc.get("rooms")
+        room_by_id = {}
+        if not isinstance(rooms, list):
+            if "rooms" in doc:
+                err("rooms", "must be an array")
+        else:
+            for i, room in enumerate(rooms):
+                if not isinstance(room, dict):
+                    err(f"rooms[{i}]", "must be an object"); continue
+                rid = str(room.get("id", ""))
+                if not rid:
+                    err(f"rooms[{i}].id", "missing field 'id'"); continue
+                if not ID_RE.match(rid):
+                    err(f"rooms.{rid}", f"'{rid}' must be lower_snake_case")
+                if rid in room_by_id:
+                    err(f"rooms.{rid}", "duplicate id")
+                room_by_id[rid] = room
+                for field in ROOM_FIELDS:
+                    if field not in room:
+                        err(f"rooms.{rid}.{field}", f"missing field '{field}'")
+                if room.get("name_key") and not KEY_RE.match(str(room["name_key"])):
+                    err(f"rooms.{rid}.name_key", f"'{room['name_key']}' must be UPPER_SNAKE_CASE")
+                if "deck" in room and not _is_num(room["deck"]):
+                    err(f"rooms.{rid}.deck", "must be a number")
+                if "system" in room and room["system"] not in systems_by_id:
+                    err(f"rooms.{rid}.system", f"unknown ship_systems id '{room['system']}'")
+            for rid, room in room_by_id.items():
+                links = room.get("links")
+                if "links" in room and not isinstance(links, list):
+                    err(f"rooms.{rid}.links", "must be an array"); continue
+                for link in links if isinstance(links, list) else []:
+                    lid = str(link)
+                    if lid not in room_by_id:
+                        err(f"rooms.{rid}.links", f"unknown room id '{lid}'")
+                    elif rid not in [str(x) for x in room_by_id[lid].get("links", []) if isinstance(room_by_id[lid].get("links"), list)]:
+                        err(f"rooms.{rid}.links", f"room '{lid}' does not link back")
+            if room_by_id:
+                start = next(iter(room_by_id))
+                seen = {start}
+                queue = [start]
+                while queue:
+                    cur = queue.pop(0)
+                    links = room_by_id[cur].get("links", [])
+                    if not isinstance(links, list):
+                        continue
+                    for link in links:
+                        lid = str(link)
+                        if lid in room_by_id and lid not in seen:
+                            seen.add(lid)
+                            queue.append(lid)
+                if len(seen) != len(room_by_id):
+                    err("rooms", "graph is not connected")
+        systems = doc.get("systems")
+        used_rooms = set()
+        if not isinstance(systems, list):
+            if "systems" in doc:
+                err("systems", "must be an array")
+        else:
+            for i, entry in enumerate(systems):
+                if not isinstance(entry, dict):
+                    err(f"systems[{i}]", "must be an object"); continue
+                rid = str(entry.get("room", ""))
+                sid = str(entry.get("system", ""))
+                if "room" not in entry:
+                    err(f"systems[{i}].room", "missing field 'room'")
+                elif rid not in room_by_id:
+                    err(f"systems[{i}].room", f"unknown room id '{rid}'")
+                if "system" not in entry:
+                    err(f"systems[{i}].system", "missing field 'system'")
+                elif sid not in systems_by_id:
+                    err(f"systems[{i}].system", f"unknown ship_systems id '{sid}'")
+                if rid:
+                    if rid in used_rooms:
+                        err(f"systems[{i}].room", f"room '{rid}' already has a system")
+                    used_rooms.add(rid)
+                if "level" in entry and sid in systems_by_id:
+                    lvl = int(_num(entry.get("level"), -1))
+                    mx = int(_num(systems_by_id[sid].get("max_level"), 0))
+                    if lvl < 1 or (mx and lvl > mx):
+                        err(f"systems[{i}].level", f"must be 1..{mx}")
+        loadout = doc.get("loadout")
+        if not isinstance(loadout, list):
+            if "loadout" in doc:
+                err("loadout", "must be an array")
+        else:
+            slots = int(_num(doc.get("weapon_slots"), -1))
+            if slots >= 0 and len(loadout) > slots:
+                err("loadout", f"has {len(loadout)} weapons but weapon_slots is {slots}")
+            for i, entry in enumerate(loadout):
+                if not isinstance(entry, dict):
+                    err(f"loadout[{i}]", "must be an object"); continue
+                rid = str(entry.get("room", ""))
+                wid = str(entry.get("weapon", ""))
+                if "room" not in entry:
+                    err(f"loadout[{i}].room", "missing field 'room'")
+                elif rid not in room_by_id:
+                    err(f"loadout[{i}].room", f"unknown room id '{rid}'")
+                if "weapon" not in entry:
+                    err(f"loadout[{i}].weapon", "missing field 'weapon'")
+                elif wid not in weapons_by_id:
+                    err(f"loadout[{i}].weapon", f"unknown weapons id '{wid}'")
+                elif rid in room_by_id:
+                    need = str(weapons_by_id[wid].get("system", ""))
+                    have = str(room_by_id[rid].get("system", ""))
+                    if need and have and need != have:
+                        err(f"loadout[{i}].room", f"weapon '{wid}' requires system '{need}'")
+    docs[SHIP_DIR] = ships
+
+
 def extra_keys(docs):
     """Localization keys used outside item lists (stance names, map names)."""
     out = []
@@ -338,6 +536,13 @@ def extra_keys(docs):
     for name, m in sorted(docs.get(MAP_DIR, {}).items()):
         if m.get("name_key"):
             out.append((f"{MAP_DIR}/{name}.name_key", m["name_key"]))
+    for name, sh in sorted(docs.get(SHIP_DIR, {}).items()):
+        if sh.get("name_key"):
+            out.append((f"{SHIP_DIR}/{name}.name_key", sh["name_key"]))
+        for room in sh.get("rooms", []) if isinstance(sh.get("rooms"), list) else []:
+            if isinstance(room, dict) and room.get("name_key"):
+                rid = room.get("id", "")
+                out.append((f"{SHIP_DIR}/{name}.rooms.{rid}.name_key", room["name_key"]))
     return out
 
 

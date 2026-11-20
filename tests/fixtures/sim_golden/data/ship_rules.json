@@ -1,0 +1,65 @@
+{
+  "_meta": {
+    "schema": "ship_rules",
+    "schema_version": 1,
+    "tuning": "TBD",
+    "note": "Placeholder numbers except tick_hz 10 and the auto-pause / outcome flags (M2 Q1/Q6/Q8, v1.2.15). Tune via the ship auto-battle sim (M2-10)."
+  },
+  "tick_hz": 10,
+  "heat": {
+    "max": 100,
+    "shutdown_at": 100,
+    "idle_cool_per_sec": 1.0,
+    "radiator_deployed_cool_mult": 2.0
+  },
+  "gee": {
+    "stages": [
+      {
+        "id": "g1",
+        "g": 1,
+        "work_speed_mult": 1.0,
+        "injury_every_sec": 0
+      },
+      {
+        "id": "g3",
+        "g": 3,
+        "work_speed_mult": 0.75,
+        "injury_every_sec": 0
+      },
+      {
+        "id": "g6",
+        "g": 6,
+        "work_speed_mult": 0.5,
+        "injury_every_sec": 10
+      }
+    ]
+  },
+  "range": {
+    "start": 40,
+    "jump_limit": 0,
+    "dv_unit": 1
+  },
+  "fire": {
+    "spread_sec": 4.0,
+    "requires_air": true
+  },
+  "breach": {
+    "hull_damage": 1
+  },
+  "depressurize": {
+    "seconds_to_vacuum": 4.0,
+    "repressurize_uses_life_support": true,
+    "fire_requires_air": true
+  },
+  "auto_pause": {
+    "default_on": true,
+    "weapon_charged": true,
+    "fire_started": true,
+    "torpedo_incoming": true
+  },
+  "outcomes": {
+    "escaped": "reached_jump_limit_with_fold_charged",
+    "destroyed": "hull_zero",
+    "disabled": "main_drive_or_fold_drive_down_and_cannot_flee_or_fight"
+  }
+}

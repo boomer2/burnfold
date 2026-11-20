@@ -11,14 +11,22 @@
     "crew_traits.json: (file): missing file",
     "factions.json: (file): missing file",
     "notoriety.json: (file): missing file",
+    "ship_rules.json: (file): missing file",
     "ship_systems.json: (file): missing file",
+    "ships/: (dir): no ship files",
     "weapons.json: (file): missing file"
   ],
   "data_malformed": [
+    "ships/smuggler_runner.json: loadout[0].weapon: unknown weapons id 'rail_light'",
+    "ships/sparrow.json: loadout[0].weapon: unknown weapons id 'rail_light'",
+    "ships/sparrow.json: loadout[1].weapon: unknown weapons id 'rail_light'",
     "weapons.json: (file): invalid JSON"
   ],
   "data_bad_ref": [
     "contracts.json: issuers.no_such_faction: unknown factions id 'no_such_faction'",
+    "ships/smuggler_runner.json: loadout[0].room: weapon 'rail_light' requires system 'no_such_mount'",
+    "ships/sparrow.json: loadout[0].room: weapon 'rail_light' requires system 'no_such_mount'",
+    "ships/sparrow.json: loadout[1].room: weapon 'rail_light' requires system 'no_such_mount'",
     "weapons.json: rail_light.system: unknown ship_systems id 'no_such_mount'"
   ],
   "data_missing_field": [
@@ -43,6 +51,8 @@
     "notoriety.json: _meta.schema: expected 'notoriety_rules', got 'notoriety'",
     "ship_systems.json: Brig-Room: id must be lower_snake_case",
     "ship_systems.json: ecm.power_per_level: length 2 != max_level 3",
+    "ships/sparrow.json: rooms.brig.system: unknown ship_systems id 'brig'",
+    "ships/sparrow.json: systems[5].system: unknown ship_systems id 'brig'",
     "weapons.json: rail_light.type: 'laser' not one of emp_torpedo, railgun, torpedo"
   ],
   "data_bad_cqb": [
@@ -62,5 +72,15 @@
     "cqb_rules.json: movement: must be diagonal true, corner_cutting false (confirmed v1.2.9)",
     "cqb_rules.json: stances.sprint: must be ap_per_turn 4, cells_per_ap 3 (confirmed v1.2.9)",
     "crew_species.json: turgan.modifiers: must be first_part_injury_ignored_per_battle 1, move_cells_per_ap_delta -1, max_hp 0 (confirmed v1.2.9)"
+  ],
+  "data_bad_ship": [
+    "ship_rules.json: tick_hz: must be 10 (confirmed v1.2.15)",
+    "ships/sparrow.json: crew_capacity: must be 3 (confirmed v1.2.15)",
+    "ships/sparrow.json: loadout[1].weapon: unknown weapons id 'no_such_gun'",
+    "ships/sparrow.json: rooms.bridge.links: unknown room id 'no_such_room'",
+    "ships/sparrow.json: rooms.life.links: room 'bridge' does not link back",
+    "ships/sparrow.json: rooms.pod.system: unknown ship_systems id 'no_such_system'",
+    "ships/sparrow.json: rooms.rail_b.links: room 'bridge' does not link back",
+    "ships/sparrow.json: systems[10].system: unknown ship_systems id 'no_such_system'"
   ]
 }

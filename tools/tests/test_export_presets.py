@@ -16,6 +16,7 @@ class TestExportPresets(unittest.TestCase):
         self.assertIn('platform="Windows Desktop"', text)
         self.assertIn("data/*.json", text)
         self.assertIn("data/cqb_maps/*.json", text)
+        self.assertIn("data/ships/*.json", text)
         self.assertIn("localization/*", text)
         self.assertIn("binary_format/architecture=\"x86_64\"", text)
         self.assertIn("binary_format/embed_pck=true", text)

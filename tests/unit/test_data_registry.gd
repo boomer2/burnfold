@@ -12,13 +12,14 @@ func before_each() -> void:
 	reg = DataRegistry.new()
 
 
-## Copies res://data/*.json (+ cqb_maps/) to a temp dir, overlays the fixture folder, returns the temp dir path.
+## Copies res://data/*.json (+ cqb_maps/, ships/) to a temp dir, overlays the fixture folder, returns the temp dir path.
 func _fixture_dir(name: String) -> String:
 	var dst: String = TMP_ROOT.path_join(name)
 	DirAccess.make_dir_recursive_absolute(dst)
 	DirAccess.make_dir_recursive_absolute(dst.path_join(DataRegistry.MAP_DIR))
+	DirAccess.make_dir_recursive_absolute(dst.path_join(DataRegistry.SHIP_DIR))
 	for src_dir: String in ["res://data", FIXTURES.path_join(name)]:
-		for sub: String in ["", DataRegistry.MAP_DIR]:
+		for sub: String in ["", DataRegistry.MAP_DIR, DataRegistry.SHIP_DIR]:
 			if not DirAccess.dir_exists_absolute(src_dir.path_join(sub)):
 				continue
 			for file: String in DirAccess.get_files_at(src_dir.path_join(sub)):
@@ -100,7 +101,7 @@ func test_schema_version_and_confirmed_values_are_enforced() -> void:
 
 func test_missing_directory_reports_every_file() -> void:
 	assert_false(reg.load_dir("res://tests/fixtures/does_not_exist"))
-	assert_eq(reg.errors.size(), 11, str(reg.errors))  # 10 files + empty cqb_maps/
+	assert_eq(reg.errors.size(), 13, str(reg.errors))  # 11 files + empty cqb_maps/ + empty ships/
 	assert_true(_has_error("weapons.json: (file)", "missing file"))
 
 
