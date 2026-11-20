@@ -247,3 +247,5 @@ UI_QUALITY_HERO32,32px hero close-up,32px 확대,32px 拡大,32px 特写
 UI_QUALITY_DIORAMA,Diorama,디오라마,ジオラマ,场景
 UI_QUALITY_SCALE32,32px cell  1x close / 0.5x overview,32px 칸  1x 근접 / 0.5x 전술,32px マス  1x 近接 / 0.5x 俯瞰,32px 格  1x 近距 / 0.5x 总览
 UI_QUALITY_HYBRID,Hybrid  32px  stacks + 8-dir sprites,하이브리드  32px  스택+8방향,ハイブリッド  32px  スタック+8方向,混合  32px  堆叠+8方向
+UI_A02_TITLE,CQB tileset,CQB 타일셋,CQBタイルセット,CQB 图块
+UI_A02_HINT,Walls fade when they hide a unit,벽이 유닛을 가리면 반투명,壁がユニットを隠すと半透明,墙壁遮挡单位时半透明
