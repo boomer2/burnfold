@@ -1,0 +1,368 @@
+class_name CqbBattle
+extends RefCounted
+## CQB battle state and turn flow (M1-03).
+## Rule T2: every state change goes through apply(action) -> Dictionary. A refused action changes nothing and
+## returns {"ok": false, "reason": <CqbAction.R_*>}. Accepted actions are appended to action_log, so
+## replay(registry, setup, action_log) rebuilds the same state_dict().
+## Turn order (GDD ch. 11): every player unit (any order) -> every enemy -> turn_ended (one CQB turn = ship time
+## from data, 2 s). Stances change only before a unit acts in its turn (GDD ch. 9).
+
+signal turn_ended(turn: int, ship_seconds: float)
+
+var rules: Dictionary = {}
+var grid: CqbGrid
+var rng: SeededRng
+var time: GameTime
+var setup: Dictionary = {}          # {"map", "seed", "squad"}: everything replay() needs besides the log
+var units: Array[CqbUnit] = []       # player crew first (setup order), then enemies (map spawn order)
+var turn: int = 1
+var side_to_act: int = CqbUnit.Side.PLAYER
+var over: bool = false              # set by the win/lose rules in M1-07
+var action_log: Array[Dictionary] = []
+var field_command_uses_left: int = 0
+
+var _by_id: Dictionary = {}          # id -> CqbUnit
+var _stances: Dictionary = {}        # stance id -> stance dictionary from cqb_rules
+var _field_command_turn: int = -1
+var _squad_size: int = 0
+
+
+## Builds a battle from data. squad: Array of {"id", "species", "weapon", "captain"(optional)} for the
+## player's crew, placed on the map's player spawns in order. Returns null and push_errors on bad input.
+static func create(reg: DataRegistry, map_id: String, seed_value: int, squad: Array) -> CqbBattle:
+	var b: CqbBattle = CqbBattle.new()
+	var err: String = b._setup(reg, {"map": map_id, "seed": seed_value, "squad": squad.duplicate(true)})
+	if err != "":
+		push_error("CqbBattle: " + err)
+		return null
+	return b
+
+
+## Rebuilds a battle from its setup and replays an action log. Returns null if any logged action is refused.
+static func replay(reg: DataRegistry, setup_value: Dictionary, log: Array) -> CqbBattle:
+	var b: CqbBattle = create(reg, str(setup_value.get("map", "")), int(setup_value.get("seed", 0)),
+			setup_value.get("squad", []) as Array)
+	if b == null:
+		return null
+	for i: int in log.size():
+		var res: Dictionary = b.apply(log[i] as Dictionary)
+		if not res["ok"]:
+			push_error("CqbBattle: replay: action %d refused: %s" % [i, res["reason"]])
+			return null
+	return b
+
+
+func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
+	setup = setup_value
+	rules = reg.cqb_rules()
+	var map: Dictionary = reg.cqb_map(str(setup["map"]))
+	if map.is_empty():
+		return "unknown map '%s'" % setup["map"]
+	grid = CqbGrid.from_map(map, rules)
+	if grid == null:
+		return "map '%s' did not load" % setup["map"]
+	rng = SeededRng.new(int(setup["seed"]))
+	time = GameTime.new()
+	if not time.configure(rules):
+		return "time rules missing"
+	for s: Dictionary in rules["stances"]["items"]:
+		_stances[str(s["id"])] = s
+	var squad_rules: Dictionary = rules["squad"]
+	var squad: Array = setup["squad"]
+	var player_spawns: Array[Vector2i] = grid.spawns["player"]
+	if squad.size() < int(squad_rules["min_size"]) or squad.size() > int(squad_rules["max_size"]):
+		return "squad size %d outside %d..%d" % [squad.size(), squad_rules["min_size"], squad_rules["max_size"]]
+	if squad.size() > player_spawns.size():
+		return "squad size %d > %d player spawns" % [squad.size(), player_spawns.size()]
+	_squad_size = squad.size()
+	for i: int in squad.size():
+		var m: Dictionary = squad[i]
+		var u: CqbUnit = CqbUnit.new()
+		u.id = str(m.get("id", ""))
+		u.side = CqbUnit.Side.PLAYER
+		u.species = str(m.get("species", "human"))
+		u.weapon = str(m.get("weapon", ""))
+		u.captain = bool(m.get("captain", false))
+		if not reg.has_item("crew_species", u.species):
+			return "squad[%d]: unknown species '%s'" % [i, u.species]
+		if not reg.has_item("cqb_weapons", u.weapon):
+			return "squad[%d]: unknown weapon '%s'" % [i, u.weapon]
+		var mods: Dictionary = reg.species(u.species).get("modifiers", {})
+		u.max_hp = int(rules["unit"]["base_hp"]) + int(mods.get("max_hp", 0))
+		u.cell = player_spawns[i]
+		var err: String = _add_unit(u, mods)
+		if err != "":
+			return "squad[%d]: %s" % [i, err]
+	var counts: Dictionary = {}
+	for e: Dictionary in grid.spawns["enemies"]:
+		var etype: String = str(e["enemy"])
+		var def: Dictionary = reg.cqb_enemy(etype)
+		if def.is_empty():
+			return "unknown enemy '%s'" % etype
+		var u: CqbUnit = CqbUnit.new()
+		var n: int = int(counts.get(etype, 0))
+		counts[etype] = n + 1
+		u.id = "%s_%d" % [etype, n]
+		u.side = CqbUnit.Side.ENEMY
+		u.enemy_type = etype
+		u.species = str(def["species"])
+		u.weapon = str(def["weapon"])
+		u.target = bool(def["is_target"])
+		u.max_hp = int(def["max_hp"])
+		u.cell = e["cell"]
+		var err: String = _add_unit(u, reg.species(u.species).get("modifiers", {}))
+		if err != "":
+			return err
+	field_command_uses_left = int(squad_rules["captain_field_command"]["uses_per_battle"])
+	_begin_side(CqbUnit.Side.PLAYER)
+	return ""
+
+
+func _add_unit(u: CqbUnit, mods: Dictionary) -> String:
+	if u.id == "" or _by_id.has(u.id):
+		return "unit id '%s' empty or used twice" % u.id
+	u.hp = u.max_hp
+	u.stance = str(rules["stances"]["default"])
+	u.move_cells_per_ap_delta = int(mods.get("move_cells_per_ap_delta", 0))
+	u.injury_ignores_left = int(mods.get("first_part_injury_ignored_per_battle", 0))
+	units.append(u)
+	_by_id[u.id] = u
+	return ""
+
+
+func unit(id: String) -> CqbUnit:
+	return _by_id.get(id) as CqbUnit
+
+
+func units_of(side: int) -> Array[CqbUnit]:
+	var out: Array[CqbUnit] = []
+	for u: CqbUnit in units:
+		if u.side == side:
+			out.append(u)
+	return out
+
+
+func squad_size() -> int:
+	return _squad_size
+
+
+func is_solo() -> bool:
+	return _squad_size == 1
+
+
+func stance_def(stance_id: String) -> Dictionary:
+	return _stances.get(stance_id, {})
+
+
+## AP a unit gets at the start of this turn in its current stance, with solo focus and field command.
+func turn_ap(u: CqbUnit) -> int:
+	var ap: int = int(stance_def(u.stance)["ap_per_turn"])
+	if u.side != CqbUnit.Side.PLAYER:
+		return ap
+	var sq: Dictionary = rules["squad"]
+	var focus: Dictionary = sq["solo_focus"]
+	if is_solo() and turn % int(focus["every_turns"]) == 0:
+		ap += int(focus["bonus_ap"])
+	if _field_command_turn == turn:
+		ap += int(sq["captain_field_command"]["bonus_ap"])
+	return ap
+
+
+## Cells one AP buys: stance cells_per_ap + species delta (Turgan -1), never below 1 (so stealth stays 1).
+func cells_per_ap(u: CqbUnit) -> int:
+	return maxi(1, int(stance_def(u.stance)["cells_per_ap"]) + u.move_cells_per_ap_delta)
+
+
+## Cells taken by other living units (downed and restrained bodies still block).
+func occupied_cells(except: CqbUnit = null) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for u: CqbUnit in units:
+		if u != except and not u.dead:
+			out.append(u.cell)
+	return out
+
+
+## Shared by the screen, the enemy AI and the sim bot. Does not change state.
+## -> {"ok", "reason", "path": Array[Vector2i], "cells", "ap_cost"}
+@warning_ignore("integer_division")
+func preview_move(unit_id: String, to: Vector2i) -> Dictionary:
+	var res: Dictionary = {"ok": false, "reason": "", "path": [] as Array[Vector2i], "cells": 0, "ap_cost": 0}
+	var u: CqbUnit = unit(unit_id)
+	if u == null:
+		res["reason"] = CqbAction.R_NO_UNIT
+		return res
+	if not u.can_act():
+		res["reason"] = CqbAction.R_CANNOT_ACT
+		return res
+	var path: Array[Vector2i] = CqbPathfinder.find_path(grid, u.cell, to, occupied_cells(u))
+	if path.is_empty():
+		res["reason"] = CqbAction.R_NO_PATH
+		return res
+	var cpa: int = cells_per_ap(u)
+	var need: int = maxi(0, path.size() - u.move_left)
+	res["path"] = path
+	res["cells"] = path.size()
+	res["ap_cost"] = (need + cpa - 1) / cpa
+	if int(res["ap_cost"]) > u.ap:
+		res["reason"] = CqbAction.R_NOT_ENOUGH_AP
+		return res
+	res["ok"] = true
+	return res
+
+
+## The single entry point for state changes (T2).
+func apply(action: Dictionary) -> Dictionary:
+	var res: Dictionary = _apply(action)
+	if res["ok"]:
+		action_log.append(action.duplicate(true))
+	return res
+
+
+func _refuse(reason: String) -> Dictionary:
+	return {"ok": false, "reason": reason, "ap_spent": 0}
+
+
+func _apply(a: Dictionary) -> Dictionary:
+	if over:
+		return _refuse(CqbAction.R_BATTLE_OVER)
+	var kind: String = str(a.get("kind", ""))
+	if not CqbAction.KINDS.has(kind):
+		return _refuse(CqbAction.R_UNKNOWN_KIND)
+	if kind == CqbAction.END_TURN:
+		return _end_side()
+	var u: CqbUnit = unit(str(a.get("unit", "")))
+	if u == null:
+		return _refuse(CqbAction.R_NO_UNIT)
+	if u.side != side_to_act:
+		return _refuse(CqbAction.R_NOT_YOUR_TURN)
+	if not u.can_act():
+		return _refuse(CqbAction.R_CANNOT_ACT)
+	match kind:
+		CqbAction.STANCE:
+			return _do_stance(u, str(a.get("stance", "")))
+		CqbAction.MOVE:
+			if not _is_cell(a.get("to")):
+				return _refuse(CqbAction.R_UNKNOWN_KIND)
+			return _do_move(u, CqbAction.cell(a["to"]))
+		CqbAction.DOOR:
+			if not _is_cell(a.get("cell")) or typeof(a.get("open")) != TYPE_BOOL:
+				return _refuse(CqbAction.R_UNKNOWN_KIND)
+			return _do_door(u, CqbAction.cell(a["cell"]), bool(a["open"]))
+		CqbAction.WAIT:
+			u.ap = 0
+			u.acted_this_turn = true
+			return {"ok": true, "reason": "", "ap_spent": 0}
+		CqbAction.FIELD_COMMAND:
+			return _do_field_command(u)
+	return _refuse(CqbAction.R_UNKNOWN_KIND)
+
+
+static func _is_cell(v: Variant) -> bool:
+	if typeof(v) != TYPE_ARRAY or (v as Array).size() != 2:
+		return false
+	for x: Variant in v as Array:
+		if typeof(x) != TYPE_INT and typeof(x) != TYPE_FLOAT:
+			return false
+	return true
+
+
+func _do_stance(u: CqbUnit, stance_id: String) -> Dictionary:
+	if not _stances.has(stance_id):
+		return _refuse(CqbAction.R_UNKNOWN_STANCE)
+	if bool(rules["stances"]["change_only_at_turn_start"]) and u.acted_this_turn:
+		return _refuse(CqbAction.R_STANCE_LOCKED)
+	if stance_id == u.stance:
+		return _refuse(CqbAction.R_SAME_STANCE)
+	u.stance = stance_id
+	u.ap = turn_ap(u)
+	u.move_left = 0
+	return {"ok": true, "reason": "", "ap_spent": 0}
+
+
+func _do_move(u: CqbUnit, to: Vector2i) -> Dictionary:
+	var p: Dictionary = preview_move(u.id, to)
+	if not p["ok"]:
+		return _refuse(str(p["reason"]))
+	var cost: int = int(p["ap_cost"])
+	u.move_left = u.move_left + cost * cells_per_ap(u) - int(p["cells"])
+	u.ap -= cost
+	u.cell = to
+	u.acted_this_turn = true
+	return {"ok": true, "reason": "", "ap_spent": cost, "path": p["path"]}
+
+
+func _do_door(u: CqbUnit, at: Vector2i, open: bool) -> Dictionary:
+	if grid.kind_at(at) != CqbGrid.Kind.DOOR:
+		return _refuse(CqbAction.R_NOT_A_DOOR)
+	var d: Vector2i = (at - u.cell).abs()
+	if maxi(d.x, d.y) != 1:
+		return _refuse(CqbAction.R_NOT_ADJACENT)
+	var st: Dictionary = stance_def(u.stance)
+	if not bool(st["allows_interact"]):
+		return _refuse(CqbAction.R_STANCE_FORBIDS)
+	if grid.is_door_stuck(at):
+		return _refuse(CqbAction.R_DOOR_STUCK)
+	var want: int = CqbGrid.DoorState.OPEN if open else CqbGrid.DoorState.CLOSED
+	if grid.door_state(at) == want:
+		return _refuse(CqbAction.R_DOOR_UNCHANGED)
+	if not open and occupied_cells().has(at):
+		return _refuse(CqbAction.R_DOOR_OCCUPIED)
+	var cost: int = 0 if bool(st["interact_ap_free"]) else int(rules["action_costs"]["door_toggle"])
+	if cost > u.ap:
+		return _refuse(CqbAction.R_NOT_ENOUGH_AP)
+	grid.set_door_open(at, open)
+	u.ap -= cost
+	u.acted_this_turn = true
+	return {"ok": true, "reason": "", "ap_spent": cost}
+
+
+func _do_field_command(u: CqbUnit) -> Dictionary:
+	var fc: Dictionary = rules["squad"]["captain_field_command"]
+	if not u.captain:
+		return _refuse(CqbAction.R_NOT_CAPTAIN)
+	if _squad_size < int(fc["min_squad_size"]):
+		return _refuse(CqbAction.R_SQUAD_TOO_SMALL)
+	if field_command_uses_left <= 0:
+		return _refuse(CqbAction.R_NO_USES_LEFT)
+	field_command_uses_left -= 1
+	_field_command_turn = turn
+	for m: CqbUnit in units_of(CqbUnit.Side.PLAYER):
+		if m.can_act():
+			m.ap += int(fc["bonus_ap"])
+	return {"ok": true, "reason": "", "ap_spent": 0}
+
+
+func _end_side() -> Dictionary:
+	if side_to_act == CqbUnit.Side.PLAYER:
+		_begin_side(CqbUnit.Side.ENEMY)
+		return {"ok": true, "reason": "", "ap_spent": 0}
+	var secs: float = time.step_cqb_turn()
+	var ended: int = turn
+	turn += 1
+	_begin_side(CqbUnit.Side.PLAYER)
+	turn_ended.emit(ended, secs)
+	return {"ok": true, "reason": "", "ap_spent": 0, "turn_ended": ended, "ship_seconds": secs}
+
+
+func _begin_side(side: int) -> void:
+	side_to_act = side
+	for u: CqbUnit in units:
+		u.acted_this_turn = false
+		u.move_left = 0
+		u.ap = turn_ap(u) if u.side == side and u.can_act() else 0
+
+
+## Full state snapshot for replay checks and (later) saves.
+func state_dict() -> Dictionary:
+	var doors: Array = []
+	for c: Vector2i in grid.door_cells():
+		doors.append([c.x, c.y, grid.door_state(c), grid.is_door_stuck(c)])
+	var us: Array = []
+	for u: CqbUnit in units:
+		us.append(u.to_dict())
+	return {
+		"map": grid.map_id, "turn": turn, "side_to_act": side_to_act, "over": over,
+		"ship_time_sec": time.ship_time_sec, "cqb_turns": time.cqb_turns,
+		"field_command_uses_left": field_command_uses_left, "field_command_turn": _field_command_turn,
+		"doors": doors, "units": us, "rng": rng.get_state(),
+	}
