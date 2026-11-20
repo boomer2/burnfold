@@ -32,7 +32,12 @@
         }
       },
       "anchor": "feet",
-      "source": "art/source_ai/soldier_turnaround.jpg"
+      "source": "art/source_ai/soldier_turnaround.jpg",
+      "sources": [
+        "art/source_ai/soldier_turnaround.jpg",
+        "art/source_ai/soldier_diag_SE_NE.jpg",
+        "art/source_ai/soldier_east_walk.jpg"
+      ]
     }
   }
 }

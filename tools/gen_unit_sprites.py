@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Build 8-direction 2D soldier sprites from the AI concept turnaround.
+"""Build 8-direction 2D soldier sprites from AI concept paintings.
 
-Idle, a 6-frame walk, and an aim pose. Missing facings are mirrored or
-derived from the front / right-3/4 / back paintings. Output is a quantized,
-cleaned pixel sheet — not the raw AI image.
+S and N come from the turnaround (front / back). SE and NE come from the
+diagonal painting (left = 3/4 front SE, right = 3/4 back NE). E is a true
+side profile derived from the mid-stride walk painting; SW / NW / W are
+mirrors. Walk cycles use the E mid-stride as the key contact pose and
+limb offsets, not a simple idle shift. Output is a quantized, cleaned
+pixel sheet — not the raw AI image.
 """
 from __future__ import annotations
 
@@ -16,9 +19,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "art/source_ai/soldier_turnaround.jpg"
+SOURCE_DIAG = ROOT / "art/source_ai/soldier_diag_SE_NE.jpg"
+SOURCE_EAST = ROOT / "art/source_ai/soldier_east_walk.jpg"
 OUT_DIR = ROOT / "art/units"
-PREVIEW = Path("/tmp/quality3-preview")
-BOX_PREVIEW = Path("/workspace/art-dir/quality3")
+PREVIEW = Path("/tmp/a02-preview")
+BOX_PREVIEW = Path("/workspace/art-dir/a02")
+REPO_PREVIEW = ROOT / "docs/art-direction/a02"
 
 # Keep in sync with tools/gen_concept_stacks.py
 PALETTE: dict[str, tuple[int, int, int]] = {
@@ -202,6 +208,45 @@ def downscale_to_height(im: Image.Image, height: int) -> Image.Image:
     w = max(1, round(im.width * height / im.height))
     # BOX (area average) keeps silhouettes stabler than Lanczos at ~10× downscale.
     return im.resize((w, height), Image.Resampling.BOX)
+
+
+HI_RES = 76  # work at 2x, then box-down to TARGET_H so 38px keeps helmet/visor
+
+
+def reduce_to_target(src: Image.Image, kind: str) -> Image.Image:
+    """Quantize at 2x, then box-down. A heavy ink outline at 38px eats the helmet."""
+    hi = downscale_to_height(src, HI_RES)
+    hi = quantize_image(hi)
+    hi = drop_specks(hi)
+    hi = reinforce_features(hi, kind)
+    w = max(1, hi.width // 2)
+    lo = hi.resize((w, TARGET_H), Image.Resampling.BOX)
+    lo = quantize_image(lo)
+    lo = drop_specks(lo)
+    lo = reinforce_features(lo, kind)
+    # Very light silhouette only: darken true transparent-adjacent midtones a little,
+    # never ivory / visor / amber.
+    w, h = lo.size
+    px = lo.load()
+    edges: list[tuple[int, int]] = []
+    for y in range(h):
+        for x in range(w):
+            if px[x, y][3] == 0:
+                continue
+            r, g, b, _a = px[x, y]
+            if _is_visor((r, g, b)) or _is_amber((r, g, b)):
+                continue
+            if _luma((r, g, b)) > 160:
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if not (0 <= nx < w and 0 <= ny < h) or px[nx, ny][3] == 0:
+                    edges.append((x, y))
+                    break
+    for x, y in edges:
+        r, g, b, _a = px[x, y]
+        px[x, y] = (*_mix((r, g, b), INK, 0.45), 255)
+    return lo
 
 
 def quantize_image(im: Image.Image) -> Image.Image:
@@ -490,48 +535,142 @@ def _body_cx(im: Image.Image, y0: int, y1: int) -> int:
     return (min(xs) + max(xs)) // 2 if xs else im.width // 2
 
 
-def walk_frame(idle: Image.Image, frame: int, kind: str) -> Image.Image:
-    """Cut-and-shift a 6-frame walk from a still pose. Torso stays intact."""
-    table = [
-        (2, -2, 0),
-        (1, -1, -1),
-        (0, 0, -1),
-        (-2, 2, 0),
-        (-1, 1, -1),
-        (0, 0, -1),
-    ]
-    ldx, rdx, bob = table[frame % 6]
-    if kind in ("side", "oblique"):
-        ldx = 1 if ldx > 0 else (-1 if ldx < 0 else 0)
-        rdx = 1 if rdx > 0 else (-1 if rdx < 0 else 0)
-    x0, y0, x1, y1 = _bbox(idle)
+
+def _shin_halves(im: Image.Image) -> tuple[Image.Image, Image.Image, int, int]:
+    """Split the lower legs at the body centre. Returns (left, right, thigh_y, cx)."""
+    x0, y0, x1, y1 = _bbox(im)
     h = y1 - y0 + 1
-    thigh = y0 + int(h * 0.62)
-    cx = _body_cx(idle, max(y0, thigh - 4), min(idle.height, thigh + 4))
-    # Whole body bob first.
-    out = Image.new("RGBA", idle.size, (0, 0, 0, 0))
-    blit(out, idle, 0, bob)
-    # Recut only the shins/feet so the waist and rifle don't tear.
-    left = Image.new("RGBA", idle.size, (0, 0, 0, 0))
-    right = Image.new("RGBA", idle.size, (0, 0, 0, 0))
-    px = idle.load()
-    lp, rp = left.load(), right.load()
-    for y in range(thigh, idle.height):
-        for x in range(idle.width):
+    thigh = y0 + int(h * 0.60)
+    cx = _body_cx(im, max(y0, thigh - 4), min(im.height, thigh + 4))
+    left = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    right = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    px, lp, rp = im.load(), left.load(), right.load()
+    for y in range(thigh, im.height):
+        for x in range(im.width):
             if px[x, y][3] == 0:
                 continue
             if x <= cx:
                 lp[x, y] = px[x, y]
             else:
                 rp[x, y] = px[x, y]
-    # Clear the original shin region (shifted by bob) then plant the stepped feet.
+    return left, right, thigh, cx
+
+
+def _replant(base: Image.Image, left: Image.Image, right: Image.Image, thigh: int, ldx: int, rdx: int, ldrop: int, rdrop: int, bob: int) -> Image.Image:
+    out = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    blit(out, base, 0, bob)
     op = out.load()
-    for y in range(max(0, thigh + bob), idle.height):
-        for x in range(idle.width):
+    y0 = max(0, thigh + min(0, bob, ldrop, rdrop))
+    for y in range(y0, out.height):
+        for x in range(out.width):
             op[x, y] = (0, 0, 0, 0)
-    blit(out, left, ldx, bob)
-    blit(out, right, rdx, bob)
+    blit(out, left, ldx, bob + ldrop)
+    blit(out, right, rdx, bob + rdrop)
     return drop_specks(out, min_size=2)
+
+
+def upright_from_stride(stride: Image.Image) -> Image.Image:
+    """Close a mid-stride stance by compressing the legs toward the body centre."""
+    x0, y0, x1, y1 = _bbox(stride)
+    thigh = y0 + int((y1 - y0 + 1) * 0.58)
+    cx = _body_cx(stride, max(0, thigh - 4), min(stride.height, thigh + 4))
+    out = stride.copy()
+    legs = Image.new("RGBA", stride.size, (0, 0, 0, 0))
+    sp, lp, op = stride.load(), legs.load(), out.load()
+    for y in range(thigh, stride.height):
+        for x in range(stride.width):
+            op[x, y] = (0, 0, 0, 0)
+            if sp[x, y][3] == 0:
+                continue
+            nx = cx + int(round((x - cx) * 0.45))
+            if 0 <= nx < stride.width and lp[nx, y][3] == 0:
+                lp[nx, y] = sp[x, y]
+    out.alpha_composite(legs)
+    return drop_specks(out, min_size=2)
+
+
+def opposite_stride(stride: Image.Image) -> Image.Image:
+    """Flip the lower legs around the body centre for the other contact pose."""
+    x0, y0, x1, y1 = _bbox(stride)
+    thigh = y0 + int((y1 - y0 + 1) * 0.58)
+    cx = _body_cx(stride, max(0, thigh - 4), min(stride.height, thigh + 4))
+    out = stride.copy()
+    legs = Image.new("RGBA", stride.size, (0, 0, 0, 0))
+    sp, lp, op = stride.load(), legs.load(), out.load()
+    for y in range(thigh, stride.height):
+        for x in range(stride.width):
+            op[x, y] = (0, 0, 0, 0)
+            if sp[x, y][3] == 0:
+                continue
+            nx = 2 * cx - x
+            if 0 <= nx < stride.width:
+                lp[nx, y] = sp[x, y]
+    out.alpha_composite(legs)
+    return drop_specks(out, min_size=2)
+
+
+def _lerp_im(a: Image.Image, b: Image.Image, t: float) -> Image.Image:
+    """Nearest-neighbour blend: take b's pixels when t>=0.5, else a, but prefer opaque union for limbs."""
+    # For in-betweens we don't cross-dissolve (that would smear pixels). Callers pass already-offset frames.
+    return b if t >= 0.5 else a
+
+
+def walk_frame(
+    idle: Image.Image,
+    frame: int,
+    kind: str,
+    stride: Image.Image | None = None,
+    amp: int = 3,
+) -> Image.Image:
+    """6-frame walk. When a painted mid-stride is given, use it as the contact key
+    (frame 0) and the swapped-legs pose as the opposite contact (frame 3). Other
+    frames are limb-offset in-betweens, not a 1px idle nudge.
+    """
+    # Phase: 0 contact A, 1 recoil, 2 passing, 3 contact B, 4 recoil, 5 passing.
+    bob_table = [0, -1, -2, 0, -1, -2]
+    bob = bob_table[frame % 6]
+    if stride is not None:
+        contact_a = stride
+        contact_b = opposite_stride(stride)
+        passing = idle
+        if frame % 6 == 0:
+            src = contact_a
+            extra_bob = 0
+        elif frame % 6 == 3:
+            src = contact_b
+            extra_bob = 0
+        elif frame % 6 in (2, 5):
+            src = passing
+            extra_bob = bob
+        elif frame % 6 == 1:
+            # Recoil: contact A with a slightly closed step and downward bob.
+            left, right, thigh, _cx = _shin_halves(contact_a)
+            src = _replant(contact_a, left, right, thigh, 1 if kind != "front" else 0, -1 if kind != "front" else 0, 1, 0, bob)
+            return src
+        else:  # frame 4
+            left, right, thigh, _cx = _shin_halves(contact_b)
+            src = _replant(contact_b, left, right, thigh, -1 if kind != "front" else 0, 1 if kind != "front" else 0, 0, 1, bob)
+            return src
+        if extra_bob == 0 and frame % 6 in (0, 3):
+            return src
+        out = Image.new("RGBA", src.size, (0, 0, 0, 0))
+        blit(out, src, 0, extra_bob)
+        return drop_specks(out, min_size=2)
+
+    # No painted stride: hand-offset the idle shins with a real step amplitude.
+    step = amp if kind in ("side", "oblique") else max(2, amp - 1)
+    # (ldx, rdx, ldrop, rdrop) per frame. Contact puts one foot forward and down.
+    table = [
+        (step, -step, 1, -1),
+        (step - 1, 1 - step, 1, 0),
+        (0, 0, 0, 0),
+        (-step, step, -1, 1),
+        (1 - step, step - 1, 0, 1),
+        (0, 0, 0, 0),
+    ]
+    ldx, rdx, ldrop, rdrop = table[frame % 6]
+    left, right, thigh, _cx = _shin_halves(idle)
+    return _replant(idle, left, right, thigh, ldx, rdx, ldrop, rdrop, bob)
 
 
 def aim_pose(idle: Image.Image, kind: str) -> Image.Image:
@@ -604,6 +743,7 @@ def write_png(im: Image.Image, path: Path) -> None:
 def make_previews(rows: dict[str, list[Image.Image]], refs: dict[str, Image.Image]) -> None:
     PREVIEW.mkdir(parents=True, exist_ok=True)
     BOX_PREVIEW.mkdir(parents=True, exist_ok=True)
+    REPO_PREVIEW.mkdir(parents=True, exist_ok=True)
     font = _font()
     # 8-dir idle sheet on void, 4x
     idle = rows["idle"]
@@ -619,7 +759,9 @@ def make_previews(rows: dict[str, list[Image.Image]], refs: dict[str, Image.Imag
     def four(im: Image.Image) -> Image.Image:
         return im.resize((im.width * 4, im.height * 4), Image.Resampling.NEAREST)
 
-    for key, label, idx in (("front", "S front", 0), ("side", "SE / E 3-4", 1), ("back", "N back", 4)):
+    for key, label, idx in (("front", "S front", 0), ("side", "SE 3-4 front", 1), ("east", "E profile stride", 2), ("ne", "NE 3-4 back", 3), ("back", "N back", 4)):
+        if key not in refs:
+            continue
         ref = refs[key]
         spr = idle[idx]
         ref4, spr4 = four(ref), four(spr)
@@ -633,7 +775,7 @@ def make_previews(rows: dict[str, list[Image.Image]], refs: dict[str, Image.Imag
         write_png(cmpi, PREVIEW / f"compare-{key}.png")
 
     # Walk strip for S and SE at 4x
-    for idx, tag in ((0, "S"), (1, "SE")):
+    for idx, tag in ((0, "S"), (1, "SE"), (2, "E"), (3, "NE")):
         frames = rows["idle"][idx:idx + 1] + [rows[f"walk{i}"][idx] for i in range(WALK_FRAMES)] + [rows["aim"][idx]]
         strip = Image.new("RGBA", (len(frames) * FRAME_W * 4 + 16, FRAME_H * 4 + 24), PALETTE["void"] + (255,))
         dc = ImageDraw.Draw(strip)
@@ -675,60 +817,102 @@ def update_unit_manifest(path: str, frame_w: int, frame_h: int) -> None:
         },
         "anchor": "feet",
         "source": "art/source_ai/soldier_turnaround.jpg",
+        "sources": [
+            "art/source_ai/soldier_turnaround.jpg",
+            "art/source_ai/soldier_diag_SE_NE.jpg",
+            "art/source_ai/soldier_east_walk.jpg",
+        ],
     }
     man_path.write_text(json.dumps(data, indent=2) + "\n")
     print("updated", man_path)
 
 
 def main() -> None:
-    views = extract_views(SOURCE)
-    if len(views) < 3:
-        raise SystemExit(f"expected >=3 soldier views, got {len(views)}")
-    # Standing figures are taller than they are wide; the top view is wide and short.
-    standing = [v for v in views if v.height >= v.width]
-    tops = [v for v in views if v.height < v.width]
-    standing.sort(key=lambda im: im.size[0])  # left-to-right already, keep extract order
-    # Restore left-to-right order from the original list.
-    standing = [v for v in views if v.height >= v.width]
+    turn = extract_views(SOURCE)
+    standing = [v for v in turn if v.height >= v.width]
     if len(standing) < 3:
-        raise SystemExit(f"expected >=3 standing views, got {len(standing)} (sizes {[v.size for v in views]})")
-    print("views", [(v.size, "stand" if v.height >= v.width else "top") for v in views])
-    # 0 front, 1 right 3/4, then one or two backs.
+        raise SystemExit(f"expected >=3 standing turnaround views, got {len(standing)} (sizes {[v.size for v in turn]})")
+    print("turnaround", [(v.size, "stand" if v.height >= v.width else "top") for v in turn])
     front_hi = standing[0]
-    side_hi = standing[1]
+    _old_side_hi = standing[1]  # kept only as a fallback; E now has a true profile
     back_hi = standing[2]
-    back_for_oblique = standing[3] if len(standing) > 3 else standing[2]
 
-    front = cleanup(downscale_to_height(front_hi, TARGET_H), "front")
-    side = cleanup(downscale_to_height(side_hi, TARGET_H), "side")
-    back = cleanup(downscale_to_height(back_hi, TARGET_H), "back")
-    # Derive NE from the cleaned back + a slim cleaned rifle, not the high-res top/back mash.
-    oblique = add_rifle_to_back(back, side)
+    diag = extract_views(SOURCE_DIAG)
+    diag_stand = [v for v in diag if v.height >= v.width]
+    if len(diag_stand) < 2:
+        raise SystemExit(f"expected 2 diagonal views, got {len(diag_stand)}")
+    se_hi, ne_hi = diag_stand[0], diag_stand[1]
+    print("diag", [v.size for v in diag_stand])
 
-    # Reference: same downscale, quantized but not feature-reinforced, for comparison
+    east_views = extract_views(SOURCE_EAST)
+    east_stand = [v for v in east_views if v.height >= v.width]
+    if not east_stand:
+        raise SystemExit(f"expected a standing east-walk view, got {[(v.size) for v in east_views]}")
+    east_stand.sort(key=lambda im: im.width * im.height, reverse=True)
+    east_stride_hi = east_stand[0]
+    print("east-walk", east_stride_hi.size)
+
+    front = reduce_to_target(front_hi, "front")
+    back = reduce_to_target(back_hi, "back")
+    se = reduce_to_target(se_hi, "side")
+    ne = reduce_to_target(ne_hi, "oblique")
+    east_stride = reduce_to_target(east_stride_hi, "side")
+    east_idle = upright_from_stride(east_stride)
+
     refs = {
         "front": pad_frame(quantize_image(downscale_to_height(front_hi, TARGET_H))),
-        "side": pad_frame(quantize_image(downscale_to_height(side_hi, TARGET_H))),
+        "side": pad_frame(quantize_image(downscale_to_height(se_hi, TARGET_H))),
         "back": pad_frame(quantize_image(downscale_to_height(back_hi, TARGET_H))),
+        "east": pad_frame(quantize_image(downscale_to_height(east_stride_hi, TARGET_H))),
+        "ne": pad_frame(quantize_image(downscale_to_height(ne_hi, TARGET_H))),
     }
 
-    # 8 idle directions. SE and E share the 3/4 painting (it's already close to profile).
+    # 8 idle directions. Mirrors of SE / E / NE become SW / W / NW.
     idle_src = {
         "S": ("front", front),
-        "SE": ("side", side),
-        "E": ("side", side),
-        "NE": ("oblique", oblique),
+        "SE": ("side", se),
+        "E": ("side", east_idle),
+        "NE": ("oblique", ne),
         "N": ("back", back),
-        "NW": ("oblique", mirror(oblique)),
-        "W": ("side", mirror(side)),
-        "SW": ("side", mirror(side)),
+        "NW": ("oblique", mirror(ne)),
+        "W": ("side", mirror(east_idle)),
+        "SW": ("side", mirror(se)),
     }
+    stride_src = {
+        "S": None,
+        "SE": None,  # no painted SE stride; use idle + measured E amplitude
+        "E": east_stride,
+        "NE": None,
+        "N": None,
+        "NW": None,
+        "W": mirror(east_stride),
+        "SW": None,
+    }
+    # Amplitude: how far the E lead foot sits from the idle stance, in pixels.
+    def _foot_span(im: Image.Image) -> int:
+        x0, y0, x1, y1 = _bbox(im)
+        thigh = y0 + int((y1 - y0 + 1) * 0.60)
+        px = im.load()
+        xs = [x for y in range(thigh, im.height) for x in range(im.width) if px[x, y][3] > 0]
+        return (max(xs) - min(xs)) if xs else 0
+    amp = max(3, min(6, abs(_foot_span(east_stride) - _foot_span(east_idle)) // 2))
+    print(f"walk amplitude {amp}px")
+
     idle = [pad_frame(im) for _k, im in (idle_src[d] for d in DIRS)]
     kinds = [idle_src[d][0] for d in DIRS]
 
     rows: dict[str, list[Image.Image]] = {"idle": idle}
     for i in range(WALK_FRAMES):
-        rows[f"walk{i}"] = [pad_frame(walk_frame(idle_src[d][1], i, kinds[di])) for di, d in enumerate(DIRS)]
+        rows[f"walk{i}"] = [
+            pad_frame(walk_frame(
+                idle_src[d][1],
+                i,
+                kinds[di],
+                stride_src[d],
+                amp if stride_src[d] is not None else 3,
+            ))
+            for di, d in enumerate(DIRS)
+        ]
     rows["aim"] = [pad_frame(aim_pose(idle_src[d][1], kinds[di])) for di, d in enumerate(DIRS)]
 
     sheet = compose_sheet(rows)
@@ -736,9 +920,14 @@ def main() -> None:
     write_png(sheet, OUT_DIR / "soldier.png")
     update_unit_manifest("soldier.png", FRAME_W, FRAME_H)
     make_previews(rows, refs)
-    # also save loose 4x idles
     for i, d in enumerate(DIRS):
         write_png(idle[i].resize((FRAME_W * 4, FRAME_H * 4), Image.Resampling.NEAREST), PREVIEW / f"idle-{d}-4x.png")
+    # Also dump the painted E stride vs derived idle for review.
+    write_png(pad_frame(east_stride).resize((FRAME_W * 4, FRAME_H * 4), Image.Resampling.NEAREST), PREVIEW / "stride-E-4x.png")
+    for dest in (BOX_PREVIEW, REPO_PREVIEW):
+        dest.mkdir(parents=True, exist_ok=True)
+        for pth in PREVIEW.glob("*.png"):
+            (dest / pth.name).write_bytes(pth.read_bytes())
     print("done")
 
 

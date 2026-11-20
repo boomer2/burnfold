@@ -227,6 +227,138 @@
       "layout": "horizontal",
       "quality": true,
       "source": "art/source_ai"
+    },
+    "floor_base": {
+      "id": "floor_base",
+      "path": "floor_base.png",
+      "slice_w": 32,
+      "slice_h": 32,
+      "slices": 3,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/props_crate_door.jpg",
+      "squash": 0.5
+    },
+    "floor_wear": {
+      "id": "floor_wear",
+      "path": "floor_wear.png",
+      "slice_w": 32,
+      "slice_h": 32,
+      "slices": 3,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/props_crate_door.jpg",
+      "squash": 0.5
+    },
+    "floor_hazard": {
+      "id": "floor_hazard",
+      "path": "floor_hazard.png",
+      "slice_w": 32,
+      "slice_h": 32,
+      "slices": 3,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/props_crate_door.jpg",
+      "squash": 0.5
+    },
+    "wall_straight": {
+      "id": "wall_straight",
+      "path": "wall_straight.png",
+      "slice_w": 32,
+      "slice_h": 16,
+      "slices": 48,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/props_crate_door.jpg",
+      "squash": 0.85
+    },
+    "wall_end": {
+      "id": "wall_end",
+      "path": "wall_end.png",
+      "slice_w": 16,
+      "slice_h": 16,
+      "slices": 48,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/props_crate_door.jpg",
+      "squash": 0.85
+    },
+    "wall_corner": {
+      "id": "wall_corner",
+      "path": "wall_corner.png",
+      "slice_w": 32,
+      "slice_h": 32,
+      "slices": 48,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/props_crate_door.jpg",
+      "squash": 0.85
+    },
+    "wall_t": {
+      "id": "wall_t",
+      "path": "wall_t.png",
+      "slice_w": 32,
+      "slice_h": 32,
+      "slices": 48,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/props_crate_door.jpg",
+      "squash": 0.85
+    },
+    "door_closed": {
+      "id": "door_closed",
+      "path": "door_closed.png",
+      "slice_w": 64,
+      "slice_h": 16,
+      "slices": 48,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/props_crate_door.jpg",
+      "squash": 0.85
+    },
+    "door_open": {
+      "id": "door_open",
+      "path": "door_open.png",
+      "slice_w": 64,
+      "slice_h": 16,
+      "slices": 48,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/props_crate_door.jpg",
+      "squash": 0.85
+    },
+    "cover_crate": {
+      "id": "cover_crate",
+      "path": "cover_crate.png",
+      "slice_w": 32,
+      "slice_h": 24,
+      "slices": 16,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/props_crate_door.jpg",
+      "squash": 0.5
+    },
+    "cover_barrier": {
+      "id": "cover_barrier",
+      "path": "cover_barrier.png",
+      "slice_w": 32,
+      "slice_h": 12,
+      "slices": 14,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/props_crate_door.jpg",
+      "squash": 0.5
+    },
+    "cover_high": {
+      "id": "cover_high",
+      "path": "cover_high.png",
+      "slice_w": 20,
+      "slice_h": 16,
+      "slices": 36,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/props_crate_door.jpg",
+      "squash": 0.75
     }
   },
   "notes": "Procedural Art-00 prototype slices. Camera is fixed; object yaw is in the scene, not the camera."
