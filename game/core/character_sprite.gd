@@ -16,6 +16,8 @@ var facing: int = 0
 var anim: String = "idle"
 var frame_i: int = 0
 var fps: float = 8.0
+var loop: bool = true
+var loop_from: int = 0
 var playing: bool = true
 var cast_shadow: bool = true
 var fade_alpha: float = 1.0
@@ -25,6 +27,9 @@ var frame_h: int = 40
 var _texture: Texture2D
 var _anims: Dictionary = {}
 var _accum: float = 0.0
+var _finished: bool = false
+
+signal anim_finished(anim_name: String)
 
 
 static func load_sheets() -> void:
@@ -78,14 +83,31 @@ func set_facing_yaw(deg: float) -> void:
 		queue_redraw()
 
 
-func play(name: String) -> void:
-	if anim == name:
+func play(name: String, restart: bool = false) -> void:
+	if anim == name and not restart:
 		return
 	assert(_anims.has(name), "unknown unit anim %s" % name)
 	anim = name
 	frame_i = 0
 	_accum = 0.0
+	_finished = false
+	var spec: Dictionary = _anims[name] as Dictionary
+	fps = float(spec.get("fps", 8.0))
+	loop = bool(spec.get("loop", true))
+	loop_from = int(spec.get("loop_from", 0))
 	queue_redraw()
+
+
+func muzzle_offset() -> Vector2:
+	## Pixels from the feet origin (x right, y down; up is negative).
+	var meta: Dictionary = sheet_meta(sheet_id)
+	var table: Dictionary = meta.get("muzzle", {}) as Dictionary
+	var names: PackedStringArray = PackedStringArray(["S", "SE", "E", "NE", "N", "NW", "W", "SW"])
+	var key: String = names[posmod(facing, DIR_COUNT)]
+	var arr: Variant = table.get(key, [0, -22])
+	if arr is Array and (arr as Array).size() >= 2:
+		return Vector2(float((arr as Array)[0]), float((arr as Array)[1]))
+	return Vector2(0.0, -22.0)
 
 
 func set_frame(index: int) -> void:
@@ -111,7 +133,16 @@ func _process(delta: float) -> void:
 	if _accum >= 1.0:
 		var step: int = int(_accum)
 		_accum -= float(step)
-		frame_i = (frame_i + step) % n
+		frame_i += step
+		if frame_i >= n:
+			if loop:
+				var span: int = maxi(1, n - loop_from)
+				frame_i = loop_from + posmod(frame_i - loop_from, span)
+			else:
+				frame_i = n - 1
+				if not _finished:
+					_finished = true
+					anim_finished.emit(anim)
 		queue_redraw()
 
 

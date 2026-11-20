@@ -1,0 +1,323 @@
+extends Control
+## Art-03 diorama: soldiers firing across cover, one reloading, one downed.
+##   godot --path . res://game/scenes/art/a03.tscn -- --screenshot=/abs/path.png
+##   --screenshot-scale=N  --cycle-frames=N --screenshot-dir=/abs/dir
+
+const TILE: int = 32
+const DEFAULT_SQUASH: float = 0.5
+
+var _world: Node2D
+var _occluders: Array[StackSprite] = []
+var _units: Array[CharacterSprite] = []
+var _flashes: Array[MuzzleFlash] = []
+var _firers: Array[CharacterSprite] = []
+var _reloader: CharacterSprite
+var _downed: CharacterSprite
+var _hidden: CharacterSprite
+var _aim_hold: Dictionary = {}  # unit instance_id -> remaining aim-hold seconds
+
+
+func _ready() -> void:
+	StackSprite.load_sheets()
+	CharacterSprite.load_sheets()
+	_world = Node2D.new()
+	_world.y_sort_enabled = true
+	_world.z_index = 1
+	add_child(_world)
+	_build_ui()
+	_build_diorama()
+	_update_occlusion()
+	var shot: String = _arg("--screenshot=")
+	var cycle: int = _arg("--cycle-frames=").to_int()
+	if cycle > 0 or shot != "":
+		_freeze_auto()
+	if cycle > 0:
+		await _write_cycle(_arg("--screenshot-dir="), cycle, maxi(1, _arg("--screenshot-scale=").to_int()))
+		return
+	if shot != "":
+		# Nudge far enough that the first muzzle flash and a fire frame are visible.
+		await _advance(0.02)
+		await _take_screenshot(shot, maxi(1, _arg("--screenshot-scale=").to_int()))
+
+
+func _process(delta: float) -> void:
+	_tick_cycles(delta)
+	_update_occlusion()
+
+
+func _tick_cycles(delta: float) -> void:
+	var keys: Array = _aim_hold.keys()
+	for id: Variant in keys:
+		_aim_hold[id] = float(_aim_hold[id]) - delta
+		if float(_aim_hold[id]) <= 0.0:
+			_aim_hold.erase(id)
+			for u: CharacterSprite in _firers:
+				if u.get_instance_id() == int(id):
+					_start_fire(u)
+					break
+
+
+func _start_fire(unit: CharacterSprite) -> void:
+	unit.play("fire", true)
+	_flash_for(unit).play_flash()
+
+
+func _on_unit_finished(anim_name: String, unit: CharacterSprite) -> void:
+	if anim_name == "fire":
+		unit.play("aim")
+		_aim_hold[unit.get_instance_id()] = 0.22
+	elif anim_name == "reload":
+		unit.play("reload", true)
+	elif anim_name == "kneel":
+		unit.play("downed")
+	elif anim_name == "flinch":
+		unit.play("kneel")
+
+
+func _freeze_auto() -> void:
+	set_process(false)
+	for unit: CharacterSprite in _units:
+		unit.playing = false
+		unit.set_process(false)
+	for fx: MuzzleFlash in _flashes:
+		fx.set_process(false)
+
+
+func _step(dt: float) -> void:
+	_tick_cycles(dt)
+	for unit: CharacterSprite in _units:
+		unit.playing = true
+		unit._process(dt)
+		unit.playing = false
+	for fx: MuzzleFlash in _flashes:
+		fx._process(dt)
+	for i: int in mini(_firers.size(), _flashes.size()):
+		_flashes[i].position = _firers[i].position + _firers[i].muzzle_offset()
+	_update_occlusion()
+
+
+func _flash_for(unit: CharacterSprite) -> MuzzleFlash:
+	var i: int = _firers.find(unit)
+	if i < 0 or i >= _flashes.size():
+		# Fallback: first flash.
+		return _flashes[0]
+	return _flashes[i]
+
+
+func _build_ui() -> void:
+	var bg: ColorRect = ColorRect.new()
+	bg.color = Color(7.0 / 255.0, 8.0 / 255.0, 12.0 / 255.0)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	var dim: CanvasModulate = CanvasModulate.new()
+	dim.color = Color(0.90, 0.92, 0.95)
+	add_child(dim)
+	add_child(_label(Vector2(8, 2), "UI_A03_TITLE"))
+	var hint: Label = _label(Vector2(8, 344), "UI_A03_HINT")
+	hint.modulate = Color(0.7, 0.8, 0.85)
+	add_child(hint)
+	var scale: Label = _label(Vector2(8, 18), "UI_QUALITY_HYBRID")
+	scale.modulate = Color(0.3, 0.85, 0.9)
+	add_child(scale)
+
+
+func _label(pos: Vector2, key: String) -> Label:
+	var lab: Label = Label.new()
+	lab.position = pos
+	lab.text = tr(key)
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return lab
+
+
+func _squash_for(id: String) -> float:
+	var meta: Dictionary = StackSprite.sheet_meta(id)
+	if meta.has("squash"):
+		return float(meta["squash"])
+	return DEFAULT_SQUASH
+
+
+func _stack(id: String, pos: Vector2, with_shadow: bool = true, occluder: bool = false) -> StackSprite:
+	var spr: StackSprite = StackSprite.new()
+	spr.setup(id, occluder, with_shadow, _squash_for(id))
+	spr.position = pos
+	_world.add_child(spr)
+	if occluder:
+		_occluders.append(spr)
+	return spr
+
+
+func _unit(id: String, pos: Vector2) -> CharacterSprite:
+	var spr: CharacterSprite = CharacterSprite.new()
+	spr.setup(id, true)
+	spr.position = pos
+	spr.anim_finished.connect(_on_unit_finished.bind(spr))
+	_world.add_child(spr)
+	_units.append(spr)
+	return spr
+
+
+func _make_flash() -> MuzzleFlash:
+	var fx: MuzzleFlash = MuzzleFlash.new()
+	_world.add_child(fx)
+	_flashes.append(fx)
+	return fx
+
+
+func _light(pos: Vector2, col: Color, energy: float, scale: float) -> void:
+	var light: PointLight2D = PointLight2D.new()
+	light.texture = load("res://art/stack/light_falloff.png") as Texture2D
+	light.position = pos
+	light.color = col
+	light.energy = energy
+	light.texture_scale = scale
+	_world.add_child(light)
+
+
+func _build_diorama() -> void:
+	var origin: Vector2 = Vector2(48, 120)
+	var cols: int = 14
+	var rows: int = 7
+	var plate: Polygon2D = Polygon2D.new()
+	plate.color = Color(0.05, 0.055, 0.07)
+	plate.polygon = PackedVector2Array([
+		origin,
+		origin + Vector2(float(cols) * TILE, 0.0),
+		origin + Vector2(float(cols) * TILE, float(rows) * TILE),
+		origin + Vector2(0.0, float(rows) * TILE),
+	])
+	plate.z_index = -2
+	_world.add_child(plate)
+	for y: int in rows:
+		for x: int in cols:
+			var id: String = "floor_base"
+			if (x + y) % 7 == 0:
+				id = "floor_wear"
+			if y == 3 and (x == 4 or x == 9):
+				id = "floor_hazard"
+			_stack(id, origin + Vector2((float(x) + 0.5) * TILE, (float(y) + 0.5) * TILE), false)
+	# North and side walls.
+	for i: int in cols:
+		var n: StackSprite = _stack("wall_straight", origin + Vector2((float(i) + 0.5) * TILE, 10.0), false, true)
+		n.set_yaw(90.0)
+	for i: int in range(1, rows):
+		var west: StackSprite = _stack("wall_straight", origin + Vector2(8.0, (float(i) + 0.5) * TILE), false, true)
+		west.set_yaw(0.0)
+		var east: StackSprite = _stack("wall_straight", origin + Vector2(float(cols) * TILE - 8.0, (float(i) + 0.5) * TILE), false, true)
+		east.set_yaw(0.0)
+	# Mid-room cover the two firers shoot across.
+	_stack("cover_crate", origin + Vector2(5.2 * TILE, 3.2 * TILE))
+	_stack("cover_barrier", origin + Vector2(8.6 * TILE, 3.15 * TILE))
+	_stack("cover_crate", origin + Vector2(7.0 * TILE, 3.35 * TILE))
+	var locker: StackSprite = _stack("cover_high", origin + Vector2(11.2 * TILE, 4.1 * TILE), true, true)
+	locker.set_yaw(0.0)
+	# A short mid wall used to demo occlusion on the hidden soldier.
+	var mid: StackSprite = _stack("wall_straight", origin + Vector2(3.6 * TILE, 5.55 * TILE), false, true)
+	mid.set_yaw(90.0)
+
+	var firer_a: CharacterSprite = _unit("soldier", origin + Vector2(4.2 * TILE, 3.85 * TILE))
+	firer_a.set_facing_yaw(90.0)  # E
+	var firer_b: CharacterSprite = _unit("soldier", origin + Vector2(10.0 * TILE, 3.85 * TILE))
+	firer_b.set_facing_yaw(270.0)  # W
+	_firers = [firer_a, firer_b]
+	var flash_a: MuzzleFlash = _make_flash()
+	var flash_b: MuzzleFlash = _make_flash()
+	flash_a.position = firer_a.position + firer_a.muzzle_offset()
+	flash_b.position = firer_b.position + firer_b.muzzle_offset()
+
+	_reloader = _unit("soldier", origin + Vector2(6.4 * TILE, 5.15 * TILE))
+	_reloader.set_facing_yaw(90.0)
+	_reloader.play("reload", true)
+
+	_downed = _unit("soldier", origin + Vector2(8.8 * TILE, 5.35 * TILE))
+	_downed.set_facing_yaw(90.0)
+	_downed.play("downed", true)
+
+	# Parks just north of the mid wall so the wall covers the body.
+	_hidden = _unit("soldier", origin + Vector2(3.6 * TILE, 4.85 * TILE))
+	_hidden.set_facing_yaw(0.0)
+	_hidden.play("aim")
+
+	_light(origin + Vector2(4.0 * TILE, 2.2 * TILE), Color(0.45, 0.9, 1.0), 0.50, 1.6)
+	_light(origin + Vector2(10.5 * TILE, 2.4 * TILE), Color(0.4, 0.95, 1.0), 0.40, 1.4)
+	_light(origin + Vector2(7.0 * TILE, 5.0 * TILE), Color(0.95, 0.78, 0.45), 0.28, 1.2)
+
+	_start_fire(firer_a)
+	_start_fire(firer_b)
+	# Keep flash nodes parented under world, positions already set; refresh after kick.
+	flash_a.position = firer_a.position + firer_a.muzzle_offset()
+	flash_b.position = firer_b.position + firer_b.muzzle_offset()
+
+
+func _update_occlusion() -> void:
+	for wall: StackSprite in _occluders:
+		var fade: bool = false
+		for unit: CharacterSprite in _units:
+			if StackSprite.occludes_target(wall, unit.position, unit.visual_rect()):
+				fade = true
+				break
+		wall.set_faded(fade)
+
+
+func _arg(prefix: String) -> String:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	for a: String in args:
+		if a.begins_with(prefix):
+			return a.substr(prefix.length())
+	return ""
+
+
+func _advance(seconds: float) -> void:
+	var left: float = seconds
+	while left > 0.0:
+		var step: float = minf(left, 1.0 / 60.0)
+		_step(step)
+		await get_tree().process_frame
+		left -= step
+	await RenderingServer.frame_post_draw
+
+
+func _take_screenshot(path: String, scale: int) -> void:
+	_update_occlusion()
+	for i: int in 3:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img: Image = get_viewport().get_texture().get_image()
+	if img == null or img.is_empty():
+		push_error("[a03] screenshot needs a display (try xvfb-run)")
+		get_tree().quit(1)
+		return
+	if scale > 1:
+		img.resize(img.get_width() * scale, img.get_height() * scale, Image.INTERPOLATE_NEAREST)
+	var err: Error = img.save_png(path)
+	print("[a03] screenshot %s -> %s (%dx%d)" % [error_string(err), path, img.get_width(), img.get_height()])
+	get_tree().quit(0 if err == OK else 1)
+
+
+func _write_cycle(dest: String, frames: int, scale: int) -> void:
+	if dest == "":
+		push_error("[a03] --screenshot-dir= is required with --cycle-frames")
+		get_tree().quit(1)
+		return
+	DirAccess.make_dir_recursive_absolute(dest)
+	var dt: float = 1.0 / 12.0
+	for f: int in frames:
+		if f > 0:
+			_step(dt)
+		for i: int in 2:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var img: Image = get_viewport().get_texture().get_image()
+		if img == null or img.is_empty():
+			push_error("[a03] cycle needs a display (try xvfb-run)")
+			get_tree().quit(1)
+			return
+		if scale > 1:
+			img.resize(img.get_width() * scale, img.get_height() * scale, Image.INTERPOLATE_NEAREST)
+		var path: String = dest.path_join("frame_%02d.png" % f)
+		var err: Error = img.save_png(path)
+		print("[a03] frame %s -> %s" % [error_string(err), path])
+		if err != OK:
+			get_tree().quit(1)
+			return
+	get_tree().quit(0)
