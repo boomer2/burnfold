@@ -95,5 +95,33 @@
     "escaped": "reached_jump_limit_with_fold_charged",
     "destroyed": "hull_zero",
     "disabled": "main_drive_or_fold_drive_down_and_cannot_flee_or_fight"
+  },
+  "combat": {
+    "rail_flight_ticks": 1,
+    "torpedo_flight_sec": 3.0,
+    "base_hit_pct": 80,
+    "min_hit_pct": 5,
+    "max_hit_pct": 95,
+    "radiator_deployed_hit_bonus_pct": 10,
+    "starting_torpedo_ammo": 8,
+    "pdc_cycle_sec": 4.0,
+    "on_hit": {
+      "hull_breach_chance_20": {
+        "kind": "breach",
+        "chance_pct": 20
+      },
+      "hull_breach_chance_30": {
+        "kind": "breach",
+        "chance_pct": 30
+      },
+      "fire_chance_30": {
+        "kind": "fire",
+        "chance_pct": 30
+      },
+      "system_ionize_2": {
+        "kind": "ionize",
+        "seconds": 2.0
+      }
+    }
   }
 }
