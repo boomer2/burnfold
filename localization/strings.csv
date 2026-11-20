@@ -202,3 +202,8 @@ UI_CREW_TASK_EXTINGUISH,Extinguishing,진화 중,消火中,灭火中
 UI_CREW_TASK_SEAL,Sealing,봉쇄 중,封鎖中,封堵中
 UI_CREW_TASK_REPAIR,Repairing,수리 중,修理中,修理中
 UI_CAPTAIN_DOWN,Captain down,함장 빈사,船長が倒れた,舰长倒下
+UI_AUTO_PAUSE_ON,Auto-pause on,자동 일시정지 켜짐,自動一時停止オン,自动暂停开
+UI_AUTO_PAUSE_OFF,Auto-pause off,자동 일시정지 꺼짐,自動一時停止オフ,自动暂停关
+UI_PAUSE_WEAPON_CHARGED,Weapon charged,무기 충전 완료,武器チャージ完了,武器充能完成
+UI_PAUSE_FIRE_STARTED,Fire started,화재 발생,火災発生,起火
+UI_PAUSE_TORPEDO_INCOMING,Torpedo incoming,어뢰 접근,魚雷接近,鱼雷接近

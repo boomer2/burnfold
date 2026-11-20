@@ -35,6 +35,7 @@ var _ionize_left: Dictionary = {}  # room id -> ticks
 var _events: Array[Dictionary] = []
 var _next_shot: int = 1
 var force_hit: bool = false
+var _just_charged: Array[String] = []
 
 
 func setup(
@@ -61,6 +62,7 @@ func setup(
 	_mounts.clear()
 	_shots.clear()
 	_events.clear()
+	_just_charged.clear()
 	_ionize_left.clear()
 	_next_shot = 1
 	_ammo = {"torpedo": int(_combat.get("starting_torpedo_ammo", 8))}
@@ -220,6 +222,23 @@ func pop_events() -> Array[Dictionary]:
 	return out
 
 
+func pop_charged() -> Array[String]:
+	var out: Array[String] = _just_charged.duplicate()
+	_just_charged.clear()
+	return out
+
+
+## Interceptable shots still in flight, nearest first.
+func incoming() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for s: Dictionary in _shots:
+		if not bool(s.get("interceptable", false)):
+			continue
+		out.append({"id": int(s["id"]), "ticks_left": int(s["ticks_left"]), "weapon": str(s["weapon"])})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["ticks_left"]) < int(b["ticks_left"]))
+	return out
+
+
 func tick() -> void:
 	_tick_ionize()
 	_tick_pdc()
@@ -285,12 +304,17 @@ func _tick_charge() -> void:
 		var wpn: Dictionary = _weapon_of(rid)
 		var sec: float = float(wpn.get("charge_sec", 1.0))
 		if sec <= 0.0:
+			if int(mount["charge_milli"]) < SCALE:
+				_just_charged.append(rid)
 			mount["charge_milli"] = SCALE
 			continue
 		var needed: int = maxi(1, int(round(sec * float(_tick_hz))))
 		var speed: int = SCALE + _charge_bonus_milli(rid)
 		mount["charge_ticks"] = int(mount.get("charge_ticks", 0)) + 1
+		var was: int = int(mount["charge_milli"])
 		mount["charge_milli"] = mini(SCALE, int(mount["charge_ticks"]) * speed / needed)
+		if was < SCALE and int(mount["charge_milli"]) >= SCALE:
+			_just_charged.append(rid)
 
 
 func _tick_shots() -> void:
