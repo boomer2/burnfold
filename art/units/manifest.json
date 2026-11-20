@@ -204,7 +204,9 @@
       },
       "anchor": "feet",
       "sources": [
-        "art/source_ai/enemy_station_guard_S.jpg"
+        "art/source_ai/enemy_station_guard_S.jpg",
+        "art/source_ai/enemy_station_guard_E.jpg",
+        "art/source_ai/enemy_station_guard_N.jpg"
       ],
       "muzzle": {
         "S": [
@@ -212,15 +214,15 @@
           -15
         ],
         "SE": [
-          6,
+          5,
           -1
         ],
         "E": [
-          6,
-          -8
+          7,
+          -19
         ],
         "NE": [
-          0,
+          1,
           -38
         ],
         "N": [
@@ -228,22 +230,22 @@
           -38
         ],
         "NW": [
-          0,
+          -1,
           -38
         ],
         "W": [
-          -6,
-          -8
+          -7,
+          -19
         ],
         "SW": [
-          -6,
+          -5,
           -1
         ]
       },
       "design": "station_guard",
       "distress_lamp": false,
       "kind": "enemy",
-      "facing_note": "S idle is painted; SE/E/NE/N are synthesized from S; W/SW/NW are mirrors"
+      "facing_note": "S, E and N idles are painted; SE is constructed from S+E, NE from E+N; W/SW/NW are mirrors"
     },
     "syndicate_thug": {
       "id": "syndicate_thug",
@@ -314,7 +316,9 @@
       },
       "anchor": "feet",
       "sources": [
-        "art/source_ai/enemy_syndicate_thug_S.jpg"
+        "art/source_ai/enemy_syndicate_thug_S.jpg",
+        "art/source_ai/enemy_syndicate_thug_E.jpg",
+        "art/source_ai/enemy_syndicate_thug_N.jpg"
       ],
       "muzzle": {
         "S": [
@@ -322,15 +326,15 @@
           -15
         ],
         "SE": [
-          7,
-          -2
+          4,
+          -1
         ],
         "E": [
-          6,
-          -9
+          3,
+          -37
         ],
         "NE": [
-          0,
+          2,
           -38
         ],
         "N": [
@@ -338,22 +342,22 @@
           -38
         ],
         "NW": [
-          0,
+          -2,
           -38
         ],
         "W": [
-          -6,
-          -9
+          -3,
+          -37
         ],
         "SW": [
-          -7,
-          -2
+          -4,
+          -1
         ]
       },
       "design": "syndicate_thug",
       "distress_lamp": false,
       "kind": "enemy",
-      "facing_note": "S idle is painted; SE/E/NE/N are synthesized from S; W/SW/NW are mirrors"
+      "facing_note": "S, E and N idles are painted; SE is constructed from S+E, NE from E+N; W/SW/NW are mirrors"
     },
     "bounty_target_c": {
       "id": "bounty_target_c",
@@ -424,7 +428,9 @@
       },
       "anchor": "feet",
       "sources": [
-        "art/source_ai/enemy_bounty_target_S.jpg"
+        "art/source_ai/enemy_bounty_target_S.jpg",
+        "art/source_ai/enemy_bounty_target_E.jpg",
+        "art/source_ai/enemy_bounty_target_N.jpg"
       ],
       "muzzle": {
         "S": [
@@ -432,15 +438,15 @@
           -15
         ],
         "SE": [
-          5,
+          6,
           -1
         ],
         "E": [
-          6,
-          -24
+          4,
+          -32
         ],
         "NE": [
-          -1,
+          3,
           -38
         ],
         "N": [
@@ -448,22 +454,22 @@
           -38
         ],
         "NW": [
-          1,
+          -3,
           -38
         ],
         "W": [
-          -6,
-          -24
+          -4,
+          -32
         ],
         "SW": [
-          -5,
+          -6,
           -1
         ]
       },
       "design": "bounty_target_c",
       "distress_lamp": false,
       "kind": "enemy",
-      "facing_note": "S idle is painted; SE/E/NE/N are synthesized from S; W/SW/NW are mirrors"
+      "facing_note": "S, E and N idles are painted; SE is constructed from S+E, NE from E+N; W/SW/NW are mirrors"
     },
     "turgan_bruiser": {
       "id": "turgan_bruiser",

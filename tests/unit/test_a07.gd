@@ -5,9 +5,21 @@ extends GutTest
 
 const ENEMIES: Array[String] = ["station_guard", "syndicate_thug", "bounty_target_c", "turgan_bruiser"]
 const SOURCES: Dictionary = {
-	"station_guard": ["art/source_ai/enemy_station_guard_S.jpg"],
-	"syndicate_thug": ["art/source_ai/enemy_syndicate_thug_S.jpg"],
-	"bounty_target_c": ["art/source_ai/enemy_bounty_target_S.jpg"],
+	"station_guard": [
+		"art/source_ai/enemy_station_guard_S.jpg",
+		"art/source_ai/enemy_station_guard_E.jpg",
+		"art/source_ai/enemy_station_guard_N.jpg",
+	],
+	"syndicate_thug": [
+		"art/source_ai/enemy_syndicate_thug_S.jpg",
+		"art/source_ai/enemy_syndicate_thug_E.jpg",
+		"art/source_ai/enemy_syndicate_thug_N.jpg",
+	],
+	"bounty_target_c": [
+		"art/source_ai/enemy_bounty_target_S.jpg",
+		"art/source_ai/enemy_bounty_target_E.jpg",
+		"art/source_ai/enemy_bounty_target_N.jpg",
+	],
 	"turgan_bruiser": [
 		"art/source_ai/turgan_option_A.jpg",
 		"art/source_ai/turgan_option_B.jpg",

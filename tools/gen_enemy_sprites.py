@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""A-07: build 8-direction enemy sheets from the S-facing idle paintings.
+"""A-07: build 8-direction enemy sheets from idle paintings.
 
 Sources (pre-generated, in art/source_ai/):
-  enemy_station_guard_S.jpg, enemy_syndicate_thug_S.jpg, enemy_bounty_target_S.jpg,
-  turgan_option_A.jpg (interim Turgan bruiser). Options B and C are kept as sources only.
+  enemy_station_guard_{S,E,N}.jpg, enemy_syndicate_thug_{S,E,N}.jpg,
+  enemy_bounty_target_{S,E,N}.jpg, turgan_option_A.jpg (interim Turgan bruiser).
+  Options B and C are kept as sources only.
 
-Only the south idle is painted. Other facings, the 6-frame walk, and aim/downed/fire
-rows are generated, not painted. W/SW/NW are mirrors of E/SE/NE. The station-guard
-painting's copied '04' stencil is painted out (plain amber armband, no number).
+Human enemies have painted S, E and N idles. SE is constructed from S+E and NE
+from E+N (not painted, not a squash of S). W/SW/NW are mirrors of E/SE/NE.
+The Turgan still invents SE/E/NE/N from option A. Walk, aim, fire and downed
+rows are generated from each facing's idle. The station-guard painting's copied
+'04' stencil is painted out (plain amber armband, no number).
 
 Sheet rows match the soldier so CharacterSprite animations stay the same:
   0 idle | 1-6 walk | 7 aim | 8-10 fire | 11-16 reload | 17-18 flinch |
@@ -36,6 +39,7 @@ UNIT = ROOT / "art/units"
 MANIFEST = UNIT / "manifest.json"
 BOX = Path("/workspace/art-dir/a07")
 REPO = ROOT / "docs/art-direction/a07"
+BEFORE = Path("/tmp/a07-before")  # previous synthesized human sheets, for a before/after board
 
 DIRS = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]
 ROWS = 23
@@ -43,6 +47,7 @@ STAND_H = 38
 TURGAN_H = 46  # 38 * 1.21, ~21% taller
 HUMAN_FW, HUMAN_FH = 48, 40
 TURGAN_FW, TURGAN_FH = 56, 48
+DIAG_T = 0.42  # how much of the E facing to mix into constructed SE / NE
 # Recoil is opposite the muzzle, image space (+x east, +y down).
 RECOIL = [(0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1)]
 FACING_DEG = [90, 45, 0, -45, -90, -135, 180, 135]
@@ -56,27 +61,49 @@ ACCENT_ORANGE = (196, 92, 40)
 ENEMIES = {
     "station_guard": {
         "source": "enemy_station_guard_S.jpg",
+        "facings": {
+            "S": "enemy_station_guard_S.jpg",
+            "E": "enemy_station_guard_E.jpg",
+            "N": "enemy_station_guard_N.jpg",
+        },
+        "painted_facings": True,
         "stand_h": STAND_H, "fw": HUMAN_FW, "fh": HUMAN_FH,
         "erase_04": True, "accent": "amber",
         "palette_k": 28,
+        "carbine_edge": True,
     },
     "syndicate_thug": {
         "source": "enemy_syndicate_thug_S.jpg",
+        "facings": {
+            "S": "enemy_syndicate_thug_S.jpg",
+            "E": "enemy_syndicate_thug_E.jpg",
+            "N": "enemy_syndicate_thug_N.jpg",
+        },
+        "painted_facings": True,
         "stand_h": STAND_H, "fw": HUMAN_FW, "fh": HUMAN_FH,
         "erase_04": False, "accent": "orange",
         "palette_k": 28,
+        "drop_pack_e": True,
     },
     "bounty_target_c": {
         "source": "enemy_bounty_target_S.jpg",
+        "facings": {
+            "S": "enemy_bounty_target_S.jpg",
+            "E": "enemy_bounty_target_E.jpg",
+            "N": "enemy_bounty_target_N.jpg",
+        },
+        "painted_facings": True,
         "stand_h": STAND_H, "fw": HUMAN_FW, "fh": HUMAN_FH,
         "erase_04": False, "accent": "yellow",
         "palette_k": 28,
+        "pack_from_n_on_e": True,
     },
     "turgan_bruiser": {
         "source": "turgan_option_A.jpg",
         "stand_h": TURGAN_H, "fw": TURGAN_FW, "fh": TURGAN_FH,
         "erase_04": False, "accent": "hazard",
         "palette_k": 32,
+        "painted_facings": False,
     },
 }
 
@@ -246,6 +273,259 @@ def strengthen_accents(im: Image.Image) -> Image.Image:
     return Image.fromarray(a)
 
 
+# ------------------------------------------------- painted E/N and constructed SE/NE
+def _crop(im: Image.Image) -> Image.Image:
+    box = im.getbbox()
+    return im.crop(box) if box else im
+
+
+def _match_h(im: Image.Image, h: int) -> Image.Image:
+    if im.height == h:
+        return im
+    w = max(1, int(round(im.width * h / im.height)))
+    resample = Image.Resampling.BILINEAR if h > 80 else Image.Resampling.NEAREST
+    return im.resize((w, h), resample)
+
+
+def drop_left_bulge(
+    im: Image.Image,
+    pack_y0: float = 0.14,
+    pack_y1: float = 0.48,
+    head_band: tuple[float, float] = (0.04, 0.16),
+    waist_band: tuple[float, float] = (0.50, 0.62),
+    slack: int = 6,
+) -> Image.Image:
+    """Erase a left-side pack or bag in a right-facing (E) cut, then leave the back contour."""
+    a = np.array(im)
+    h, w = a.shape[:2]
+    op = a[..., 3] > 0
+
+    def band_left(y0f: float, y1f: float) -> int:
+        lefts = []
+        for y in range(int(h * y0f), max(int(h * y0f) + 1, int(h * y1f))):
+            xs = np.where(op[y])[0]
+            if xs.size:
+                lefts.append(int(xs[0]))
+        return int(np.median(lefts)) if lefts else 0
+
+    head_left = band_left(*head_band)
+    waist_left = band_left(*waist_band)
+    y0, y1 = int(h * pack_y0), int(h * pack_y1)
+    mask = np.zeros((h, w), np.uint8)
+    for y in range(y0, y1):
+        t = (y - y0) / max(1, y1 - y0)
+        body = int(round(head_left * (1 - t) + waist_left * t))
+        cutx = max(0, body - slack)
+        xs = np.where(op[y])[0]
+        if xs.size and xs[0] < cutx:
+            mask[y, xs[0]:cutx] = 255
+    if not mask.any():
+        return im
+    mask = cv2.dilate(mask, np.ones((5, 5), np.uint8))
+    mask &= (a[..., 3] > 0)
+    a[mask > 0, 3] = 0
+    return Image.fromarray(a)
+
+
+def add_side_pack(
+    e_im: Image.Image,
+    n_im: Image.Image,
+    pack_y0: float = 0.26,
+    pack_y1: float = 0.54,
+    depth_frac: float = 0.18,
+) -> Image.Image:
+    """Stamp a small backpack silhouette on the left of E, using colours sampled from N."""
+    e_a = np.array(e_im)
+    n_a = np.array(n_im)
+    eh, ew = e_a.shape[:2]
+    nh, nw = n_a.shape[:2]
+    region = n_a[int(nh * 0.28):int(nh * 0.58), int(nw * 0.25):int(nw * 0.75)]
+    cols = region[region[..., 3] > 0]
+    if cols.size == 0:
+        return e_im
+    median = np.median(cols[:, :3], axis=0).astype(np.uint8)
+    shade = np.clip(median.astype(int) - 32, 0, 255).astype(np.uint8)
+    lite = np.clip(median.astype(int) + 18, 0, 255).astype(np.uint8)
+    midc = np.clip(median.astype(int) - 10, 0, 255).astype(np.uint8)
+    ey0, ey1 = int(eh * pack_y0), int(eh * pack_y1)
+    midy = (ey0 + ey1) // 2
+    xs = np.where(e_a[midy, :, 3] > 0)[0]
+    body_w = int(xs[-1] - xs[0] + 1) if xs.size else ew
+    depth = max(14, int(body_w * depth_frac))
+    out = e_a.copy()
+    for y in range(ey0, ey1):
+        xs = np.where(out[y, :, 3] > 0)[0]
+        if not xs.size:
+            continue
+        left = int(xs[0])
+        t = (y - ey0) / max(1, ey1 - ey0)
+        rad = min(1.0, float(np.sin(t * np.pi)) / 0.85)
+        d = int(round(depth * (0.62 + 0.38 * rad)))
+        x0 = max(0, left - d + 3)
+        is_div = abs(y - midy) <= max(2, (ey1 - ey0) // 40)
+        for x in range(x0, left + 1):
+            if x >= ew:
+                continue
+            if x <= x0 + 1 or is_div or y <= ey0 + 2 or y >= ey1 - 3:
+                col = shade
+            elif x >= left - 1:
+                col = lite
+            elif t < 0.48:
+                col = lite if (x - x0) < d * 0.45 else median
+            else:
+                col = midc
+            if x < left or out[y, x, 3] == 0:
+                out[y, x, :3] = col
+                out[y, x, 3] = 255
+    return Image.fromarray(out)
+
+
+def highlight_carbine(im: Image.Image) -> Image.Image:
+    """1px lighter gunmetal on the top and leading edge of a mid-torso right-hand weapon."""
+    a = np.array(im)
+    h, w = a.shape[:2]
+    op = a[..., 3] > 0
+    ys = np.where(op.any(axis=1))[0]
+    if ys.size == 0:
+        return im
+    y0, y1 = int(ys[0]), int(ys[-1])
+    hh = y1 - y0 + 1
+    gy0, gy1 = y0 + int(hh * 0.28), y0 + int(hh * 0.68)
+    chest_rights = []
+    for y in range(y0 + int(hh * 0.18), y0 + int(hh * 0.32)):
+        row = np.where(op[y])[0]
+        if row.size:
+            chest_rights.append(int(row[-1]))
+    chest_r = int(np.median(chest_rights)) if chest_rights else w // 2
+    gun = np.zeros((h, w), bool)
+    for y in range(gy0, gy1):
+        row = np.where(op[y])[0]
+        if row.size and row[-1] > chest_r + 1:
+            gun[y, chest_r:row[-1] + 1] = op[y, chest_r:row[-1] + 1]
+    if not gun.any():
+        return im
+    hi = np.zeros((h, w), bool)
+    for x in range(w):
+        col = np.where(gun[:, x])[0]
+        if col.size:
+            hi[int(col[0]), x] = True
+    for y in range(h):
+        row = np.where(gun[y])[0]
+        if row.size:
+            hi[y, int(row[-1])] = True
+    rgb = a[..., :3].astype(np.int16)
+    rgb[hi] = np.clip(np.minimum(rgb[hi] + 52, 180), 0, 255)
+    a[..., :3] = rgb.astype(np.uint8)
+    return Image.fromarray(a)
+
+
+def _head_band(arr: np.ndarray) -> tuple[int, int, int]:
+    """Helmet / hair span only, not the shoulders. Returns (y1, head_left, head_right)."""
+    op = arr[..., 3] > 12
+    ys = np.where(op.any(axis=1))[0]
+    if ys.size == 0:
+        return 0, 0, arr.shape[1] - 1
+    y0 = int(ys[0])
+    hh = int(ys[-1]) - y0 + 1
+    ref_y = y0 + max(1, int(hh * 0.08))
+    xs = np.where(op[min(ref_y, arr.shape[0] - 1)])[0]
+    ref_w = int(xs[-1] - xs[0] + 1) if xs.size else arr.shape[1]
+    y1 = y0 + int(hh * 0.18)
+    for y in range(y0 + int(hh * 0.10), y0 + int(hh * 0.30)):
+        xs = np.where(op[y])[0]
+        if xs.size and (int(xs[-1] - xs[0] + 1) > ref_w * 1.45):
+            y1 = y
+            break
+    cols = np.where(op[y0:y1].any(axis=0))[0]
+    if cols.size == 0:
+        return y1, 0, arr.shape[1] - 1
+    return y1, int(cols[0]), int(cols[-1])
+
+
+def construct_diag(front: Image.Image, side: Image.Image, t: float = DIAG_T) -> Image.Image:
+    """Build a 3/4 view from a painted front (or back) and a painted E side.
+
+    The front/back is the body; the side is right-aligned so the weapon and
+    leading edge come from E. The head stays inside the front helmet's x-span
+    so a second cap is not stamped on. SE/NE are constructed, not painted.
+    """
+    front, side = _crop(front), _crop(side)
+    h = min(front.height, side.height)
+    front, side = _match_h(front, h), _match_h(side, h)
+    lerp_w = max(1, int(round((1 - t) * front.width + t * side.width)))
+    w = max(lerp_w, side.width)
+    resample = Image.Resampling.BILINEAR if h > 80 else Image.Resampling.NEAREST
+    if front.width > w:
+        base = front.resize((w, h), resample)
+    else:
+        base = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        base.alpha_composite(front, ((w - front.width) // 2, 0))
+    c0 = np.array(base, dtype=np.float32)
+    side_c = np.zeros((h, w, 4), dtype=np.float32)
+    xoff = w - side.width
+    side_c[:, xoff:xoff + side.width] = np.array(side, dtype=np.float32)
+    a0 = c0[..., 3]
+    a1 = side_c[..., 3]
+    xs = np.arange(w, dtype=np.float32)[None, :]
+    ys = np.arange(h, dtype=np.float32)[:, None]
+    nx = xs / max(1, w - 1)
+    nxs = np.zeros((h, w), dtype=np.float32)
+    if side.width > 1:
+        nxs[:, xoff:xoff + side.width] = np.linspace(0.0, 1.0, side.width, dtype=np.float32)[None, :]
+    w_side = np.clip(t * 0.20 + nx * (0.55 + t * 0.35), 0.0, 1.0)
+    w_side = np.broadcast_to(w_side, (h, w)).copy()
+    w_side = np.where(nxs > 0.78, np.maximum(w_side, 0.80), w_side)
+    y1, head_l, head_r = _head_band(c0)
+    overhang = max(1, int(round(w * 0.04)))
+    is_head = ys < y1
+    w_head = np.where(nxs < 0.55, 0.0, 0.30 + 0.45 * (nxs - 0.55) / 0.45)
+    w_side = np.where(is_head, w_head, w_side)
+    head_out = is_head & ((xs < head_l) | (xs > head_r + overhang))
+    use_side = (a1 > 12) & ~head_out
+    use_side &= ~((a0 <= 12) & is_head & (nxs < 0.45))
+    ws = w_side[..., None]
+    result = c0.copy()
+    only1 = use_side & (a0 <= 12)
+    both = use_side & (a0 > 12)
+    result[only1] = side_c[only1]
+    result[both] = c0[both] * (1.0 - ws[both]) + side_c[both] * ws[both]
+    result[both, 3] = np.maximum(a0[both], a1[both])
+    return _crop(Image.fromarray(np.clip(result, 0, 255).astype(np.uint8)))
+
+
+def cut_painted_idles(spec: dict) -> list[Image.Image]:
+    """S, SE, E, NE, N at stand_h. S/E/N are painted; SE/NE are constructed."""
+    facings = spec["facings"]
+    s = e.cutout(str(SRC / facings["S"]))
+    if spec.get("erase_04"):
+        s = erase_04(s)
+    e_im = e.cutout(str(SRC / facings["E"]))
+    n_im = e.cutout(str(SRC / facings["N"]))
+    if spec.get("drop_pack_e"):
+        e_im = drop_left_bulge(e_im, pack_y0=0.14, pack_y1=0.48, slack=4)
+    if spec.get("pack_from_n_on_e"):
+        e_im = drop_left_bulge(
+            e_im, pack_y0=0.24, pack_y1=0.56,
+            head_band=(0.06, 0.18), waist_band=(0.56, 0.68), slack=8,
+        )
+        e_im = add_side_pack(e_im, n_im)
+    se = construct_diag(s, e_im, t=DIAG_T)
+    ne = construct_diag(n_im, e_im, t=DIAG_T)
+
+    def to_stand(im: Image.Image) -> Image.Image:
+        im = _crop(im)
+        pix = e.reduce(im, spec["stand_h"] / im.height).copy()
+        pix = e.drop_small(pix, 3)
+        return _crop(pix)
+
+    s38, se38, e38, ne38, n38 = (to_stand(im) for im in (s, se, e_im, ne, n_im))
+    if spec.get("carbine_edge"):
+        e38 = highlight_carbine(e38)
+        se38 = highlight_carbine(se38)
+        ne38 = highlight_carbine(ne38)
+    return [s38, se38, e38, ne38, n38]
+
+
 # -------------------------------------------------------------- facing from S
 def _affine(im: Image.Image, sx: float, shear: float) -> Image.Image:
     """Horizontal scale around centre, then a small X shear (right side recedes when shear>0)."""
@@ -393,13 +673,21 @@ def cut_idle(spec: dict) -> Image.Image:
     return pix
 
 
-def build_sheet(name: str, spec: dict, pal: np.ndarray) -> tuple[Image.Image, dict]:
-    fw, fh = spec["fw"], spec["fh"]
+def idles_raw_for(spec: dict) -> list[Image.Image]:
+    """Five unpadded idles: S, SE, E, NE, N. Painted+constructed for humans."""
+    if spec.get("painted_facings"):
+        return cut_painted_idles(spec)
     raw_s = cut_idle(spec)
-    # Five authored facings from S, then mirrors.
+    return [facing_from_s(raw_s, d) for d in range(5)]
+
+
+def build_sheet(name: str, spec: dict, pal: np.ndarray, raws: list[Image.Image] | None = None) -> tuple[Image.Image, dict]:
+    fw, fh = spec["fw"], spec["fh"]
+    if raws is None:
+        raws = idles_raw_for(spec)
+    # Five authored facings, then mirrors.
     idles_raw: list[Image.Image] = []
-    for d in range(5):
-        fr = facing_from_s(raw_s, d)
+    for fr in raws:
         fr = grade_enemy(fr)
         fr = strengthen_accents(fr)
         fr = finish(fr, pal)
@@ -507,6 +795,45 @@ def preview_turgan_options() -> Image.Image:
     return out
 
 
+def preview_sen_before_after(sheets: dict[str, Image.Image], specs: dict, scale: int = 4) -> Image.Image | None:
+    """Old synthesized vs new painted/constructed SE, E, NE, N for the three humans."""
+    humans = ["station_guard", "syndicate_thug", "bounty_target_c"]
+    dir_i = [1, 2, 3, 4]  # SE, E, NE, N
+    dir_l = ["SE", "E", "NE", "N"]
+    if not all((BEFORE / f"{name}.png").is_file() for name in humans):
+        print("skip before/after: missing", BEFORE)
+        return None
+    fw, fh = HUMAN_FW, HUMAN_FH
+    cell_w, cell_h = fw * scale, fh * scale
+    gap, pad, name_w = 10, 18, 88
+    group_w = 4 * cell_w + 3 * gap
+    gutter = 36
+    title_h, lab_h, row_gap = 16, 14, 12
+    W = pad * 2 + name_w + group_w + gutter + group_w
+    H = pad * 2 + title_h + lab_h + 3 * (cell_h + row_gap)
+    out = Image.new("RGBA", (W, H), (22, 25, 31, 255))
+    d = ImageDraw.Draw(out)
+    font = _font(11)
+    old_x = pad + name_w
+    new_x = old_x + group_w + gutter
+    d.text((old_x, pad), "old synthesized", fill=(160, 170, 185), font=font)
+    d.text((new_x, pad), "new painted / constructed", fill=(230, 220, 80), font=font)
+    for gx0 in (old_x, new_x):
+        for c, dl in enumerate(dir_l):
+            d.text((gx0 + c * (cell_w + gap) + 4, pad + title_h), dl, fill=(140, 148, 160), font=font)
+    for i, name in enumerate(humans):
+        old = Image.open(BEFORE / f"{name}.png").convert("RGBA")
+        new_s = sheets[name]
+        y = pad + title_h + lab_h + i * (cell_h + row_gap)
+        d.text((pad, y + cell_h // 2 - 6), name.replace("_", " "), fill=(210, 215, 225), font=font)
+        for gx0, sheet in ((old_x, old), (new_x, new_s)):
+            for c, di in enumerate(dir_i):
+                fr = sheet.crop((di * fw, 0, (di + 1) * fw, fh))
+                fr = fr.resize((cell_w, cell_h), Image.Resampling.NEAREST)
+                out.alpha_composite(fr, (gx0 + c * (cell_w + gap), y))
+    return out
+
+
 def write_previews(sheets: dict[str, Image.Image], specs: dict) -> None:
     for dest in (BOX, REPO):
         dest.mkdir(parents=True, exist_ok=True)
@@ -524,6 +851,10 @@ def write_previews(sheets: dict[str, Image.Image], specs: dict) -> None:
     board = preview_turgan_options()
     for dest in (BOX, REPO):
         board.save(dest / "turgan-options-board.png")
+    before_after = preview_sen_before_after(sheets, specs, 4)
+    if before_after is not None:
+        for dest in (BOX, REPO):
+            before_after.save(dest / "humans-SEN-before-after-4x.png")
     print("previews ->", BOX, REPO)
 
 
@@ -559,7 +890,11 @@ def update_manifest(muzzles: dict[str, dict], sources: dict[str, list[str]]) -> 
             "design": name,
             "distress_lamp": False,
             "kind": "enemy",
-            "facing_note": "S idle is painted; SE/E/NE/N are synthesized from S; W/SW/NW are mirrors",
+            "facing_note": (
+                "S, E and N idles are painted; SE is constructed from S+E, NE from E+N; W/SW/NW are mirrors"
+                if spec.get("painted_facings")
+                else "S idle is painted; SE/E/NE/N are synthesized from S; W/SW/NW are mirrors"
+            ),
         }
     MANIFEST.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
@@ -571,20 +906,22 @@ def main() -> None:
     sheets = {}
     for name, spec in ENEMIES.items():
         print("building", name)
-        raw = cut_idle(spec)
-        # Palette from the graded S sprite (and a couple of synthesized facings) so
-        # accents survive quantization.
-        samples = [grade_enemy(facing_from_s(raw, d)) for d in range(5)]
+        raws = idles_raw_for(spec)
+        # Palette from the graded facings so painted accents survive quantization.
+        samples = [grade_enemy(fr) for fr in raws]
         pal = e.build_palette(samples, k=spec["palette_k"])
-        sheet, muzzle = build_sheet(name, spec, pal)
+        sheet, muzzle = build_sheet(name, spec, pal, raws)
         path = UNIT / f"{name}.png"
         sheet.save(path)
         print("  wrote", path, sheet.size)
         sheets[name] = sheet
         muzzles[name] = muzzle
-        srcs = [f"art/source_ai/{spec['source']}"]
-        if name == "turgan_bruiser":
-            srcs += ["art/source_ai/turgan_option_B.jpg", "art/source_ai/turgan_option_C.jpg"]
+        if spec.get("painted_facings"):
+            srcs = [f"art/source_ai/{spec['facings'][d]}" for d in ("S", "E", "N")]
+        else:
+            srcs = [f"art/source_ai/{spec['source']}"]
+            if name == "turgan_bruiser":
+                srcs += ["art/source_ai/turgan_option_B.jpg", "art/source_ai/turgan_option_C.jpg"]
         sources[name] = srcs
     update_manifest(muzzles, sources)
     write_previews(sheets, ENEMIES)
