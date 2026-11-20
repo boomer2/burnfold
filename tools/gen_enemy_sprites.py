@@ -71,6 +71,7 @@ ENEMIES = {
         "erase_04": True, "accent": "amber",
         "palette_k": 28,
         "carbine_edge": True,
+        "left_arm_band": True,
     },
     "syndicate_thug": {
         "source": "enemy_syndicate_thug_S.jpg",
@@ -256,7 +257,13 @@ def strengthen_accents(im: Image.Image) -> Image.Image:
     warm = (al > 0) & (sat > 50) & (r > g + 10) & (r > b + 20) & (g > 40)
     if not warm.any():
         return im
-    grow = cv2.dilate(warm.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~warm & (al == 0)
+    # Do not grow tiny slivers (e.g. a 1px far-arm band on E) into a 2px blob.
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(warm.astype(np.uint8))
+    warm_big = np.zeros_like(warm)
+    for i in range(1, n):
+        if int(stats[i, cv2.CC_STAT_AREA]) >= 5:
+            warm_big |= lab == i
+    grow = cv2.dilate(warm_big.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~warm & (al == 0)
     # Only grow into outline-adjacent empty pixels that already touch the figure.
     op = al > 0
     ring = cv2.dilate(op.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~op
@@ -419,6 +426,139 @@ def highlight_carbine(im: Image.Image) -> Image.Image:
     return Image.fromarray(a)
 
 
+# Palette-locked amber from the painted S idle (after quantize it snaps to these).
+BAND_AMBER = (166, 87, 41)
+BAND_SHADE = (119, 64, 31)
+
+
+def _band_rows(a: np.ndarray, y0f: float = 0.28, height: int = 2) -> tuple[int, int]:
+    op = a[..., 3] > 16
+    ys = np.where(op.any(axis=1))[0]
+    if ys.size == 0:
+        return 0, 0
+    y0, y1 = int(ys[0]), int(ys[-1])
+    hh = y1 - y0 + 1
+    by0 = y0 + int(round(hh * y0f))
+    return by0, min(y1, by0 + height)
+
+
+def paint_arm_band(
+    im: Image.Image,
+    side: str,
+    width: int,
+    height: int = 2,
+    sliver: bool = False,
+) -> Image.Image:
+    """Paint an amber ID band on the left or right opaque edge at upper-arm height."""
+    a = np.array(im).copy()
+    op = a[..., 3] > 16
+    by0, by1 = _band_rows(a, height=height)
+    h, w = a.shape[:2]
+    for y in range(by0, by1):
+        xs = np.where(op[y])[0]
+        if xs.size < 3:
+            continue
+        if side == "left":
+            edge = int(xs[0])
+            span = 1 if sliver else min(width, max(1, xs.size // 3))
+            for i in range(span):
+                x = edge + i
+                if x > xs[-1]:
+                    break
+                a[y, x, :3] = BAND_AMBER if sliver or i > 0 else BAND_SHADE
+                a[y, x, 3] = 255
+        else:
+            edge = int(xs[-1])
+            span = 1 if sliver else min(width, max(1, xs.size // 3))
+            for i in range(span):
+                x = edge - i
+                if x < xs[0]:
+                    break
+                a[y, x, :3] = BAND_AMBER if sliver or i > 0 else BAND_SHADE
+                a[y, x, 3] = 255
+    return Image.fromarray(a)
+
+
+def apply_left_arm_band(raws: list[Image.Image]) -> list[Image.Image]:
+    """Canonical band = character's left arm: S/SE stay on the viewer's right;
+    E is a 1px sliver on the far/back edge; N/NE sit on the viewer's left."""
+    s, se, e_im, ne, n_im = raws
+    e_im = paint_arm_band(e_im, "left", 1, height=2, sliver=True)
+    ne = paint_arm_band(ne, "left", 2, height=2)
+    n_im = paint_arm_band(n_im, "left", 3, height=2)
+    return [s, se, e_im, ne, n_im]
+
+
+def drop_left_weapon_ghost(
+    im: Image.Image,
+    y0f: float = 0.48,
+    y1f: float = 0.78,
+    max_stub: int = 2,
+) -> Image.Image:
+    """Erase a thin detached left protrusion (a pistol ghost from the front)."""
+    a = np.array(im).copy()
+    op = a[..., 3] > 16
+    ys = np.where(op.any(axis=1))[0]
+    if ys.size == 0:
+        return im
+    top, bot = int(ys[0]), int(ys[-1])
+    hh = bot - top + 1
+    chest_lefts = []
+    for y in range(top + int(hh * 0.30), top + int(hh * 0.48)):
+        xs = np.where(op[y])[0]
+        if xs.size:
+            chest_lefts.append(int(xs[0]))
+    if not chest_lefts:
+        return im
+    ref = int(np.median(chest_lefts))
+    gy0, gy1 = top + int(hh * y0f), top + int(hh * y1f)
+    h, w = a.shape[:2]
+    for y in range(gy0, gy1):
+        xs = np.where(op[y])[0]
+        if xs.size == 0:
+            continue
+        left = int(xs[0])
+        run_end = left
+        while run_end + 1 < w and op[y, run_end + 1]:
+            run_end += 1
+        has_gap = run_end < xs[-1] and not op[y, run_end + 1] and (run_end - left + 1) <= max_stub
+        if has_gap or (left < ref - 1 and (run_end - left + 1) <= max_stub and left < int(np.median(xs)) - 4):
+            a[y, left:run_end + 1, 3] = 0
+    return Image.fromarray(a)
+
+
+def widen_side_profile(im: Image.Image, y0f: float = 0.18, y1f: float = 0.52) -> Image.Image:
+    """Add ~1px of back/shoulder mass on a thin right-facing (E) profile."""
+    a = np.array(im)
+    h, w = a.shape[:2]
+    op = a[..., 3] > 16
+    if not op.any():
+        return im
+    # One new column on the left so the bounding width can reach +1px.
+    out = np.zeros((h, w + 1, 4), np.uint8)
+    out[:, 1:] = a
+    op = out[..., 3] > 16
+    ys = np.where(op.any(axis=1))[0]
+    top, bot = int(ys[0]), int(ys[-1])
+    hh = bot - top + 1
+    gy0, gy1 = top + int(hh * y0f), top + int(hh * y1f)
+    for y in range(gy0, gy1):
+        xs = np.where(op[y])[0]
+        if xs.size == 0:
+            continue
+        left = int(xs[0])
+        t = (y - gy0) / max(1, gy1 - gy0)
+        rad = float(np.sin(t * np.pi))
+        if rad < 0.25 or left <= 0:
+            continue
+        # Always add 1px of mass on this row, copying the current back edge.
+        out[y, left - 1] = out[y, left]
+        # At the thickest part, reach the new global-left column so width grows.
+        if rad > 0.55 and left - 1 > 0:
+            out[y, left - 2] = out[y, left]
+    return Image.fromarray(out)
+
+
 def _head_band(arr: np.ndarray) -> tuple[int, int, int]:
     """Helmet / hair span only, not the shoulders. Returns (y1, head_left, head_right)."""
     op = arr[..., 3] > 12
@@ -523,6 +663,12 @@ def cut_painted_idles(spec: dict) -> list[Image.Image]:
         e38 = highlight_carbine(e38)
         se38 = highlight_carbine(se38)
         ne38 = highlight_carbine(ne38)
+    if spec.get("left_arm_band"):
+        s38, se38, e38, ne38, n38 = apply_left_arm_band([s38, se38, e38, ne38, n38])
+    if spec.get("drop_pack_e"):
+        e38 = widen_side_profile(e38)
+    if spec.get("pack_from_n_on_e"):
+        se38 = drop_left_weapon_ghost(se38)
     return [s38, se38, e38, ne38, n38]
 
 
