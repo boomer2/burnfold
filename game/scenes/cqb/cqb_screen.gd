@@ -1,0 +1,628 @@
+extends Control
+## CQB play screen (M1-09). 640×360: map, fog, path and AP preview, hit %, action menu, log.
+## Calls only CqbBattle.apply / previews and CqbAi (T1). Keyboard, mouse and gamepad share one input map.
+## Command-line (after "--"), same pattern as the boot screen:
+##   --seed=N  --locale=ko  --screenshot=/abs/path.png  --screenshot-scale=N  --screenshot-window
+##   --contract=capture_only|dead_or_alive|kill_only   --cqb-demo  (open a door before a screenshot)
+
+const MAP_ID: String = "m1_three_rooms"
+const ACTIONS: Array[String] = [
+	"cqb_cursor_up", "cqb_cursor_down", "cqb_cursor_left", "cqb_cursor_right",
+	"cqb_confirm", "cqb_cancel", "cqb_action_menu", "cqb_next_unit", "cqb_prev_unit",
+	"cqb_end_turn", "cqb_stance_stealth", "cqb_stance_normal", "cqb_stance_sprint", "pause",
+]
+const CURSOR_DIR: Dictionary = {
+	"cqb_cursor_up": Vector2i(0, -1), "cqb_cursor_down": Vector2i(0, 1),
+	"cqb_cursor_left": Vector2i(-1, 0), "cqb_cursor_right": Vector2i(1, 0),
+}
+const STANCE_BY_ACTION: Dictionary = {
+	"cqb_stance_stealth": "stealth", "cqb_stance_normal": "normal", "cqb_stance_sprint": "sprint",
+}
+
+const MODE_CURSOR: String = "cursor"
+const MODE_MENU: String = "menu"
+const MODE_AIM: String = "aim"
+
+var battle: CqbBattle
+var selected_id: String = ""
+var cursor: Vector2i = Vector2i.ZERO
+var mode: String = MODE_CURSOR
+var seen_cells: Dictionary = {}
+var log_lines: Array[String] = []
+var menu_index: int = 0
+var paused: bool = false
+var last_shot_preview: Dictionary = {}
+
+var _reg: DataRegistry
+var _stick_held: Vector2i = Vector2i.ZERO
+var _stick_dead: float = 0.55
+
+@onready var _map: Control = %MapView
+@onready var _title: Label = %Title
+@onready var _turn: Label = %TurnLabel
+@onready var _time: Label = %TimeLabel
+@onready var _side: Label = %SideLabel
+@onready var _unit: Label = %UnitLabel
+@onready var _stats: Label = %StatsLabel
+@onready var _preview: Label = %PreviewLabel
+@onready var _warning: Label = %WarningLabel
+@onready var _menu: Label = %MenuLabel
+@onready var _log: Label = %LogLabel
+@onready var _hint: Label = %HintLabel
+@onready var _end_btn: Button = %EndTurnButton
+@onready var _next_btn: Button = %NextUnitButton
+@onready var _prev_btn: Button = %PrevUnitButton
+@onready var _menu_btn: Button = %ActionMenuButton
+
+
+func _ready() -> void:
+	_map.cell_hovered.connect(_on_cell_hovered)
+	_map.cell_clicked.connect(_on_cell_clicked)
+	_end_btn.pressed.connect(func() -> void: handle_action("cqb_end_turn"))
+	_next_btn.pressed.connect(func() -> void: handle_action("cqb_next_unit"))
+	_prev_btn.pressed.connect(func() -> void: handle_action("cqb_prev_unit"))
+	_menu_btn.pressed.connect(func() -> void: handle_action("cqb_action_menu"))
+	var locale_arg: String = _arg("--locale=")
+	if locale_arg != "" and get_node_or_null("/root/L10n") != null:
+		get_node("/root/L10n").set_locale(locale_arg, false)
+	if battle == null:
+		var data: Node = get_node_or_null("/root/Data")
+		if data != null:
+			var seed_arg: String = _arg("--seed=")
+			var seed_value: int = seed_arg.to_int() if seed_arg != "" else 5
+			var contract: String = _arg("--contract=")
+			var opts: Dictionary = {}
+			if contract != "":
+				opts["contract"] = contract
+			start_battle(data.registry, MAP_ID, seed_value, default_squad(), opts)
+			if _has_arg("--cqb-demo"):
+				_run_demo()
+	var l10n: Node = get_node_or_null("/root/L10n")
+	if l10n != null:
+		l10n.locale_changed.connect(func(_l: String) -> void: refresh())
+	refresh()
+	var shot: String = _arg("--screenshot=")
+	if shot != "":
+		_take_screenshot(shot, maxi(1, _arg("--screenshot-scale=").to_int()), _has_arg("--screenshot-window"))
+
+
+## Captain only, stun pistol: the M1 playable match loadout (M1-11 uses the same default).
+static func default_squad() -> Array:
+	return [{"id": "cap", "species": "human", "weapon": "stun_pistol", "captain": true}]
+
+
+func start_battle(reg: DataRegistry, map_id: String, seed_value: int, squad: Array, options: Dictionary = {}) -> void:
+	_reg = reg
+	battle = CqbBattle.create(reg, map_id, seed_value, squad, options)
+	if battle == null:
+		push_error("CqbScreen: could not start battle")
+		return
+	log_lines.clear()
+	seen_cells.clear()
+	mode = MODE_CURSOR
+	paused = false
+	_select_next(1)
+	_reveal()
+	_map.battle = battle
+	_map.icon_for = unit_icon
+	_map.font = UiFonts.load_font(Localization.match_supported(TranslationServer.get_locale()))
+	_map.sync_size()
+	refresh()
+
+
+func selected() -> CqbUnit:
+	return battle.unit(selected_id) if battle != null else null
+
+
+func path_preview() -> Dictionary:
+	if battle == null or selected() == null:
+		return {}
+	return battle.preview_move(selected_id, cursor)
+
+
+func shot_preview_at_cursor() -> Dictionary:
+	var t: CqbUnit = _enemy_at(cursor)
+	if t == null or selected() == null:
+		return {}
+	return battle.preview_shot(selected_id, t.id)
+
+
+func menu_items() -> Array[Dictionary]:
+	return _menu_items()
+
+
+func is_seen(c: Vector2i) -> bool:
+	return seen_cells.get(c, false)
+
+
+func is_visible_now(c: Vector2i) -> bool:
+	return _visible_now().get(c, false)
+
+
+func handle_action(action: String) -> void:
+	if battle == null:
+		return
+	if action == "pause":
+		paused = not paused
+		refresh()
+		return
+	if paused or battle.over:
+		return
+	if CURSOR_DIR.has(action):
+		_move_cursor(CURSOR_DIR[action])
+		return
+	match action:
+		"cqb_confirm":
+			_confirm()
+		"cqb_cancel":
+			mode = MODE_CURSOR
+			refresh()
+		"cqb_action_menu":
+			if mode == MODE_MENU:
+				mode = MODE_CURSOR
+			else:
+				mode = MODE_MENU
+				menu_index = 0
+			refresh()
+		"cqb_next_unit":
+			_select_next(1)
+		"cqb_prev_unit":
+			_select_next(-1)
+		"cqb_end_turn":
+			_end_turn()
+		_:
+			if STANCE_BY_ACTION.has(action):
+				_apply(CqbAction.stance(selected_id, str(STANCE_BY_ACTION[action])))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if handle_event(event):
+		get_viewport().set_input_as_handled()
+
+
+## Shared by the live input map and tests (injected keyboard or gamepad events).
+func handle_event(event: InputEvent) -> bool:
+	if event is InputEventJoypadMotion:
+		return _stick(event as InputEventJoypadMotion)
+	if event is InputEventMouseButton or event is InputEventMouseMotion:
+		return false
+	if not event.is_pressed() or event.is_echo():
+		return false
+	for action: String in ACTIONS:
+		if event.is_action(action):
+			handle_action(action)
+			return true
+	return false
+
+
+func refresh() -> void:
+	if battle == null:
+		return
+	var u: CqbUnit = selected()
+	_title.text = Localization.format(tr("CQB_SCREEN_TITLE"), {
+		"game": tr("UI_GAME_TITLE"),
+		"map": tr(str(_reg.cqb_map(str(battle.setup["map"])).get("name_key", "CQB_MAP_M1_THREE_ROOMS_NAME"))),
+	})
+	_turn.text = Localization.format(tr("CQB_TURN"), {"turn": battle.turn})
+	var secs: int = int((battle.turn - 1) * float(battle.rules["time"]["ship_seconds_per_cqb_turn"]))
+	_time.text = Localization.format(tr("CQB_SHIP_TIME"), {"seconds": secs})
+	if battle.over:
+		_side.text = tr("CQB_OUTCOME_" + battle.result.to_upper())
+	elif paused:
+		_side.text = tr("CQB_PAUSED")
+	else:
+		_side.text = tr("CQB_SIDE_PLAYER") if battle.side_to_act == CqbUnit.Side.PLAYER else tr("CQB_SIDE_ENEMY")
+	if u != null:
+		var w: Dictionary = battle.weapon_def(u)
+		_unit.text = "%s  %s   %s   %s   %s" % [
+			unit_name(u), tr(str(battle.stance_def(u.stance)["name_key"])),
+			Localization.format(tr("CQB_HP"), {"hp": u.hp, "max_hp": u.max_hp}),
+			Localization.format(tr("CQB_AP"), {"ap": u.ap}),
+			Localization.format(tr("CQB_AMMO"), {"ammo": u.ammo, "mag": int(w["mag"])}),
+		]
+	else:
+		_unit.text = ""
+	_stats.visible = false
+	_stats.text = ""
+	_preview.text = _preview_text()
+	_preview.visible = _preview.text != ""
+	var warn: Dictionary = shot_preview_at_cursor()
+	_warning.text = tr("CQB_CAPTURE_WARNING") if warn.get("capture_warning", false) else ""
+	_warning.visible = _warning.text != ""
+	_menu.text = _menu_text()
+	_menu.visible = _menu.text != ""
+	var start: int = maxi(0, log_lines.size() - 4)
+	var shown: PackedStringArray = PackedStringArray()
+	for i: int in range(start, log_lines.size()):
+		shown.append(log_lines[i])
+	_log.text = "\n".join(shown)
+	_hint.text = tr("CQB_HINT")
+	_end_btn.text = tr("CQB_END_TURN")
+	_next_btn.text = tr("CQB_NEXT_UNIT")
+	_prev_btn.text = tr("CQB_PREV_UNIT")
+	_menu_btn.text = tr("CQB_ACTION_MENU")
+	var loc: String = Localization.match_supported(TranslationServer.get_locale())
+	_map.font = UiFonts.load_font(loc)
+	_map.cursor = cursor
+	var path: Array[Vector2i] = []
+	if mode == MODE_CURSOR:
+		for c: Variant in path_preview().get("path", []):
+			path.append(c as Vector2i)
+	_map.path = path
+	_map.seen = seen_cells
+	_map.visible_now = _visible_now()
+	_map.queue_redraw()
+	last_shot_preview = shot_preview_at_cursor()
+
+
+func unit_name(u: CqbUnit) -> String:
+	if u.side == CqbUnit.Side.PLAYER:
+		return tr("CQB_ROLE_CAPTAIN") if u.captain else tr("CQB_ROLE_CREW")
+	if _reg != null and u.enemy_type != "":
+		var def: Dictionary = _reg.cqb_enemy(u.enemy_type)
+		if not def.is_empty():
+			return tr(str(def["name_key"]))
+	return u.id
+
+
+func unit_icon(u: CqbUnit) -> String:
+	if u.side == CqbUnit.Side.PLAYER:
+		return tr("CQB_ICON_CAPTAIN") if u.captain else tr("CQB_ICON_CREW")
+	return tr("CQB_ICON_TARGET") if u.target else tr("CQB_ICON_ENEMY")
+
+
+func _preview_text() -> String:
+	if mode == MODE_AIM:
+		var shot: Dictionary = shot_preview_at_cursor()
+		return _shot_text(shot)
+	var move: Dictionary = path_preview()
+	if move.get("ok", false):
+		return Localization.format(tr("CQB_MOVE_COST"), {"cells": int(move["cells"]), "ap": int(move["ap_cost"])})
+	var shot2: Dictionary = shot_preview_at_cursor()
+	if shot2.get("ok", false) or shot2.get("pct", 0) != 0:
+		return _shot_text(shot2)
+	return ""
+
+
+func _shot_text(shot: Dictionary) -> String:
+	if shot.is_empty() or not shot.has("pct"):
+		return ""
+	var bits: Array[String] = [Localization.format(tr("CQB_HIT_PCT"), {"pct": int(shot["pct"])})]
+	for part: Variant in shot.get("parts", []):
+		var row: Array = part as Array
+		if row.size() >= 2 and int(row[1]) != 0:
+			bits.append("%s %+d" % [tr(str(row[0])), int(row[1])])
+	return "  ".join(bits)
+
+
+func _menu_text() -> String:
+	if mode != MODE_MENU and mode != MODE_AIM:
+		return ""
+	if mode == MODE_AIM:
+		return tr("CQB_AIM")
+	var lines: Array[String] = []
+	var items: Array[Dictionary] = _menu_items()
+	for i: int in items.size():
+		var mark: String = ">" if i == menu_index else " "
+		lines.append("%s %s" % [mark, tr(str(items[i]["key"]))])
+	return "\n".join(lines)
+
+
+func _menu_items() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var u: CqbUnit = selected()
+	if u == null or not u.can_act():
+		return out
+	for s: Dictionary in battle.rules["stances"]["items"]:
+		var sid: String = str(s["id"])
+		if sid != u.stance and battle.stance_allowed(u, sid):
+			out.append({"key": s["name_key"], "kind": "stance", "stance": sid})
+	out.append({"key": "CQB_ACTION_SHOOT", "kind": "aim"})
+	if u.ammo < int(battle.weapon_def(u)["mag"]):
+		out.append({"key": "CQB_ACTION_RELOAD", "kind": "reload"})
+	for e: CqbUnit in battle.units:
+		if e.side == CqbUnit.Side.ENEMY and (e.knocked_out or e.surrendered or (e.restrained and e.escorted_by == "")) \
+				and CqbVision.distance(u.cell, e.cell) == 1:
+			out.append({"key": "CQB_ACTION_RESTRAIN", "kind": "restrain", "target": e.id})
+			break
+	for m: CqbUnit in battle.units:
+		if m.side == CqbUnit.Side.PLAYER and (m.downed or CqbInjuries.has_untreated(m.injuries)) \
+				and CqbVision.distance(u.cell, m.cell) <= 1:
+			out.append({"key": "CQB_ACTION_FIRST_AID", "kind": "first_aid", "target": m.id})
+			break
+	for d: Vector2i in battle.grid.door_cells():
+		if CqbVision.distance(u.cell, d) == 1:
+			var open: bool = battle.grid.door_state(d) == CqbGrid.DoorState.OPEN
+			out.append({"key": "CQB_ACTION_DOOR_CLOSE" if open else "CQB_ACTION_DOOR_OPEN",
+				"kind": "door", "cell": d, "open": not open})
+			break
+	if battle.grid.is_exit(u.cell):
+		out.append({"key": "CQB_ACTION_EXTRACT", "kind": "extract"})
+	return out
+
+
+func _move_cursor(d: Vector2i) -> void:
+	if mode == MODE_MENU:
+		var n: int = _menu_items().size()
+		if n > 0:
+			menu_index = (menu_index + d.y + d.x + n) % n
+		refresh()
+		return
+	var ncell: Vector2i = cursor + d
+	if battle.grid.in_bounds(ncell):
+		cursor = ncell
+		refresh()
+
+
+func _confirm() -> void:
+	if mode == MODE_MENU:
+		var items: Array[Dictionary] = _menu_items()
+		if items.is_empty():
+			mode = MODE_CURSOR
+			refresh()
+			return
+		_run_menu_item(items[clampi(menu_index, 0, items.size() - 1)])
+		return
+	if mode == MODE_AIM:
+		var t: CqbUnit = _enemy_at(cursor)
+		if t != null:
+			_apply(CqbAction.shoot(selected_id, t.id))
+		mode = MODE_CURSOR
+		refresh()
+		return
+	var foe: CqbUnit = _enemy_at(cursor)
+	if foe != null and battle.preview_shot(selected_id, foe.id).get("ok", false):
+		_apply(CqbAction.shoot(selected_id, foe.id))
+		return
+	var mate: CqbUnit = _crew_at(cursor)
+	if mate != null and mate.id != selected_id:
+		_select(mate.id)
+		return
+	var mv: Dictionary = path_preview()
+	if mv.get("ok", false):
+		_apply(CqbAction.move(selected_id, cursor))
+
+
+func _run_menu_item(item: Dictionary) -> void:
+	match str(item["kind"]):
+		"stance":
+			_apply(CqbAction.stance(selected_id, str(item["stance"])))
+			mode = MODE_CURSOR
+		"aim":
+			mode = MODE_AIM
+		"reload":
+			_apply(CqbAction.reload_weapon(selected_id))
+			mode = MODE_CURSOR
+		"restrain":
+			_apply(CqbAction.restrain(selected_id, str(item["target"])))
+			mode = MODE_CURSOR
+		"first_aid":
+			_apply(CqbAction.first_aid(selected_id, str(item["target"])))
+			mode = MODE_CURSOR
+		"door":
+			_apply(CqbAction.door(selected_id, item["cell"], bool(item["open"])))
+			mode = MODE_CURSOR
+		"extract":
+			_apply(CqbAction.extract(selected_id))
+			mode = MODE_CURSOR
+	refresh()
+
+
+func _end_turn() -> void:
+	mode = MODE_CURSOR
+	_apply(CqbAction.end_turn())
+	if battle != null and not battle.over and battle.side_to_act == CqbUnit.Side.ENEMY:
+		var ai: CqbAi = CqbAi.new(battle)
+		var log: Array[Dictionary] = ai.take_enemy_turn()
+		for e: Dictionary in log:
+			_log_result(str(e["action"].get("unit", "")), e["action"] as Dictionary, e["result"] as Dictionary)
+		_reveal()
+	if not battle.over:
+		_select_next(0)
+	refresh()
+
+
+func _apply(action: Dictionary) -> Dictionary:
+	var res: Dictionary = battle.apply(action)
+	_log_result(selected_id, action, res)
+	_reveal()
+	var u: CqbUnit = selected()
+	if u != null:
+		cursor = u.cell
+	refresh()
+	return res
+
+
+func _log_result(unit_id: String, action: Dictionary, res: Dictionary) -> void:
+	var u: CqbUnit = battle.unit(unit_id)
+	var who: String = unit_name(u) if u != null else unit_id
+	if not res.get("ok", false):
+		if str(res.get("reason", "")) != "":
+			_append_log(Localization.format(tr("CQB_LOG_REFUSED"), {"name": who, "reason": str(res["reason"])}))
+		return
+	match str(action.get("kind", "")):
+		CqbAction.MOVE:
+			_append_log(Localization.format(tr("CQB_LOG_MOVE"), {"name": who}))
+		CqbAction.SHOOT:
+			var t: CqbUnit = battle.unit(str(action.get("target", "")))
+			var tname: String = unit_name(t) if t != null else str(action.get("target", ""))
+			if res.get("hit", false):
+				_append_log(Localization.format(tr("CQB_LOG_SHOT_HIT"), {
+					"name": who, "target": tname, "damage": int(res.get("damage", 0))}))
+			else:
+				_append_log(Localization.format(tr("CQB_LOG_SHOT_MISS"), {"name": who, "target": tname}))
+		CqbAction.RELOAD:
+			_append_log(Localization.format(tr("CQB_LOG_RELOAD"), {"name": who}))
+		CqbAction.DOOR:
+			_append_log(Localization.format(tr("CQB_LOG_DOOR"), {"name": who}))
+		CqbAction.RESTRAIN:
+			_append_log(Localization.format(tr("CQB_LOG_RESTRAIN"), {"name": who}))
+		CqbAction.FIRST_AID:
+			_append_log(Localization.format(tr("CQB_LOG_FIRST_AID"), {"name": who}))
+		CqbAction.END_TURN:
+			_append_log(tr("CQB_LOG_END_TURN"))
+		CqbAction.EXTRACT:
+			_append_log(Localization.format(tr("CQB_LOG_EXTRACT"), {"name": who}))
+	if battle.over:
+		_append_log(tr("CQB_OUTCOME_" + battle.result.to_upper()))
+
+
+func _append_log(line: String) -> void:
+	log_lines.append(line)
+	while log_lines.size() > 8:
+		log_lines.pop_front()
+
+
+func _select_next(step: int) -> void:
+	if battle == null:
+		return
+	var ids: Array[String] = []
+	for u: CqbUnit in battle.units_of(CqbUnit.Side.PLAYER):
+		if u.can_act():
+			ids.append(u.id)
+	if ids.is_empty():
+		for u2: CqbUnit in battle.units_of(CqbUnit.Side.PLAYER):
+			if not u2.dead:
+				ids.append(u2.id)
+	if ids.is_empty():
+		return
+	var i: int = ids.find(selected_id)
+	if step == 0:
+		if i < 0:
+			_select(ids[0])
+		return
+	if i < 0:
+		_select(ids[0])
+	else:
+		_select(ids[(i + step + ids.size()) % ids.size()])
+
+
+func _select(id: String) -> void:
+	selected_id = id
+	var u: CqbUnit = battle.unit(id)
+	if u != null:
+		cursor = u.cell
+	mode = MODE_CURSOR
+	refresh()
+
+
+func _enemy_at(c: Vector2i) -> CqbUnit:
+	for u: CqbUnit in battle.units:
+		if u.side == CqbUnit.Side.ENEMY and not u.dead and u.cell == c:
+			return u
+	return null
+
+
+func _crew_at(c: Vector2i) -> CqbUnit:
+	for u: CqbUnit in battle.units:
+		if u.side == CqbUnit.Side.PLAYER and not u.dead and u.cell == c:
+			return u
+	return null
+
+
+func _visible_now() -> Dictionary:
+	var out: Dictionary = {}
+	if battle == null:
+		return out
+	for u: CqbUnit in battle.units_of(CqbUnit.Side.PLAYER):
+		if u.dead:
+			continue
+		for c: Vector2i in battle.visible_cells(u.id):
+			out[c] = true
+	return out
+
+
+func _reveal() -> void:
+	for c: Vector2i in _visible_now():
+		seen_cells[c] = true
+
+
+func _on_cell_hovered(c: Vector2i) -> void:
+	if paused or mode == MODE_MENU:
+		return
+	cursor = c
+	refresh()
+
+
+func _on_cell_clicked(c: Vector2i) -> void:
+	if paused or battle == null or battle.over:
+		return
+	cursor = c
+	if mode == MODE_MENU:
+		mode = MODE_CURSOR
+	_confirm()
+
+
+func _stick(ev: InputEventJoypadMotion) -> bool:
+	var axis: int = ev.axis
+	if axis != JOY_AXIS_LEFT_X and axis != JOY_AXIS_LEFT_Y:
+		return false
+	var v: Vector2 = Vector2(
+		Input.get_joy_axis(ev.device, JOY_AXIS_LEFT_X) if ev.device >= 0 else (ev.axis_value if axis == JOY_AXIS_LEFT_X else 0.0),
+		Input.get_joy_axis(ev.device, JOY_AXIS_LEFT_Y) if ev.device >= 0 else (ev.axis_value if axis == JOY_AXIS_LEFT_Y else 0.0))
+	if ev.device < 0:
+		# Injected events: use this sample only.
+		v = Vector2(ev.axis_value if axis == JOY_AXIS_LEFT_X else 0.0, ev.axis_value if axis == JOY_AXIS_LEFT_Y else 0.0)
+	var dir: Vector2i = Vector2i.ZERO
+	if absf(v.x) >= _stick_dead and absf(v.x) >= absf(v.y):
+		dir = Vector2i(1 if v.x > 0.0 else -1, 0)
+	elif absf(v.y) >= _stick_dead:
+		dir = Vector2i(0, 1 if v.y > 0.0 else -1)
+	if dir == Vector2i.ZERO:
+		_stick_held = Vector2i.ZERO
+		return false
+	if dir == _stick_held:
+		return true
+	_stick_held = dir
+	_move_cursor(dir)
+	return true
+
+
+func _run_demo() -> void:
+	var dest: Vector2i = Vector2i(8, 3)
+	var p: Dictionary = battle.preview_move("cap", dest)
+	if p.get("ok", false):
+		_apply(CqbAction.move("cap", dest))
+	_end_turn()
+	if battle.over:
+		return
+	var door: Vector2i = Vector2i(9, 3)
+	if CqbVision.distance(battle.unit("cap").cell, door) == 1:
+		_apply(CqbAction.door("cap", door, true))
+		var step: Vector2i = Vector2i(11, 3)
+		var p2: Dictionary = battle.preview_move("cap", step)
+		if p2.get("ok", false):
+			_apply(CqbAction.move("cap", step))
+
+
+func _take_screenshot(path: String, scale: int, whole_window: bool) -> void:
+	for i: int in 3:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img: Image = null
+	if whole_window:
+		var screen: Image = DisplayServer.screen_get_image(DisplayServer.window_get_current_screen())
+		if screen != null and not screen.is_empty():
+			img = screen.get_region(Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size()))
+	else:
+		img = get_viewport().get_texture().get_image()
+	if img == null or img.is_empty():
+		push_error("[cqb] screenshot needs a display (try xvfb-run); headless has no image")
+		get_tree().quit(1)
+		return
+	if scale > 1:
+		img.resize(img.get_width() * scale, img.get_height() * scale, Image.INTERPOLATE_NEAREST)
+	var err: Error = img.save_png(path)
+	print("[cqb] screenshot %s -> %s (%dx%d)" % [error_string(err), path, img.get_width(), img.get_height()])
+	get_tree().quit(0 if err == OK else 1)
+
+
+func _arg(prefix: String) -> String:
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with(prefix):
+			return a.substr(prefix.length())
+	return ""
+
+
+func _has_arg(flag: String) -> bool:
+	return flag in OS.get_cmdline_user_args()
