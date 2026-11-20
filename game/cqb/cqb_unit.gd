@@ -32,6 +32,9 @@ var surrendered: bool = false   # gave up (M1-07); waits to be restrained
 var escorting: String = ""      # crew: id of the restrained unit this unit leads (M1-07)
 var escorted_by: String = ""    # restrained unit: id of its escort, "" if nobody holds it
 var alerted: bool = false       # enemies: woken by noise or by seeing the crew (M1-04); the AI uses it in M1-08
+var alert_cell: Vector2i = Vector2i(-1, -1)   # enemies: where the last noise / sighting / shot came from (M1-08)
+var ai_profile: String = ""     # enemies: cqb_enemies.ai_profile (M1-08), fixed at setup
+var patrol: Array[Vector2i] = []   # enemies: patrol points from the spawn entry (M1-08), fixed at setup
 
 ## Species: cells per AP change in non-stealth stances (Turgan -1, confirmed v1.2.9).
 var move_cells_per_ap_delta: int = 0
@@ -54,6 +57,7 @@ func to_dict() -> Dictionary:
 		"id": id, "side": side, "species": species, "weapon": weapon, "enemy_type": enemy_type,
 		"max_hp": max_hp, "hp": hp, "stance": stance, "ap": ap, "cell": [cell.x, cell.y],
 		"captain": captain, "target": target, "downed": downed, "restrained": restrained, "dead": dead, "alerted": alerted,
+		"alert_cell": [alert_cell.x, alert_cell.y],
 		"ammo": ammo, "accuracy_trait_pct": accuracy_trait_pct, "traits": traits.duplicate(), "stun": stun, "knocked_out": knocked_out, "surrendered": surrendered,
 		"escorting": escorting, "escorted_by": escorted_by,
 		"injuries": injuries.duplicate(true), "downed_turn": downed_turn, "downed_turns_left": downed_turns_left,

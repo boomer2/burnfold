@@ -1,0 +1,9 @@
+{
+	"_note": "M1-08 fixed AI scenarios on m1_three_rooms. Each entry is the CqbBattle setup option \"enemies\" (replaces the map's enemy spawns); test_cqb_ai.gd adds the squad and any state changes.",
+	"patrol": [{"enemy": "syndicate_thug", "cell": [14, 3], "patrol": [[12, 1], [17, 6]]}],
+	"idle": [{"enemy": "turgan_bruiser", "cell": [23, 5], "patrol": []}],
+	"investigate": [{"enemy": "syndicate_thug", "cell": [14, 3], "patrol": []}],
+	"duel": [{"enemy": "syndicate_thug", "cell": [6, 2], "patrol": []}],
+	"cover": [{"enemy": "station_guard", "cell": [7, 5], "patrol": []}],
+	"flee": [{"enemy": "bounty_target_c", "cell": [12, 3], "patrol": []}]
+}

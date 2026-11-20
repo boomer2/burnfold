@@ -265,5 +265,22 @@
     "threshold_g": 6,
     "move_ap_add": 1,
     "accuracy_pct": -15
+  },
+  "ai": {
+    "note": "M1-08 basic enemy AI. Integer scores; tuning TBD.",
+    "min_hit_pct": {
+      "aggressive": 25,
+      "cautious": 45,
+      "target": 40
+    },
+    "max_actions_per_unit": 6,
+    "score_line_of_fire": 1000,
+    "score_cover": {
+      "aggressive": 100,
+      "cautious": 400,
+      "target": 400
+    },
+    "score_per_cell_off_range": 10,
+    "time_budget_ms_per_unit": 50
   }
 }
