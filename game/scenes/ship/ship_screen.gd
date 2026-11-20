@@ -14,6 +14,7 @@ var player_cursor: String = "bridge"
 var aim_cursor: String = "fold"
 var focus_enemy: bool = false
 var live: bool = true
+var auto_transition: bool = true
 var last_apply: Dictionary = {}
 var log_lines: Array[String] = []
 
@@ -37,7 +38,8 @@ func _ready() -> void:
 	if combat == null:
 		var reg: DataRegistry = _registry()
 		if reg != null:
-			start_combat(reg, "sparrow", "smuggler_runner", _arg("--seed=").to_int() if _arg("--seed=") != "" else 5)
+			var seed_value: int = _arg("--seed=").to_int() if _arg("--seed=") != "" else ShipPlay.seed_value
+			start_combat(reg, ShipPlay.PLAYER_ID, ShipPlay.ENEMY_ID, seed_value)
 	var shot: String = _arg("--screenshot=")
 	if shot != "":
 		live = false
@@ -49,6 +51,7 @@ func start_combat(reg: DataRegistry, player_id: String = "sparrow", enemy_id: St
 	if combat == null:
 		return
 	combat.apply({"op": "pause"})
+	ShipPlay.seed_value = seed_value
 	player_cursor = _first_room(combat.player, "bridge")
 	aim_cursor = _first_room(combat.enemy, "fold")
 	focus_enemy = false
@@ -115,6 +118,7 @@ func _process(delta: float) -> void:
 		stepped = true
 	if stepped:
 		refresh()
+		_maybe_finish()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -442,6 +446,47 @@ func _first_room(ship: ShipState, preferred: String) -> String:
 	ids.sort()
 	return str(ids[0]) if not ids.is_empty() else ""
 
+
+
+func pack_result() -> Dictionary:
+	if combat == null:
+		return {}
+	return ShipPlay.pack(combat, ShipPlay.seed_value)
+
+
+func present_result() -> Control:
+	pack_result()
+	var r: Control = load(ShipPlay.RESULT).instantiate()
+	add_child(r)
+	return r
+
+
+func force_resolve(kind: String) -> Dictionary:
+	if combat == null:
+		return {}
+	if kind == "destroyed" and combat.enemy != null:
+		combat.apply({"op": "damage_hull", "ship": "enemy", "amount": combat.enemy.hull})
+	elif kind == "player_defeated" and combat.player != null:
+		combat.apply({"op": "damage_hull", "ship": "player", "amount": combat.player.hull})
+	elif kind == "disabled" and combat.enemy != null:
+		for rid: String in combat.enemy.rooms.keys():
+			var room: Dictionary = combat.enemy.rooms[rid]
+			var sys: String = str(room["system"])
+			if sys == "fold_drive" or sys == "railgun_mount" or sys == "torpedo_bay":
+				combat.apply({"op": "damage_room", "ship": "enemy", "room": rid, "amount": int(room["level"])})
+	combat.step(1)
+	refresh()
+	return pack_result()
+
+
+func _maybe_finish() -> void:
+	if combat == null or not combat.is_resolved():
+		return
+	pack_result()
+	if not auto_transition or _arg("--screenshot=") != "":
+		return
+	if is_inside_tree() and get_tree().current_scene == self:
+		get_tree().change_scene_to_file(ShipPlay.RESULT)
 
 func _take_screenshot(path: String, scale: int, whole_window: bool) -> void:
 	for _i: int in 3:
