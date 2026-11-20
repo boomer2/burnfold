@@ -251,3 +251,8 @@ UI_A02_TITLE,CQB tileset,CQB 타일셋,CQBタイルセット,CQB 图块
 UI_A02_HINT,Walls fade when they hide a unit,벽이 유닛을 가리면 반투명,壁がユニットを隠すと半透明,墙壁遮挡单位时半透明
 UI_A03_TITLE,Warship deck - EVA troopers,군함 갑판 - EVA 돌격병,軍艦デッキ - EVA突撃兵,军舰甲板 - EVA突击兵
 UI_A03_HINT,Fire  reload  downed  battle-stations light,사격·재장전·빈사·전투 배치 조명,射撃・装填・戦闘不能・戦闘配置照明,射击·换弹·失去战斗力·战斗部署灯光
+CQB_HUD_AP_COST,{ap} AP,{ap} AP,{ap} AP,{ap} AP
+CQB_HUD_ALARM,Alarm,경보,警報,警报
+CQB_HUD_CAPTURE_RISK,Lethal risk,사살 위험,殺害リスク,致死风险
+UI_A04_TITLE,CQB HUD - first slice,CQB 화면 UI - 첫 조각,CQB HUD - 第1弾,CQB 界面 - 第一部分
+UI_A04_HINT,Keys: arrows  1-5  Tab  Q/E,조작: 방향키  1-5  Tab  Q/E,操作: 矢印  1-5  Tab  Q/E,操作: 方向键  1-5  Tab  Q/E
