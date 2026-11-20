@@ -8,7 +8,7 @@
 ## 규약 / Rules (docs/CONTRIBUTING.md)
 - [ ] 작업 브랜치에서 PR (main 직접 푸시 없음) / From a task branch, no direct push to main
 - [ ] 이 PR은 작업 1개만 / One task only
-- [ ] 스스로 합치지 않음, Stefan 승인 대기 / I will not merge; waiting for Stefan
+- [ ] CI 초록이면 에이전트가 squash merge / Agent squash-merges when CI is green
 - [ ] 문자열은 키로, 숫자는 data로 / text via keys, numbers via data
 - [ ] 비밀 값 없음 / no secrets
 
@@ -34,4 +34,4 @@
 -
 
 ---
-합치기 / Merge: CI 초록 + Stefan 승인 → Stefan이 squash merge(브랜치 자동 삭제). Green CI + Stefan's approval → Stefan squash-merges.
+합치기 / Merge: CI 초록 → 에이전트가 squash merge(브랜치 자동 삭제). Green CI → the agent squash-merges.

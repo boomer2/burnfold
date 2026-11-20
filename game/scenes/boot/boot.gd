@@ -59,6 +59,9 @@ func _ready() -> void:
 		_godot_version(), ENGINE_PIN, get_viewport_rect().size, TranslationServer.get_locale()])
 	if _godot_version() != ENGINE_PIN:
 		push_warning("[boot] Godot version %s differs from pinned %s" % [_godot_version(), ENGINE_PIN])
+	if _has_arg("--self-test"):
+		_self_test()
+		return
 	var shot: String = _arg("--screenshot=")
 	if shot != "":
 		_take_screenshot(shot, maxi(1, _arg("--screenshot-scale=").to_int()), _has_arg("--screenshot-window"))
@@ -174,6 +177,20 @@ func _build_language_rows() -> void:
 		row.add_theme_font_override("font", UiFonts.load_font(locale))
 		row.add_theme_font_size_override("font_size", UiFonts.SIZE)
 		_languages.add_child(row)
+
+
+func _self_test() -> void:
+	var data: Node = get_node_or_null("/root/Data")
+	var ok: bool = data != null and data.registry.is_valid() and data.registry.file_count() >= 11
+	var err_n: int = data.registry.errors.size() if data != null else -1
+	var files: int = data.registry.file_count() if data != null else 0
+	var items: int = data.registry.item_count() if data != null else 0
+	if ok:
+		print("[self-test] data ok files=%d items=%d errors=0" % [files, items])
+		get_tree().quit(0)
+	else:
+		print("[self-test] data failed files=%d items=%d errors=%d" % [files, items, err_n])
+		get_tree().quit(1)
 
 
 func _take_screenshot(path: String, scale: int, whole_window: bool) -> void:

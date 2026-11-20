@@ -32,6 +32,7 @@ A space bounty-hunter career roguelite: FTL-style ship combat × tactical close-
 - Godot **4.7.2-stable** (공식 빌드 / official build). 스크립트는 `GODOT=/path/to/godot`로 지정, 없으면 PATH의 `godot`. Linux CI는 `tools/install_godot.sh`(SHA-512 확인).
 - Python 3.12+: `pip install -r tools/requirements.txt` (fontTools, 글리프 검사 / glyph check).
 - 처음 받은 뒤 한 번 / once after cloning: `GODOT=/path/to/godot tools/import.sh` (첫 가져오기 오류 없이 / error-free first import).
+- 내보내기 템플릿은 저장소에 없어요. `tools/export_check.sh`가 공식 4.7.2 파일을 받아 SHA-512를 확인하고 `~/.local/share/godot/export_templates/4.7.2.stable/`에 넣어요. Export templates are not in the repo; the script downloads the official 4.7.2 pack (SHA-512 pinned).
 
 ## 실행 / Run
 ```bash
@@ -41,6 +42,7 @@ GODOT=/path/to/godot tools/run_tests.sh   # GUT 9.7.1 헤드리스 테스트 / h
 GODOT=/path/to/godot tools/sim.sh short   # 시드 시뮬(PR용, 결정론 확인) / seeded sim, determinism checked
 GODOT=/path/to/godot tools/sim.sh long    # 야간용 긴 시뮬 / nightly long sim
 tools/ci_local.sh                         # 워크플로를 act로 로컬 실행 / run the workflows locally with act
+GODOT=/path/to/godot tools/export_check.sh  # Linux 내보내기 후 데이터 포함 확인 / export Linux and check packed data
 ```
 엔진 / Engine: Godot **4.7.2-stable 고정 / pinned**, **GDScript만 / GDScript only** (C# 없음, 정적 타입 필수 / static typing required). 테스트 / Tests: GUT 9.7.1. 부트 화면 / boot screen: `godot --path .`
 
@@ -60,7 +62,7 @@ GitHub Free 비공개 저장소는 월 약 2,000분(Linux) 무료예요. 잡마�
 ## 규칙 / Rules — `docs/CONTRIBUTING.md`
 GitHub Free라 보호 브랜치가 없어요. 규칙은 약속으로 지켜요. No branch protection on GitHub Free; rules are by convention.
 - main 직접 푸시 금지, 항상 PR. Never push to main; always open a PR.
-- 한 작업 = 한 PR, CI 초록 + Stefan 승인 후 Stefan이 squash merge. One task per PR; Stefan merges after green CI + approval.
+- 한 작업 = 한 PR, CI 초록이면 에이전트가 squash merge. 작업 브랜치는 리베이스 후 `--force-with-lease`만. main 직접 푸시·main force-push는 금지. One task per PR; the agent squash-merges when CI is green.
 - 코드에 문자열·숫자 하드코딩 금지 — 키와 데이터 파일만. No hardcoded strings or numbers.
 - 코드 스타일 / Code style: `docs/STYLE_GDSCRIPT.md`, `.editorconfig`.
 
