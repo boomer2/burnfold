@@ -3,7 +3,8 @@ extends Control
 ## A-04b combat log (screen space, right column). Newest line at the bottom, older lines fade.
 ## Each line starts with a kind glyph so meaning is not colour-only:
 ##   move = cyan chevron, hit = amber X, miss = dim ring, aid = CRT plus, turn = hazard bar,
-##   alarm = red triangle, info = dim dot. Lines wrap (word / CJK grapheme) to the panel width.
+##   alarm = red triangle, info = dim dot. Lines wrap via Localization.wrap_text
+##   (Korean/English on 어절/words, Japanese/Chinese per character with kinsoku).
 
 const HEADER_H: float = 16.0
 const MAX_LINES: int = 24
@@ -32,11 +33,15 @@ func text_width_px() -> float:
 	return size.x - 20.0
 
 
-func line_rows(text: String) -> int:
+func wrap_lines(text: String) -> PackedStringArray:
 	var f: Font = CqbHudStyle.font(self)
-	var sz: Vector2 = f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, text_width_px(),
-			CqbHudStyle.FONT_SIZE, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE)
-	return maxi(1, int(round(sz.y / f.get_height(CqbHudStyle.FONT_SIZE))))
+	var width_of := func(s: String) -> float:
+		return f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, CqbHudStyle.FONT_SIZE).x
+	return Localization.wrap_text(text, text_width_px(), width_of, TranslationServer.get_locale())
+
+
+func line_rows(text: String) -> int:
+	return maxi(1, wrap_lines(text).size())
 
 
 func _draw() -> void:
@@ -59,9 +64,10 @@ func _draw() -> void:
 		_glyph(Vector2(5, y + 3), str(ln["kind"]), fade)
 		var col: Color = CqbHudStyle.TEXT if age == 0 else CqbHudStyle.TEXT_DIM
 		col.a = fade
-		draw_multiline_string(f, Vector2(14, y + f.get_ascent(CqbHudStyle.FONT_SIZE)), str(ln["text"]),
+		var wrapped: String = "\n".join(wrap_lines(str(ln["text"])))
+		draw_multiline_string(f, Vector2(14, y + f.get_ascent(CqbHudStyle.FONT_SIZE)), wrapped,
 				HORIZONTAL_ALIGNMENT_LEFT, text_width_px(), CqbHudStyle.FONT_SIZE, rows, col,
-				TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE)
+				TextServer.BREAK_MANDATORY)
 		y -= 1.0
 		age += 1
 

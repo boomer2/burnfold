@@ -18,9 +18,10 @@ func _is_band(c: Color) -> bool:
 
 
 func test_a03d_arm_bands_strong_and_two_px_tall() -> void:
+	# A-03e: the 2px-tall rule is kept for side views (E/W). Front/oblique are tested in test_a03e.
 	var img: Image = _sheet()
 	for row: int in [0, 1, 2, 3, 4, 5, 6, 7, 11]:  # idle, walk, aim, reload
-		for col: int in 8:
+		for col: int in [2, 6]:
 			var count: int = 0
 			var tall: bool = false
 			for y: int in FH - 1:
