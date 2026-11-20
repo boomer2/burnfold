@@ -81,6 +81,10 @@
         "art/source_ai/eva_walkS_passing.jpg",
         "art/source_ai/eva_walkN_contact.jpg",
         "art/source_ai/eva_walkN_passing.jpg",
+        "art/source_ai/eva_walkSE_contact.jpg",
+        "art/source_ai/eva_walkSE_passing.jpg",
+        "art/source_ai/eva_walkNE_contact.jpg",
+        "art/source_ai/eva_walkNE_passing.jpg",
         "art/source_ai/eva_act_fireE.jpg",
         "art/source_ai/eva_act_reloadE.jpg",
         "art/source_ai/eva_aim_S.jpg",
@@ -94,7 +98,7 @@
       ],
       "muzzle": {
         "S": [
-          -1,
+          0,
           -15
         ],
         "SE": [
@@ -128,7 +132,7 @@
       },
       "design": "eva_assault_trooper",
       "distress_lamp": true,
-      "suit": "cool_white_a03e",
+      "suit": "cool_white_a03f",
       "backpack": "gunmetal"
     }
   }

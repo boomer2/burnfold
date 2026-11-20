@@ -30,10 +30,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "art/source_ai"
 SHEET_PATH = ROOT / "art/units/soldier.png"
 MANIFEST = ROOT / "art/units/manifest.json"
-PREVIEW = Path("/tmp/a03e-preview")
-BOX = Path("/workspace/art-dir/a03e")
-REPO = ROOT / "docs/art-direction/a03e"
-BEFORE = Path("/tmp/soldier_before_a03e.png")  # A-03d sheet, pre-thin-band / S-N walk
+PREVIEW = Path("/tmp/a03f-preview")
+BOX = Path("/workspace/art-dir/a03f")
+REPO = ROOT / "docs/art-direction/a03f"
+BEFORE = Path("/tmp/soldier_before_a03f.png")  # A-03e sheet, pre torso-lock / diagonal walk
 
 FW, FH = 48, 40
 DIRS = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]
@@ -212,6 +212,12 @@ PACK_RECTS = {
     "eva_walkS_passing": [(0.02, 0.00, 0.22, 0.16), (0.62, 0.00, 0.98, 0.24)],
     "eva_walkN_contact": [(0.20, 0.10, 0.82, 0.56)],
     "eva_walkN_passing": [(0.20, 0.10, 0.82, 0.54)],
+    # A-03f: SE pack sits behind the left shoulder; NE contact is more side-on
+    # (pack left of the spine); NE passing matches idle NE (pack on the right).
+    "eva_walkSE_contact": [(0.00, 0.02, 0.28, 0.38)],
+    "eva_walkSE_passing": [(0.00, 0.02, 0.26, 0.38)],
+    "eva_walkNE_contact": [(0.16, 0.08, 0.62, 0.48)],
+    "eva_walkNE_passing": [(0.50, 0.10, 1.00, 0.54)],
     # A-03c action paintings: same gunmetal pack so idle, walk and aim match.
     "eva_aim_SE": [(0.00, 0.02, 0.22, 0.40), (0.08, 0.00, 0.30, 0.12)],
     "eva_act_fireE": [(0.00, 0.00, 0.22, 0.42)],
@@ -225,6 +231,7 @@ PACK_RECTS = {
 FRONT_SOURCES = {
     "eva_idle_S", "eva_idle_SE", "eva_idle_NE", "eva_idle_N",
     "eva_walkS_contact", "eva_walkS_passing", "eva_walkN_contact", "eva_walkN_passing",
+    "eva_walkSE_contact", "eva_walkSE_passing", "eva_walkNE_contact", "eva_walkNE_passing",
     "eva_aim_S", "eva_aim_SE", "eva_aim_NE", "eva_aim_N",
 }
 
@@ -584,6 +591,213 @@ def walk_cycle(contact: Image.Image, passing: Image.Image) -> list[Image.Image]:
             contact_b, recoil(contact_b, False), shifted(passing_b, 0, -1)]
 
 
+# Helmet + chest region used to lock a walk cycle to that facing's idle.
+TORSO_HIP = 0.58
+
+
+def torso_metrics(im: Image.Image, hip_frac: float = TORSO_HIP) -> dict:
+    """Helmet+chest width and anchors. Width is the max x-span in the mid-torso
+    band (35–85% of the upper 58%). helmet_cx is the midpoint of the top 45%."""
+    a = np.array(im)
+    op = a[..., 3] > 0
+    ys, xs = np.nonzero(op)
+    if ys.size == 0:
+        return {"width": 0, "cx": FW / 2.0, "helmet_cx": FW / 2.0, "y0": 0, "hip": 0, "y1": 0}
+    y0, y1 = int(ys.min()), int(ys.max())
+    hip = y0 + int((y1 - y0 + 1) * hip_frac)
+    h_reg = max(1, hip - y0)
+    mid0 = y0 + int(h_reg * 0.35)
+    mid1 = max(mid0 + 1, y0 + int(h_reg * 0.85))
+    cols = np.nonzero(op[mid0:mid1].any(axis=0))[0]
+    if cols.size:
+        width = int(cols.max() - cols.min() + 1)
+        cx = 0.5 * (float(cols.min()) + float(cols.max()))
+    else:
+        width, cx = 0, FW / 2.0
+    helm = op[y0:max(y0 + 1, y0 + int(h_reg * 0.45))]
+    hcols = np.nonzero(helm.any(axis=0))[0]
+    helmet_cx = 0.5 * (float(hcols.min()) + float(hcols.max())) if hcols.size else cx
+    return {"width": width, "cx": cx, "helmet_cx": helmet_cx, "y0": y0, "hip": hip, "y1": y1}
+
+
+def _adjust_width_columns(im: Image.Image, at: int, n: int) -> Image.Image:
+    """n>0 duplicates column `at` n times (right half shifts right, then cropped).
+    n<0 deletes |n| columns starting at `at` (right half shifts left, then padded)."""
+    a = np.array(im)
+    h, w, _ = a.shape
+    at = max(0, min(w - 1, at))
+    if n > 0:
+        col = a[:, at:at + 1]
+        mid = np.repeat(col, n, axis=1)
+        a2 = np.concatenate([a[:, :at + 1], mid, a[:, at + 1:]], axis=1)
+        a2 = a2[:, :w]
+        return Image.fromarray(a2)
+    if n < 0:
+        drop = min(-n, w - 1)
+        keep = np.ones(w, dtype=bool)
+        for i in range(drop):
+            keep[min(at + i, w - 1)] = False
+        a2 = a[:, keep]
+        pad = w - a2.shape[1]
+        if pad > 0:
+            a2 = np.concatenate([a2, np.zeros((h, pad, 4), dtype=a2.dtype)], axis=1)
+        return Image.fromarray(a2)
+    return im
+
+
+def normalize_torso_width(im: Image.Image, target_w: int) -> Image.Image:
+    st = torso_metrics(im)
+    if st["width"] == 0 or st["width"] == target_w:
+        return im
+    diff = target_w - st["width"]
+    at = int(round(st["cx"]))
+    if abs(diff) == 1:
+        return _adjust_width_columns(im, at, diff)
+    # 2px+ (E/W contact vs idle): X-only nearest scale around the torso centre.
+    scale = target_w / st["width"]
+    cx = st["cx"]
+    inv = (1.0 / scale, 0.0, cx - cx / scale, 0.0, 1.0, 0.0)
+    return im.transform((FW, FH), Image.Transform.AFFINE, inv, resample=Image.Resampling.NEAREST)
+
+
+def iround(x: float) -> int:
+    """Half-up (avoid Python banker's rounding of 0.5 to 0)."""
+    return int(np.floor(x + 0.5)) if x >= 0 else int(np.ceil(x - 0.5))
+
+
+def _extend_helmet(im: Image.Image, toward: float) -> Image.Image:
+    """Add 1px on one helmet edge so helmet_cx can land on a half-pixel target."""
+    st = torso_metrics(im)
+    a = np.array(im)
+    y0, hip = st["y0"], st["hip"]
+    h_reg = max(1, hip - y0)
+    y1h = max(y0 + 1, y0 + int(h_reg * 0.35))
+    cols = np.nonzero(a[y0:y1h, :, 3].any(axis=0))[0]
+    if cols.size == 0:
+        return im
+    if toward > 0:
+        x = int(cols.max())
+        if x + 1 < FW:
+            for y in range(y0, y1h):
+                if a[y, x, 3] > 0 and a[y, x + 1, 3] == 0:
+                    a[y, x + 1] = a[y, x]
+    else:
+        x = int(cols.min())
+        if x - 1 >= 0:
+            for y in range(y0, y1h):
+                if a[y, x, 3] > 0 and a[y, x - 1, 3] == 0:
+                    a[y, x - 1] = a[y, x]
+    return Image.fromarray(a)
+
+
+def lock_torso(im: Image.Image, ref: Image.Image, bob: int = 0) -> Image.Image:
+    """Match helmet+chest width and helmet X/Y to the reference (usually idle).
+
+    Recoil bob is a +1px downward shift of the whole figure. A 1px sole may
+    clip the frame bottom; that is preferred to dropping the bob.
+    """
+    rst = torso_metrics(ref)
+    out = normalize_torso_width(im, rst["width"])
+    st = torso_metrics(out)
+    dx = iround(rst["helmet_cx"] - st["helmet_cx"])
+    if dx:
+        out = shifted(out, dx, 0)
+        st = torso_metrics(out)
+    err = rst["helmet_cx"] - st["helmet_cx"]
+    if abs(err) >= 0.4:
+        out = _extend_helmet(out, err)
+        st = torso_metrics(out)
+        dx2 = iround(rst["helmet_cx"] - st["helmet_cx"])
+        if dx2:
+            out = shifted(out, dx2, 0)
+            st = torso_metrics(out)
+    dy = iround((rst["y0"] + bob) - st["y0"])
+    if st["y0"] + dy < 0:
+        dy = -st["y0"]
+    if dy:
+        out = shifted(out, 0, dy)
+    out = g.drop_specks(out, min_size=3)
+    st = torso_metrics(out)
+    if rst["width"] > 0 and st["width"] != rst["width"]:
+        out = normalize_torso_width(out, rst["width"])
+        st = torso_metrics(out)
+        dx3 = iround(rst["helmet_cx"] - st["helmet_cx"])
+        if dx3:
+            out = shifted(out, dx3, 0)
+        out = g.drop_specks(out, min_size=3)
+    return out
+
+
+def lock_walk_cycle(frames: list[Image.Image], idle: Image.Image) -> list[Image.Image]:
+    """Lock all 6 walk frames to idle; recoil frames (1, 4) may bob 1px down."""
+    return [lock_torso(fr, idle, bob=1 if i in (1, 4) else 0) for i, fr in enumerate(frames)]
+
+
+def widen_stance(im: Image.Image, px: int = 1, split: float = 0.68) -> Image.Image:
+    """Push the left foot left and the right foot right by `px` (lower legs only)."""
+    a = np.array(im)
+    op = a[..., 3] > 0
+    ys = np.nonzero(op)[0]
+    if ys.size == 0:
+        return im
+    y0, y1 = int(ys.min()), int(ys.max())
+    cut = y0 + int((y1 - y0 + 1) * split)
+    legs = op[cut:]
+    cols = np.nonzero(legs.any(axis=0))[0]
+    if cols.size < 2:
+        return im
+    mid = range(int(cols.min()) + 1, int(cols.max()))
+    if not mid:
+        return im
+    splitx = min(mid, key=lambda x: int(legs[:, x].sum()))
+    out = a.copy()
+    left = out[cut:, :splitx].copy()
+    right = out[cut:, splitx:].copy()
+    out[cut:] = 0
+    h, w = out.shape[:2]
+
+    def paste(band: np.ndarray, xoff: int) -> None:
+        bh, bw = band.shape[:2]
+        for y in range(bh):
+            yy = cut + y
+            if not (0 <= yy < h):
+                continue
+            for x in range(bw):
+                if band[y, x, 3] == 0:
+                    continue
+                xx = x + xoff
+                if 0 <= xx < w:
+                    out[yy, xx] = band[y, x]
+
+    paste(left, -px)
+    paste(right, splitx + px)
+    return Image.fromarray(out)
+
+
+def report_torso(label: str, idle: Image.Image, frames: list[Image.Image]) -> dict:
+    """Print width / helmet_cx / y0 per walk frame vs idle; return the numbers."""
+    iref = torso_metrics(idle)
+    rows = []
+    for i, fr in enumerate(frames):
+        st = torso_metrics(fr)
+        rows.append(st)
+        print(f"  {label} walk{i}: w={st['width']} cx={st['cx']:.1f} "
+              f"hcx={st['helmet_cx']:.1f} y0={st['y0']} "
+              f"(idle w={iref['width']} hcx={iref['helmet_cx']:.1f} y0={iref['y0']})")
+    widths = [r["width"] for r in rows]
+    hcx = [r["helmet_cx"] for r in rows]
+    y0s = [r["y0"] for r in rows]
+    rec = [r["y0"] for i, r in enumerate(rows) if i in (1, 4)]
+    plant = [r["y0"] for i, r in enumerate(rows) if i not in (1, 4)]
+    print(f"  {label} SPAN width={max(widths)-min(widths)} "
+          f"hcx={max(hcx)-min(hcx):.1f} y0={max(y0s)-min(y0s)} "
+          f"(plant y0={plant} recoil y0={rec})")
+    return {"idle": iref, "frames": rows,
+            "width_span": max(widths) - min(widths),
+            "hcx_span": max(hcx) - min(hcx),
+            "y0_span": max(y0s) - min(y0s)}
+
+
 # ------------------------------------------------------------------------- main
 
 def exaggerate_pass(contact: Image.Image, passing: Image.Image, px: int = 1) -> Image.Image:
@@ -710,6 +924,14 @@ def main() -> None:
     walk_s_p = load_pack("eva_walkS_passing")
     walk_n_c = load_pack("eva_walkN_contact")
     walk_n_p = load_pack("eva_walkN_passing")
+    walk_se_c = load_pack("eva_walkSE_contact")
+    walk_se_p = load_pack("eva_walkSE_passing")
+    walk_ne_c = load_pack("eva_walkNE_contact")
+    # The NE contact painting is turned more toward east (rifle on the right).
+    # Flip it so the rifle and pack sit on the same side as idle NE and the
+    # passing painting; torso lock then matches idle NE.
+    walk_ne_c = walk_ne_c.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    walk_ne_p = load_pack("eva_walkNE_passing")
     reload_e = band_boost(gunmetal_pack(load("eva_act_reloadE"), PACK_RECTS["eva_act_reloadE"]), ACTION_H, band_min_px("eva_act_reloadE"))
     # Per-direction aim paintings (A-03c). E is the fire painting. Flashes are stripped.
     def prep(name: str, cut: Image.Image, h: int) -> Image.Image:
@@ -738,6 +960,10 @@ def main() -> None:
     passing_s = exaggerate_pass(stride_s, passing_s)
     stride_n = frame_from(fit_height(walk_n_c, STAND_H))
     passing_n = frame_from(fit_height(walk_n_p, STAND_H))
+    stride_se = frame_from(fit_height(walk_se_c, STAND_H))
+    passing_se = frame_from(fit_height(walk_se_p, STAND_H))
+    stride_ne = frame_from(fit_height(walk_ne_c, STAND_H))
+    passing_ne = frame_from(fit_height(walk_ne_p, STAND_H))
     reload_pose_e = frame_from(e.reduce(reload_e, ACTION_H / reload_e.height))
     aim_raw: list[Image.Image] = [None] * 8  # type: ignore[list-item]
     for d, cut in aim_cut.items():
@@ -754,7 +980,12 @@ def main() -> None:
     stride_e, passing_e, reload_pose_e = grade(stride_e), grade(passing_e), grade(reload_pose_e)
     stride_s, passing_s = grade(stride_s), grade(passing_s)
     stride_n, passing_n = grade(stride_n), grade(passing_n)
-    keys = idle_raw + aim_raw + down_raw + [stride_e, passing_e, stride_s, passing_s, stride_n, passing_n, reload_pose_e]
+    stride_se, passing_se = grade(stride_se), grade(passing_se)
+    stride_ne, passing_ne = grade(stride_ne), grade(passing_ne)
+    keys = idle_raw + aim_raw + down_raw + [
+        stride_e, passing_e, stride_s, passing_s, stride_n, passing_n,
+        stride_se, passing_se, stride_ne, passing_ne, reload_pose_e,
+    ]
     pal = e.build_palette(keys, 24)
     ramp_fixed = np.array([c for _, c in SUIT_RAMP], np.uint8)
     pal = np.vstack([pal, ramp_fixed,
@@ -766,28 +997,46 @@ def main() -> None:
     passing_q = finish(passing_e, pal)
     stride_sq, passing_sq = finish(stride_s, pal), finish(passing_s, pal)
     stride_nq, passing_nq = finish(stride_n, pal), finish(passing_n, pal)
+    stride_seq, passing_seq = finish(stride_se, pal), finish(passing_se, pal)
+    stride_neq, passing_neq = finish(stride_ne, pal), finish(passing_ne, pal)
     reload_q = finish(reload_pose_e, pal)
+    # A-03f: lengthen the short S contact stride by 1px before building the cycle.
+    stride_sq = widen_stance(stride_sq, 1)
 
     rows: list[list[Image.Image]] = []
     rows.append(idle)
-    # Walk: painted contact + passing for E/W and S/N (with leg-swapped counterparts);
-    # diagonals still lift a foot over that direction's idle.
-    walk_e = walk_cycle(stride_q, passing_q)
-    walk_s = walk_cycle(stride_sq, passing_sq)
-    walk_n = walk_cycle(stride_nq, passing_nq)
+    # Walk: painted 6-frame cycles for S, SE, E, NE, N; W/SW/NW are mirrors.
+    # Each cycle is torso-locked to that facing's idle (1px bob on recoil).
+    walk_e = lock_walk_cycle(walk_cycle(stride_q, passing_q), idle[2])
+    walk_s = lock_walk_cycle(walk_cycle(stride_sq, passing_sq), idle[0])
+    walk_n = lock_walk_cycle(walk_cycle(stride_nq, passing_nq), idle[4])
+    walk_se = lock_walk_cycle(walk_cycle(stride_seq, passing_seq), idle[1])
+    walk_ne = lock_walk_cycle(walk_cycle(stride_neq, passing_neq), idle[3])
+    print("torso lock AFTER:")
+    report_torso("S", idle[0], walk_s)
+    report_torso("SE", idle[1], walk_se)
+    report_torso("E", idle[2], walk_e)
+    report_torso("NE", idle[3], walk_ne)
+    report_torso("N", idle[4], walk_n)
     for i in range(6):
         row = []
         for c in range(8):
-            if c == 2:
-                row.append(walk_e[i])
-            elif c == 6:
-                row.append(g.mirror(walk_e[i]))
-            elif c == 0:
+            if c == 0:
                 row.append(walk_s[i])
+            elif c == 1:
+                row.append(walk_se[i])
+            elif c == 2:
+                row.append(walk_e[i])
+            elif c == 3:
+                row.append(walk_ne[i])
             elif c == 4:
                 row.append(walk_n[i])
+            elif c == 5:
+                row.append(g.mirror(walk_ne[i]))
+            elif c == 6:
+                row.append(g.mirror(walk_e[i]))
             else:
-                row.append(walk_lift(idle[c], i, c))
+                row.append(g.mirror(walk_se[i]))
         rows.append(row)
     rows.append(aim)
     # Fire: 3 frames, k = 3, 2, 1 px kick, from each direction's own aim painting.
@@ -840,6 +1089,8 @@ def main() -> None:
         "art/source_ai/eva_walkE_contact.jpg", "art/source_ai/eva_walkE_passing.jpg",
         "art/source_ai/eva_walkS_contact.jpg", "art/source_ai/eva_walkS_passing.jpg",
         "art/source_ai/eva_walkN_contact.jpg", "art/source_ai/eva_walkN_passing.jpg",
+        "art/source_ai/eva_walkSE_contact.jpg", "art/source_ai/eva_walkSE_passing.jpg",
+        "art/source_ai/eva_walkNE_contact.jpg", "art/source_ai/eva_walkNE_passing.jpg",
         "art/source_ai/eva_act_fireE.jpg",
         "art/source_ai/eva_act_reloadE.jpg",
         "art/source_ai/eva_aim_S.jpg", "art/source_ai/eva_aim_SE.jpg",
@@ -847,7 +1098,7 @@ def main() -> None:
         "art/source_ai/eva_downed_headS.jpg", "art/source_ai/eva_downed_headN.jpg",
         "art/source_ai/eva_downed_headE.jpg", "art/source_ai/eva_downed_headNE.jpg",
     ]
-    s["suit"] = "cool_white_a03e"
+    s["suit"] = "cool_white_a03f"
     s["backpack"] = "gunmetal"
     s["design"] = "eva_assault_trooper"
     s["muzzle"] = muzzle
@@ -917,8 +1168,8 @@ def previews(sheet: Image.Image) -> None:
         pw, ph = 8 * FW * k, 7 * FH * k
         ba = Image.new("RGBA", (70 + 2 * pw + 24, 24 + ph), bg)
         dd = ImageDraw.Draw(ba)
-        g._label(dd, (74, 4), "BEFORE (A-03d idle + walk)")
-        g._label(dd, (70 + pw + 28, 4), "AFTER (A-03e idle + walk)")
+        g._label(dd, (74, 4), "BEFORE (A-03e idle + walk)")
+        g._label(dd, (70 + pw + 28, 4), "AFTER (A-03f idle + walk)")
         for r, n in enumerate(["idle"] + [f"walk{i}" for i in range(6)]):
             g._label(dd, (4, 24 + r * FH * k + FH - 6), n)
         ba.alpha_composite(four(old.crop((0, 0, 8 * FW, 7 * FH)), k), (70, 24))
@@ -935,10 +1186,72 @@ def previews(sheet: Image.Image) -> None:
             sn.alpha_composite(four(sheet.crop((col * FW, (1 + f) * FH, (col + 1) * FW, (2 + f) * FH))),
                                (90 + f * FW * 4, 24 + i * FH * 4))
     sn.save(PREVIEW / "sheet-walk-SN-4x.png")
+
+    def frame_of(src: Image.Image, r: int, c: int) -> Image.Image:
+        return src.crop((c * FW, r * FH, (c + 1) * FW, (r + 1) * FH))
+
+    def onion(src: Image.Image, col: int, scale: int = 8) -> Image.Image:
+        """Overlay walk 0-5: contact red, recoil grey, passing cyan."""
+        acc = np.zeros((FH, FW, 3), np.float32)
+        wsum = np.zeros((FH, FW), np.float32)
+        colors = [(255, 60, 60), (180, 180, 180), (40, 200, 255)] * 2
+        for i, colr in enumerate(colors):
+            a = np.array(frame_of(src, 1 + i, col))
+            m = a[..., 3] / 255.0
+            for ch in range(3):
+                acc[..., ch] += m * colr[ch]
+            wsum += m
+        out = np.zeros((FH, FW, 4), np.uint8)
+        for ch in range(3):
+            out[..., ch] = np.clip(acc[..., ch] / np.maximum(wsum, 0.001), 0, 255).astype(np.uint8)
+        out[..., 3] = np.clip(wsum * 255.0, 0, 255).astype(np.uint8)
+        return Image.fromarray(out).resize((FW * scale, FH * scale), Image.Resampling.NEAREST)
+
+    # S walk before/after at 8x, plus onion-skin of torso stability.
+    if BEFORE.exists():
+        olds = Image.open(BEFORE).convert("RGBA")
+        k = 8
+        ba = Image.new("RGBA", (16 + 6 * (FW * k + 8), 36 + 2 * (FH * k + 24)), bg)
+        dd = ImageDraw.Draw(ba)
+        g._label(dd, (8, 2), "S walk 0-5 BEFORE (A-03e)")
+        g._label(dd, (8, 20 + FH * k + 16), "S walk 0-5 AFTER (A-03f, torso locked)")
+        for i in range(6):
+            ba.alpha_composite(four(frame_of(olds, 1 + i, 0), k), (8 + i * (FW * k + 8), 18))
+            ba.alpha_composite(four(frame_of(sheet, 1 + i, 0), k), (8 + i * (FW * k + 8), 36 + FH * k + 16))
+        ba.save(PREVIEW / "s-walk-before-after-8x.png")
+        on = Image.new("RGBA", (24 + 2 * (FW * 8 + 24), 24 + FH * 8), bg)
+        dd = ImageDraw.Draw(on)
+        g._label(dd, (8, 2), "S onion BEFORE")
+        g._label(dd, (24 + FW * 8 + 16, 2), "S onion AFTER (contact=red passing=cyan)")
+        on.alpha_composite(onion(olds, 0), (8, 20))
+        on.alpha_composite(onion(sheet, 0), (24 + FW * 8 + 16, 20))
+        on.save(PREVIEW / "s-walk-onion-before-after-8x.png")
+
+        def cycle_gif(path: Path, cols: list[int], titles: list[str]) -> None:
+            k = 6
+            frames = []
+            for i in range(6):
+                w = 16 + len(cols) * 2 * (FW * k + 8) + 40
+                fr = Image.new("RGBA", (w, 28 + FH * k), bg)
+                dd = ImageDraw.Draw(fr)
+                g._label(dd, (8, 2), f"walk {i}   left=BEFORE (A-03e)   right=AFTER (A-03f)")
+                x = 8
+                for c, title in zip(cols, titles):
+                    g._label(dd, (x, 14), f"{title} B")
+                    fr.alpha_composite(four(frame_of(olds, 1 + i, c), k), (x, 26))
+                    x += FW * k + 8
+                    g._label(dd, (x, 14), f"{title} A")
+                    fr.alpha_composite(four(frame_of(sheet, 1 + i, c), k), (x, 26))
+                    x += FW * k + 16
+                frames.append(fr.convert("P", palette=Image.ADAPTIVE, colors=64))
+            frames[0].save(path, save_all=True, append_images=frames[1:],
+                           duration=140, loop=0, disposal=2)
+        cycle_gif(PREVIEW / "walk-S-SE-NE-before-after.gif", [0, 1, 3], ["S", "SE", "NE"])
+
     for dest in (BOX, REPO):
         dest.mkdir(parents=True, exist_ok=True)
-        for p in PREVIEW.glob("*.png"):
-            (dest / p.name).write_bytes(p.read_bytes())
+        for pth in list(PREVIEW.glob("*.png")) + list(PREVIEW.glob("*.gif")):
+            (dest / pth.name).write_bytes(pth.read_bytes())
     print("previews ->", BOX, REPO)
 
 
