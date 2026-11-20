@@ -40,6 +40,14 @@ func _ticks(w: ShipWeapons, n: int) -> void:
 		w.tick()
 
 
+## Live `rail_light.charge_sec` plus the lv1 10% mount bonus, with one spare tick.
+func _rail_charge_ticks() -> int:
+	var sec: float = float(_reg().weapon("rail_light")["charge_sec"])
+	var hz: int = maxi(1, int(_reg().ship_rules().get("tick_hz", 10)))
+	var needed: int = int(ceilf(sec * float(hz) / 1.1))
+	return needed + 1
+
+
 func test_sparrow_loadout_mounts_two_light_rails() -> void:
 	var w: ShipWeapons = _combat(_ship(), _ship("smuggler_runner"))
 	var prev: Dictionary = w.preview("rail_a", "drive")
@@ -55,8 +63,8 @@ func test_railgun_is_not_pdc_interceptable_and_hits_in_one_tick() -> void:
 	_power_guns(atk)
 	var w: ShipWeapons = _combat(atk, dfn, _rng(7))
 	assert_true(w.begin_charge("rail_a", "drive")["ok"])
-	# charge_sec 9.0 at 10 Hz with lv1 bonus 10% → 90 ticks * 1100 / 90 = 1100, clamped at 1.0 after 82 ticks?
-	_ticks(w, 90)
+	# charge_sec comes from live data (TBD); lv1 mount bonus 10%.
+	_ticks(w, _rail_charge_ticks())
 	var fired: Dictionary = w.fire("rail_a")
 	assert_true(fired["ok"], str(fired))
 	assert_true(fired["in_flight"])
@@ -176,7 +184,7 @@ func test_firing_adds_heat_and_spends_charge() -> void:
 	var w: ShipWeapons = ShipWeapons.new()
 	w.setup(_reg(), atk, dfn, heat, _heat(dfn), _rng())
 	assert_true(w.begin_charge("rail_a", "drive")["ok"])
-	_ticks(w, 90)
+	_ticks(w, _rail_charge_ticks())
 	assert_true(w.fire("rail_a")["ok"])
 	assert_eq(heat.heat_points(), 3)
 	assert_eq(int(w.state_dict()["mounts"][0]["charge_milli"]), 0)
