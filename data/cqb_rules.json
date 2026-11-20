@@ -199,6 +199,8 @@
   },
   "downed": {
     "turns_before_death": 2,
+    "first_aid_kits_per_squad": 3,
+    "revive_hp": 1,
     "applies_to": [
       "captain",
       "crew"

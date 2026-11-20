@@ -103,3 +103,11 @@ CQB_HIT_COVER,Low cover,낮은 엄폐,低い遮蔽,低掩体
 CQB_HIT_STANCE,Stance,자세,姿勢,姿态
 CQB_HIT_TRAIT,Traits,특성,特性,特性
 CQB_HIT_INJURY,Injuries,부상,負傷,伤势
+CQB_PART_HEAD,Head,머리,頭,头部
+CQB_PART_TORSO,Torso,몸통,胴体,躯干
+CQB_PART_LEFT_ARM,Left arm,왼팔,左腕,左臂
+CQB_PART_RIGHT_ARM,Right arm,오른팔,右腕,右臂
+CQB_PART_LEFT_LEG,Left leg,왼다리,左脚,左腿
+CQB_PART_RIGHT_LEG,Right leg,오른다리,右脚,右腿
+CQB_INJURY_BLEED,Bleeding,출혈,出血,流血
+CQB_INJURY_FRACTURE,Fracture,골절,骨折,骨折

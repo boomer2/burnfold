@@ -159,7 +159,7 @@
 | body_parts | 6개(head, torso, left/right_arm, left/right_leg): `hit_weight`, `injury` 효과 | 부위 6개 확정(9장), 수치 TBD |
 | injuries | `types` [bleed, fracture], `chance_pct_per_damage`, `bleed_hp_per_turn` | M1 범위 2종 |
 | capture | `hp_threshold_pct` 25, `surrender_base_pct`, `restrain_ap` 2, `escape_check_pct`, `capture_only_warning_hp_pct` | TBD(25%·2AP는 기획서 값) |
-| downed | `turns_before_death` = 2 | 확정 v0.4 |
+| downed | `turns_before_death` = 2, `applies_to` [captain, crew](적은 빈사 없이 사망), `first_aid_kits_per_squad` 3, `revive_hp` 1(M1-06) | 2턴은 확정 v0.4, 나머지 TBD |
 | recall_beacon | `cost_cr` = 250 | 확정 v0.4 |
 | breach · decompression · vacuum_suit | 진입 2종, 감압 2턴, 슈트 1종 | MVP, **M3에서 사용**(Q3) |
 | zero_g · high_g_combat | 무중력, 6G 이상 | 버티컬 슬라이스 |

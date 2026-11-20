@@ -23,6 +23,9 @@ var dead: bool = false
 var ammo: int = 0                # rounds in the magazine (M1-05)
 var accuracy_trait_pct: int = 0  # sum of crew_traits effects.cqb_accuracy_pct (M1-05)
 var traits: Array[String] = []
+var injuries: Array[Dictionary] = []   # {"part", "type", "stabilized"} (M1-06)
+var downed_turn: int = -1               # turn the unit went down (M1-06), -1 when not downed
+var downed_turns_left: int = 0          # turn ends left before death while downed
 var stun: int = 0                # nonlethal damage taken; M1-07 turns it into knock-outs and surrender
 var alerted: bool = false       # enemies: woken by noise or by seeing the crew (M1-04); the AI uses it in M1-08
 
@@ -48,6 +51,7 @@ func to_dict() -> Dictionary:
 		"max_hp": max_hp, "hp": hp, "stance": stance, "ap": ap, "cell": [cell.x, cell.y],
 		"captain": captain, "target": target, "downed": downed, "restrained": restrained, "dead": dead, "alerted": alerted,
 		"ammo": ammo, "accuracy_trait_pct": accuracy_trait_pct, "traits": traits.duplicate(), "stun": stun,
+		"injuries": injuries.duplicate(true), "downed_turn": downed_turn, "downed_turns_left": downed_turns_left,
 		"move_cells_per_ap_delta": move_cells_per_ap_delta, "injury_ignores_left": injury_ignores_left,
 		"acted_this_turn": acted_this_turn, "move_left": move_left,
 	}
