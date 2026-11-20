@@ -383,6 +383,18 @@
       "source": "art/source_ai/env_v3_warship.jpg",
       "squash": 0.5,
       "style": "warship_a03b"
+    },
+    "floor_plate": {
+      "id": "floor_plate",
+      "path": "floor_plate.png",
+      "slice_w": 32,
+      "slice_h": 32,
+      "slices": 3,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai/env_v3_warship.jpg",
+      "squash": 0.5,
+      "style": "warship_a03b"
     }
   },
   "notes": "Procedural Art-00 prototype slices. Camera is fixed; object yaw is in the scene, not the camera."

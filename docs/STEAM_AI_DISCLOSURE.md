@@ -5,6 +5,7 @@ Burnfold uses **pre-generated** AI images as concept paintings only.
 - Source files and hashes: `art/source_ai/` (see the README there).
 - In-game pixels are sprite-stack sheets in `art/stack/` and 8-direction character sheets in `art/units/`, derived from those paintings (downscale, silhouette, colour sampling, palette quantize, cleanup). They are not the raw AI images.
 - A-03b (2026-11-20) added the EVA trooper set (`eva_*`, `soldier_v4_*`) and the warship mood painting `env_v3_warship.jpg`. The soldier sheet is cut, downscaled and palette-quantized from the `eva_*` paintings; the warship tiles are built voxel by voxel in `tools/gen_a03b_tileset.py` using the painting only as a colour/motif reference.
+- A-03c (2026-11-20) added per-direction aim (`eva_aim_*`) and downed (`eva_downed_head*`) paintings. The sheet is recoloured onto a fixed cool suit palette, so in-game colours are not sampled straight from the paintings.
 - The game does **not** generate images, text, or voice at runtime.
 - On the Steamworks questionnaire, answer that pre-generated AI assets were used in the art pipeline, and point to this note plus `art/source_ai/README.md`.
 - Re-check the current Steam rules before shipment. This draft is not a legal filing.

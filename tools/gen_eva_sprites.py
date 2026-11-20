@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Art-03b: rebuild the 8-direction soldier sheet from the EVA assault trooper concepts.
+"""Art-03b/03c: rebuild the 8-direction soldier sheet from the EVA assault trooper concepts.
+
+A-03c (2026-11-20): cool-white suit ramp (never skin-toned under red light), per-direction
+aim paintings (S, SE, E, NE, N; W/SW/NW mirror), per-direction downed paintings.
 
 Expanse/BSG used-future navy direction (2026-11-20). Sources are pre-generated AI
 concept paintings in art/source_ai/eva_*.jpg; nothing is generated at runtime.
@@ -27,9 +30,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "art/source_ai"
 SHEET_PATH = ROOT / "art/units/soldier.png"
 MANIFEST = ROOT / "art/units/manifest.json"
-PREVIEW = Path("/tmp/a03b-preview")
-BOX = Path("/workspace/art-dir/a03b")
-REPO = ROOT / "docs/art-direction/a03b"
+PREVIEW = Path("/tmp/a03c-preview")
+BOX = Path("/workspace/art-dir/a03c")
+REPO = ROOT / "docs/art-direction/a03c"
 
 FW, FH = 48, 40
 DIRS = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"]
@@ -188,20 +191,61 @@ def lamp(im: Image.Image, on: bool) -> Image.Image:
 BAND_RED = (178, 44, 38)
 
 
-def grade(im: Image.Image) -> Image.Image:
-    """Lift the concepts toward a bone-white suit read on dark decks.
+# Cool suit ramp (A-03c). Luminance -> cool white / blue-grey / gunmetal. Warm mids are
+# what read as skin under the red battle-stations light, so no ramp stop is warm.
+SUIT_RAMP = [
+    (0.00, (14, 16, 22)),
+    (0.18, (34, 39, 49)),     # gunmetal joints / gaps
+    (0.34, (58, 68, 84)),
+    (0.50, (96, 110, 132)),   # blue-grey panel shade
+    (0.66, (146, 162, 184)),
+    (0.80, (196, 208, 224)),
+    (0.92, (228, 236, 246)),  # cool white
+    (1.00, (246, 250, 255)),
+]
 
-    The paintings are lit mid-grey; at 38px on a dark floor they read as khaki.
-    Lift mids (1-(1-x)^1.7), keep blacks, and push saturation so the red arm
-    bands survive quantization.
+
+def _ramp(lv: np.ndarray) -> np.ndarray:
+    xs = np.array([s for s, _ in SUIT_RAMP])
+    out = np.zeros(lv.shape + (3,), np.float32)
+    for ch in range(3):
+        out[..., ch] = np.interp(lv, xs, np.array([c[ch] for _, c in SUIT_RAMP], np.float32))
+    return out
+
+
+def grade(im: Image.Image) -> Image.Image:
+    """Map the painting onto the cool suit ramp; keep only true reds (arm bands, lamp).
+
+    The paintings are lit mid-grey with warm pouches and a visible face; at 38px under a
+    red point light those warm mids read as flesh. Everything that is not a saturated red
+    goes through SUIT_RAMP (lifted mids, kept blacks); reds snap toward BAND_RED.
     """
     a = np.array(im).astype(np.float32)
     rgb = a[..., :3] / 255.0
-    lum = rgb.mean(axis=2, keepdims=True)
-    sat = 1.35
-    rgb = np.clip(lum + (rgb - lum) * sat, 0, 1)
-    rgb = 1.0 - (1.0 - rgb) ** 1.7
-    a[..., :3] = rgb * 255.0
+    mx = rgb.max(axis=2)
+    mn = rgb.min(axis=2)
+    sat = np.where(mx > 1e-4, (mx - mn) / np.maximum(mx, 1e-4), 0.0)
+    r, g_, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    lum = 0.299 * r + 0.587 * g_ + 0.114 * b
+    # Normalise each painting's lighting (the older eva_dir/act paintings are mid-grey,
+    # the A-03c ones near white): figure p6 -> 0.10, p94 -> 0.97, then lift mids.
+    op = a[..., 3] > 0
+    if op.any():
+        lo_, hi_ = np.percentile(lum[op], 6), np.percentile(lum[op], 94)
+    else:
+        lo_, hi_ = 0.06, 0.86
+    lv = np.clip(0.10 + (lum - lo_) / max(1e-3, hi_ - lo_) * 0.87, 0, 1)
+    # Per-image gamma so the figure's median lands near 0.58: the older, gear-heavy
+    # paintings get a strong lift; the A-03c near-white ones are barely touched.
+    med = float(np.median(lv[op])) if op.any() else 0.5
+    gam = float(np.clip(np.log(0.58) / np.log(max(1e-3, min(0.99, med))), 0.45, 1.0))
+    lv = lv ** gam
+    out = _ramp(lv)
+    red = (sat > 0.42) & (r > g_ * 1.6) & (r > b * 1.6) & (r > 0.30)
+    band = np.array(BAND_RED, np.float32)
+    shade = np.clip(lum / 0.45, 0.55, 1.15)[..., None]
+    out = np.where(red[..., None], np.clip(band * shade, 0, 255), out)
+    a[..., :3] = out
     return Image.fromarray(a.astype(np.uint8))
 
 
@@ -267,13 +311,63 @@ def load(name: str) -> Image.Image:
     return e.cutout(str(SRC / f"{name}.jpg"))
 
 
+def largest_only(cut: Image.Image) -> Image.Image:
+    """Keep the biggest opaque blob (drop the rifle lying beside a downed body)."""
+    import cv2
+    a = np.array(cut)
+    m = (a[..., 3] > 0).astype(np.uint8)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+    if n <= 2:
+        return cut
+    big = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    a[lab != big, 3] = 0
+    im = Image.fromarray(a)
+    return im.crop(im.getbbox())
+
+
+# Facing -> (downed painting, extra rotation deg (clockwise on screen), mirror).
+# Rule 3 (PR #31): the head points the way the trooper faced. Separate paintings for
+# S/N/E/NE; SE is headE turned 45 deg clockwise (smallest turn); west half mirrors.
+DOWNED_MAP = {
+    "S": ("headS", 0.0, False),
+    "SE": ("headE", 45.0, False),
+    "E": ("headE", 0.0, False),
+    "NE": ("headNE", 0.0, False),
+    "N": ("headN", 0.0, False),
+    "NW": ("headNE", 0.0, True),
+    "W": ("headE", 0.0, True),
+    "SW": ("headE", 45.0, True),
+}
+DOWN_LONG = 36  # longest side of a lying body, px (standing figure is 38)
+
+
+def downed_from(cut: Image.Image, rot: float, mirror: bool) -> Image.Image:
+    src = cut
+    if rot:
+        src = src.rotate(-rot, resample=Image.Resampling.BICUBIC, expand=True)
+        src = src.crop(src.getbbox())
+    lo = e.reduce(src, DOWN_LONG / max(src.width, src.height))
+    if lo.width > FW - 2 or lo.height > FH - 3:
+        f = min((FW - 2) / lo.width, (FH - 3) / lo.height)
+        lo = e.reduce(src, f * DOWN_LONG / max(src.width, src.height))
+    fr = blank()
+    fr.alpha_composite(lo, ((FW - lo.width) // 2, FH - lo.height - 2))
+    return g.mirror(fr) if mirror else fr
+
+
 def main() -> None:
     cuts = {d: load(f"eva_dir_{d}") for d in ("S", "SE", "E", "NE", "N", "NW")}
     walk_e = load("eva_act_walkE")
-    fire_e_raw = load("eva_act_fireE")
-    fire_e, _flash = e.strip_flash(fire_e_raw)
     reload_e = load("eva_act_reloadE")
-    downed = load("eva_act_downed")
+    # Per-direction aim paintings (A-03c). E is the fire painting. Flashes are stripped.
+    aim_cut = {
+        "S": load("eva_aim_S"),
+        "SE": e.strip_flash(load("eva_aim_SE"))[0],
+        "E": e.strip_flash(load("eva_act_fireE"))[0],
+        "NE": load("eva_aim_NE"),
+        "N": load("eva_aim_N"),
+    }
+    down_cut = {k: largest_only(load(f"eva_downed_{k}")) for k in ("headS", "headN", "headE", "headNE")}
 
     # Idle, raw (unquantized) 48x40 frames.
     idle_raw: list[Image.Image] = [None] * 8  # type: ignore[list-item]
@@ -281,22 +375,30 @@ def main() -> None:
         idle_raw[DIRS.index(d)] = frame_from(fit_height(cuts[d], STAND_H))
     idle_raw[6] = g.mirror(idle_raw[2])
     idle_raw[7] = g.mirror(idle_raw[1])
-    e_scale = STAND_H / cuts["E"].height
     stride_e = frame_from(e.reduce(walk_e, STAND_H / walk_e.height))
-    aim_e = frame_from(e.reduce(fire_e, ACTION_H / fire_e.height))
     reload_pose_e = frame_from(e.reduce(reload_e, ACTION_H / reload_e.height))
-    down_scale = e_scale * 1.0
+    aim_raw: list[Image.Image] = [None] * 8  # type: ignore[list-item]
+    for d, cut in aim_cut.items():
+        aim_raw[DIRS.index(d)] = frame_from(fit_height(cut, ACTION_H))
+    aim_raw[5] = g.mirror(aim_raw[3])  # NW <- NE
+    aim_raw[6] = g.mirror(aim_raw[2])  # W <- E
+    aim_raw[7] = g.mirror(aim_raw[1])  # SW <- SE
+    down_raw = [downed_from(down_cut[DOWNED_MAP[d][0]], DOWNED_MAP[d][1], DOWNED_MAP[d][2]) for d in DIRS]
 
-    # Shared palette from all key poses plus fixed signal colours.
+    # Cool grade everything, then one shared palette plus fixed signal colours.
     idle_raw = [grade(f) for f in idle_raw]
-    stride_e, aim_e, reload_pose_e = grade(stride_e), grade(aim_e), grade(reload_pose_e)
-    keys = idle_raw + [stride_e, aim_e, reload_pose_e, grade(downed_for(downed, 2, down_scale))]
-    pal = e.build_palette(keys, 30)
-    pal = np.vstack([pal, np.array([e.OUTLINE, BAND_RED, DISTRESS_ON, DISTRESS_DIM, DISTRESS_CORE], np.uint8)])
+    aim_raw = [grade(f) for f in aim_raw]
+    down_raw = [grade(f) for f in down_raw]
+    stride_e, reload_pose_e = grade(stride_e), grade(reload_pose_e)
+    keys = idle_raw + aim_raw + down_raw + [stride_e, reload_pose_e]
+    pal = e.build_palette(keys, 24)
+    ramp_fixed = np.array([c for _, c in SUIT_RAMP], np.uint8)
+    pal = np.vstack([pal, ramp_fixed,
+                     np.array([e.OUTLINE, BAND_RED, DISTRESS_ON, DISTRESS_DIM, DISTRESS_CORE], np.uint8)])
 
     idle = [finish(f, pal) for f in idle_raw]
+    aim = [finish(f, pal) for f in aim_raw]
     stride_q = finish(stride_e, pal)
-    aim_e_q = finish(aim_e, pal)
     reload_q = finish(reload_pose_e, pal)
 
     rows: list[list[Image.Image]] = []
@@ -312,37 +414,33 @@ def main() -> None:
             else:
                 row.append(g.walk_frame(idle[c], i, KIND[c], None, amp=2))
         rows.append(row)
-    aim = list(idle)
-    aim[2] = aim_e_q
-    aim[6] = g.mirror(aim_e_q)
     rows.append(aim)
-    # Fire: 3 frames, k = 3, 2, 1 px kick.
+    # Fire: 3 frames, k = 3, 2, 1 px kick, from each direction's own aim painting.
     fire = [[recoil_frame(aim[c], c, k) for c in range(8)] for k in (3, 2, 1)]
     rows.extend(fire)
-    # Reload: 6 frames.
+    # Reload: 6 frames. E/W use the reload painting; others crouch over their aim pose
+    # (rifle stays in the hands instead of the idle carry).
     for i in range(6):
         row = []
         for c in range(8):
             if c in (2, 6):
-                base = aim_e_q
+                base = aim[2]
                 rp = reload_q
-                seq = [shifted(base, 0, 1), rp, shifted(rp, 0, 1), shifted(rp, 0, 1), rp, shifted(base, -1 if c == 2 else 1, 0)]
+                seq = [shifted(base, 0, 1), rp, shifted(rp, 0, 1), shifted(rp, 0, 1), rp, shifted(base, -1, 0)]
                 fr = seq[i]
-                if c == 6 and i < 5:
-                    fr = g.mirror(fr)
-                elif c == 6:
-                    fr = g.mirror(seq[i])
-                row.append(fr)
+                row.append(g.mirror(fr) if c == 6 else fr)
             else:
-                b = idle[c]
-                seq = [shifted(b, 0, 1), crouch(b, 0.9), crouch(b, 0.85), crouch(b, 0.85), crouch(b, 0.9), b]
+                b = aim[c]
+                seq = [shifted(b, 0, 1), crouch(b, 0.9), crouch(b, 0.85), shifted(crouch(b, 0.85), 0, 1),
+                       crouch(b, 0.9), b]
                 row.append(seq[i])
         rows.append(row)
     rows.append([flinch_frame(aim[c], c, 3) for c in range(8)])
     rows.append([flinch_frame(aim[c], c, 1) for c in range(8)])
-    rows.append([crouch(idle[c], 0.8) for c in range(8)])
-    rows.append([crouch(idle[c], 0.55) for c in range(8)])
-    lying = [finish(grade(downed_for(downed, c, down_scale)), pal) for c in range(8)]
+    # Kneel: wounded crouch over the aim pose.
+    rows.append([crouch(aim[c], 0.8) for c in range(8)])
+    rows.append([crouch(aim[c], 0.55) for c in range(8)])
+    lying = [finish(f, pal) for f in down_raw]
     rows.append([lamp(f, True) for f in lying])
     rows.append([lamp(breathe(f), False) for f in lying])
 
@@ -361,8 +459,13 @@ def main() -> None:
         "art/source_ai/eva_dir_S.jpg", "art/source_ai/eva_dir_SE.jpg", "art/source_ai/eva_dir_E.jpg",
         "art/source_ai/eva_dir_NE.jpg", "art/source_ai/eva_dir_N.jpg", "art/source_ai/eva_dir_NW.jpg",
         "art/source_ai/eva_act_walkE.jpg", "art/source_ai/eva_act_fireE.jpg",
-        "art/source_ai/eva_act_reloadE.jpg", "art/source_ai/eva_act_downed.jpg",
+        "art/source_ai/eva_act_reloadE.jpg",
+        "art/source_ai/eva_aim_S.jpg", "art/source_ai/eva_aim_SE.jpg",
+        "art/source_ai/eva_aim_NE.jpg", "art/source_ai/eva_aim_N.jpg",
+        "art/source_ai/eva_downed_headS.jpg", "art/source_ai/eva_downed_headN.jpg",
+        "art/source_ai/eva_downed_headE.jpg", "art/source_ai/eva_downed_headNE.jpg",
     ]
+    s["suit"] = "cool_white_a03c"
     s["design"] = "eva_assault_trooper"
     s["muzzle"] = muzzle
     s["distress_lamp"] = True
@@ -404,7 +507,8 @@ def previews(sheet: Image.Image) -> None:
     strip(list(range(11, 17)), 2, "anim-reload-E-4x.png", "E reload 0-5")
     strip([17, 18, 19, 20, 21, 22], 2, "anim-downed-E-4x.png", "E flinch, kneel, downed")
     for r, name, title in ((0, "sheet-idle-8dir-4x.png", "idle 8 dirs"),
-                           (21, "sheet-downed-8dir-4x.png", "downed 8 dirs (lamp on)"),
+                           (21, "sheet-downed-8dir-4x.png", "downed 8 dirs (own paintings, lamp on)"),
+                           (7, "sheet-aim-8dir-4x.png", "aim 8 dirs (own paintings S SE E NE N; W SW NW mirror)"),
                            (8, "sheet-fire0-8dir-4x.png", "fire0 8 dirs")):
         im = Image.new("RGBA", (8 + 8 * FW * 4, FH * 4 + 24), bg)
         dd = ImageDraw.Draw(im)

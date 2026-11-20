@@ -33,6 +33,8 @@ func _ready() -> void:
 	_light.color = Color(1.0, 0.72, 0.28)
 	_light.energy = 0.0
 	_light.texture_scale = 0.7
+	# A-03c: also light units on layer 2 (scenes may put troopers on their own light layer).
+	_light.range_item_cull_mask = 1 | 2
 	add_child(_light)
 	set_process(true)
 

@@ -2,6 +2,7 @@ extends Control
 ## Art-03 diorama: soldiers firing across cover, one reloading, one downed.
 ##   godot --path . res://game/scenes/art/a03.tscn -- --screenshot=/abs/path.png
 ##   --screenshot-scale=N  --zoom=1|0.5  --cycle-frames=N --screenshot-dir=/abs/dir
+##   --light=battle|work  (A-03c: battle = red battle-stations pools over the troopers, default)
 
 const TILE: int = 32
 const DEFAULT_SQUASH: float = 0.5
@@ -147,6 +148,12 @@ func _label(pos: Vector2, key: String) -> Label:
 	return lab
 
 
+static func _cell_hash(x: int, y: int) -> int:
+	var h: int = (x * 73856093) ^ (y * 19349663)
+	h = (h ^ (h >> 13)) * 1274126177
+	return absi(h ^ (h >> 16))
+
+
 func _squash_for(id: String) -> float:
 	var meta: Dictionary = StackSprite.sheet_meta(id)
 	if meta.has("squash"):
@@ -167,6 +174,7 @@ func _stack(id: String, pos: Vector2, with_shadow: bool = true, occluder: bool =
 func _unit(id: String, pos: Vector2) -> CharacterSprite:
 	var spr: CharacterSprite = CharacterSprite.new()
 	spr.setup(id, true)
+	spr.light_mask = UNIT_LIGHT_LAYER
 	spr.position = pos
 	spr.anim_finished.connect(_on_unit_finished.bind(spr))
 	_world.add_child(spr)
@@ -181,14 +189,32 @@ func _make_flash() -> MuzzleFlash:
 	return fx
 
 
-func _light(pos: Vector2, col: Color, energy: float, scale: float) -> void:
+## Light layers (A-03c): stacks/floor use light_mask 1, troopers use UNIT_LIGHT_LAYER.
+## Red battle-stations pools hit the troopers at RED_ON_UNITS of their energy, so a
+## white hardsuit picks up a red rim instead of turning flesh-pink.
+const UNIT_LIGHT_LAYER: int = 2
+const RED_ON_UNITS: float = 0.3
+
+
+func _light(pos: Vector2, col: Color, energy: float, scale: float, unit_factor: float = 1.0) -> void:
+	var tex: Texture2D = load("res://art/stack/light_falloff.png") as Texture2D
 	var light: PointLight2D = PointLight2D.new()
-	light.texture = load("res://art/stack/light_falloff.png") as Texture2D
+	light.texture = tex
 	light.position = pos
 	light.color = col
 	light.energy = energy
 	light.texture_scale = scale
+	light.range_item_cull_mask = 1 if unit_factor < 1.0 else (1 | UNIT_LIGHT_LAYER)
 	_world.add_child(light)
+	if unit_factor < 1.0 and unit_factor > 0.0:
+		var rim: PointLight2D = PointLight2D.new()
+		rim.texture = tex
+		rim.position = pos
+		rim.color = col
+		rim.energy = energy * unit_factor
+		rim.texture_scale = scale
+		rim.range_item_cull_mask = UNIT_LIGHT_LAYER
+		_world.add_child(rim)
 
 
 func _build_diorama() -> void:
@@ -207,12 +233,18 @@ func _build_diorama() -> void:
 	_world.add_child(plate)
 	for y: int in rows:
 		for x: int in cols:
+			# A-03c: hashed variant + quarter-turn so the deck stops reading as a checker.
+			var h: int = _cell_hash(x, y)
 			var id: String = "floor_base"
-			if (x + y) % 7 == 0:
+			if h % 5 == 0:
 				id = "floor_wear"
+			elif h % 5 == 1 or h % 5 == 2:
+				id = "floor_plate"
 			if y == 3 and (x == 4 or x == 9):
 				id = "floor_hazard"
-			_stack(id, origin + Vector2((float(x) + 0.5) * TILE, (float(y) + 0.5) * TILE), false)
+			var tile: StackSprite = _stack(id, origin + Vector2((float(x) + 0.5) * TILE, (float(y) + 0.5) * TILE), false)
+			if id != "floor_hazard":
+				tile.set_yaw(float((h / 5) % 4) * 90.0)
 	# North wall: an east-west run (yaw 0) with a wheel-lock hatch, then side walls (yaw 90).
 	# A-03b seam fix: A-03 had these yaws swapped, so the north run showed 14 edge-on
 	# segments that read as a row of pillars.
@@ -274,9 +306,16 @@ func _build_diorama() -> void:
 	sentry.play("idle")
 
 	# Battle-stations lighting: red pools, green CRT glow, one cold work light.
-	_light(origin + Vector2(2.0 * TILE, 2.0 * TILE), Color(1.0, 0.16, 0.12), 1.1, 1.8)
-	_light(origin + Vector2(12.0 * TILE, 2.4 * TILE), Color(1.0, 0.16, 0.12), 1.0, 1.7)
-	_light(origin + Vector2(7.0 * TILE, 5.6 * TILE), Color(1.0, 0.2, 0.14), 0.7, 2.0)
+	# A-03c: --light=battle (default) adds a red pool right over the firers and reloader
+	# so the suit is always checked under red; --light=work swaps it for a cold light.
+	if _arg("--light=") == "work":
+		_light(origin + Vector2(7.0 * TILE, 4.0 * TILE), Color(0.8, 0.88, 1.0), 0.55, 2.4)
+	else:
+		_light(origin + Vector2(6.0 * TILE, 4.2 * TILE), Color(1.0, 0.16, 0.12), 1.0, 2.4, RED_ON_UNITS)
+		_light(origin + Vector2(10.0 * TILE, 4.0 * TILE), Color(1.0, 0.16, 0.12), 0.9, 1.6, RED_ON_UNITS)
+	_light(origin + Vector2(2.0 * TILE, 2.0 * TILE), Color(1.0, 0.16, 0.12), 1.1, 1.8, RED_ON_UNITS)
+	_light(origin + Vector2(12.0 * TILE, 2.4 * TILE), Color(1.0, 0.16, 0.12), 1.0, 1.7, RED_ON_UNITS)
+	_light(origin + Vector2(7.0 * TILE, 5.6 * TILE), Color(1.0, 0.2, 0.14), 0.7, 2.0, RED_ON_UNITS)
 	_light(origin + Vector2(2.6 * TILE, 1.3 * TILE), Color(0.35, 1.0, 0.35), 0.45, 0.6)
 	_light(origin + Vector2(11.0 * TILE, 1.3 * TILE), Color(0.35, 1.0, 0.35), 0.40, 0.5)
 	_light(origin + Vector2(7.0 * TILE, 3.0 * TILE), Color(0.75, 0.85, 0.95), 0.30, 1.3)
