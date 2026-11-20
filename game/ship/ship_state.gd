@@ -34,6 +34,13 @@ static func from_ship(reg: DataRegistry, id: String) -> ShipState:
 	return state
 
 
+func system_def(system_id: String) -> Dictionary:
+	var defn: Variant = _defs.get(system_id, {})
+	if typeof(defn) == TYPE_DICTIONARY:
+		return defn
+	return {}
+
+
 func allocated_power() -> int:
 	var total: int = 0
 	for rid: String in rooms.keys():
