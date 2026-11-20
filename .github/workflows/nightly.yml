@@ -3,8 +3,9 @@
 # start them some minutes late under load.
 # Minutes: one job. If main has no commit in the last 26 hours the job stops after checkout (~1 billed
 # minute); otherwise validate + import + all tests + long sim (20 seeds x 1000 contracts + 100-day economy
-# + 10,000 CQB bot battles since M1-10, run 3 times for the determinism checks: 8m12s on the dev box) take
-# ~10 billed minutes. Worst case 30 nights x 11 = ~330 min/month. Manual runs: Actions -> nightly ->
+# + 10,000 CQB bot battles since M1-10, once plus a second process for the determinism check — the
+# in-process rerun was dropped 2026-11-20: ~5.5 min on the dev box) take ~6 billed minutes.
+# Worst case 30 nights x 7 = ~210 min/month. Manual runs: Actions -> nightly ->
 # Run workflow (force=true runs even without new commits).
 name: nightly
 

@@ -118,3 +118,47 @@ CQB_OUTCOME_WIPED,Squad down,분대 전멸,部隊全滅,小队全灭
 CQB_OUTCOME_EXTRACTED,Withdrew,철수,撤退,撤离
 CQB_OUTCOME_CAPTAIN_DEAD,Captain killed,함장 사망,艦長死亡,舰长阵亡
 CQB_CAPTURE_WARNING,Capture-only: this shot could kill the target.,생포 전용: 이 사격은 목표를 죽일 수 있어요.,生け捕り限定：この射撃は標的を殺すおそれ。,仅限活捉：此次射击可能击毙目标。
+CQB_TURN,Turn {turn},턴 {turn},ターン {turn},回合 {turn}
+CQB_SHIP_TIME,Ship {seconds}s,함선 {seconds}초,艦船 {seconds}秒,舰船 {seconds}秒
+CQB_SIDE_PLAYER,Your turn,아군 턴,味方ターン,我方回合
+CQB_SIDE_ENEMY,Enemy turn,적 턴,敵ターン,敌方回合
+CQB_PAUSED,Paused,일시 정지,一時停止,已暂停
+CQB_END_TURN,End turn,턴 종료,ターン終了,结束回合
+CQB_NEXT_UNIT,Next,다음,次,下一个
+CQB_PREV_UNIT,Prev,이전,前,上一个
+CQB_ACTION_MENU,Actions,행동,行動,行动
+CQB_ACTION_SHOOT,Shoot,사격,射撃,射击
+CQB_ACTION_RELOAD,Reload,재장전,再装填,装填
+CQB_ACTION_RESTRAIN,Restrain,구속,拘束,束缚
+CQB_ACTION_FIRST_AID,First aid,응급처치,応急手当,急救
+CQB_ACTION_DOOR_OPEN,Open door,문 열기,扉を開ける,开门
+CQB_ACTION_DOOR_CLOSE,Close door,문 닫기,扉を閉じる,关门
+CQB_ACTION_EXTRACT,Extract,철수,撤退,撤离
+CQB_AIM,Aim: pick a target,조준: 목표를 고르세요,照準: 目標を選ぶ,瞄准：选择目标
+CQB_HP,HP {hp}/{max_hp},HP {hp}/{max_hp},HP {hp}/{max_hp},HP {hp}/{max_hp}
+CQB_AP,AP {ap},AP {ap},AP {ap},AP {ap}
+CQB_AMMO,Ammo {ammo}/{mag},탄약 {ammo}/{mag},弾薬 {ammo}/{mag},弹药 {ammo}/{mag}
+CQB_HIT_PCT,Hit {pct}%,명중 {pct}%,命中 {pct}%,命中 {pct}%
+CQB_MOVE_COST,Move {cells} · {ap} AP,이동 {cells}칸 · {ap} AP,移動 {cells} · {ap} AP,移动 {cells}格 · {ap} AP
+CQB_ROLE_CAPTAIN,Captain,함장,船長,船长
+CQB_ROLE_CREW,Crew,대원,乗員,船员
+CQB_ICON_CAPTAIN,C,함,艦,舰
+CQB_ICON_CREW,A,대,乗,员
+CQB_ICON_ENEMY,E,적,敵,敌
+CQB_ICON_TARGET,T,표,標,标
+CQB_ICON_DOOR,D,문,扉,门
+CQB_ICON_COVER,#,엄,覆,掩
+CQB_ICON_EXIT,X,출,出,出
+CQB_ICON_GUN,G,총,銃,枪
+CQB_HINT,WASD move  Enter confirm  Esc cancel  Space end turn,WASD 이동  Enter 확인  Esc 취소  Space 턴 종료,WASD移動 Enter決定 Esc取消 Space終了,WASD移动 Enter确认 Esc取消 空格结束
+CQB_LOG_MOVE,{name} moved.,{name} 이동.,{name}が移動した。,{name}已移动。
+CQB_LOG_SHOT_HIT,{name} hit {target} ({damage}).,{name}이(가) {target}에게 {damage} 피해.,{name}が{target}に{damage}ダメージ。,{name}命中{target}（{damage}）。
+CQB_LOG_SHOT_MISS,{name} missed {target}.,{name}이(가) {target}을(를) 빗나감.,{name}は{target}を外した。,{name}未命中{target}。
+CQB_LOG_RELOAD,{name} reloaded.,{name} 재장전.,{name}が再装填した。,{name}已装填。
+CQB_LOG_DOOR,{name} used a door.,{name}이(가) 문을 조작.,{name}が扉を操作した。,{name}操作了门。
+CQB_LOG_RESTRAIN,{name} restrained the target.,{name}이(가) 구속함.,{name}が拘束した。,{name}已束缚目标。
+CQB_LOG_FIRST_AID,{name} used first aid.,{name}이(가) 응급처치.,{name}が応急手当した。,{name}进行了急救。
+CQB_LOG_END_TURN,Turn ended.,턴 종료.,ターン終了。,回合结束。
+CQB_LOG_EXTRACT,{name} extracted.,{name} 철수.,{name}が撤退した。,{name}已撤离。
+CQB_LOG_REFUSED,{name}: {reason},{name}: {reason},{name}: {reason},{name}: {reason}
+CQB_SCREEN_TITLE,{game} · {map},{game} · {map},{game} · {map},{game} · {map}

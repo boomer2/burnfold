@@ -95,6 +95,20 @@
     "value": "100",
     "version": "0.1.0-m0",
     "viewport": "640x360",
-    "window": "2560x1600"
+    "window": "2560x1600",
+    "seconds": "999",
+    "cells": "99",
+    "ap": "9",
+    "hp": "99",
+    "max_hp": "99",
+    "ammo": "99",
+    "mag": "99",
+    "target": "Annabel Okonkwo",
+    "damage": "99",
+    "reason": "not_enough_ap",
+    "outcome": "Target captured",
+    "turn": "99",
+    "game": "Burnfold",
+    "map": "Three-room freighter"
   }
 }
