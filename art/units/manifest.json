@@ -20,15 +20,51 @@
       "animations": {
         "idle": {
           "row": 0,
-          "frames": 1
+          "frames": 1,
+          "fps": 8,
+          "loop": true
         },
         "walk": {
           "row": 1,
-          "frames": 6
+          "frames": 6,
+          "fps": 8,
+          "loop": true
         },
         "aim": {
           "row": 7,
-          "frames": 1
+          "frames": 1,
+          "fps": 8,
+          "loop": true
+        },
+        "fire": {
+          "row": 8,
+          "frames": 3,
+          "fps": 12,
+          "loop": false
+        },
+        "reload": {
+          "row": 11,
+          "frames": 6,
+          "fps": 8,
+          "loop": false
+        },
+        "flinch": {
+          "row": 17,
+          "frames": 2,
+          "fps": 12,
+          "loop": false
+        },
+        "kneel": {
+          "row": 19,
+          "frames": 2,
+          "fps": 8,
+          "loop": false
+        },
+        "downed": {
+          "row": 21,
+          "frames": 2,
+          "fps": 3,
+          "loop": true
         }
       },
       "anchor": "feet",
@@ -36,8 +72,44 @@
       "sources": [
         "art/source_ai/soldier_turnaround.jpg",
         "art/source_ai/soldier_diag_SE_NE.jpg",
-        "art/source_ai/soldier_east_walk.jpg"
-      ]
+        "art/source_ai/soldier_east_walk.jpg",
+        "art/source_ai/soldier_actions_E.jpg",
+        "art/source_ai/soldier_reload_E.jpg"
+      ],
+      "muzzle": {
+        "S": [
+          -7,
+          -8
+        ],
+        "SE": [
+          0,
+          -8
+        ],
+        "E": [
+          11,
+          -30
+        ],
+        "NE": [
+          7,
+          -32
+        ],
+        "N": [
+          -5,
+          -37
+        ],
+        "NW": [
+          -8,
+          -32
+        ],
+        "W": [
+          -12,
+          -30
+        ],
+        "SW": [
+          -2,
+          -8
+        ]
+      }
     }
   }
 }
