@@ -1,7 +1,7 @@
 extends SceneTree
 ## Command line entry for the M0-13 sim runner (no window, no main scene):
 ##   godot --headless --path . -s res://game/sim/sim_cli.gd -- --mode=short [--seed=1] [--seeds=5]
-##         [--runs=50] [--days=10] [--scenario=all|contracts|economy] [--out=reports/sim/short.json]
+##         [--runs=50] [--days=10] [--matches=100] [--scenario=all|contracts|economy|cqb] [--out=reports/sim/short.json]
 ##         [--data=res://data] [--max-seconds=30] [--check-determinism]
 ## Exit codes: 0 ok, 1 bad data / failed write / time budget exceeded / nondeterminism, 2 bad arguments.
 

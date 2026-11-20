@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Headless seeded sims (M0-13). Same seed + same data => byte-identical JSON report.
-#   tools/sim.sh short     PR preset: 5 seeds x 50 contracts + 10-day economy -> reports/sim/short.json
-#   tools/sim.sh long      nightly preset: 20 seeds x 1000 contracts + 100-day economy -> reports/sim/long.json
+#   tools/sim.sh short     PR preset: 5 seeds x 50 contracts + 10-day economy + 100 CQB bot battles -> reports/sim/short.json
+#   tools/sim.sh long      nightly preset: 20 seeds x 1000 contracts + 100-day economy + 10,000 CQB bot battles -> reports/sim/long.json
 #   tools/sim.sh golden    print the summary_hash for tests/fixtures/sim_golden (after an intended sim change)
 # Every mode runs twice in-process (--check-determinism) and once more in a second process, and the two
 # report files must be byte-identical. Extra args go to the runner, e.g. tools/sim.sh long --seeds=50

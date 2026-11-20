@@ -274,6 +274,7 @@
       "target": 40
     },
     "max_actions_per_unit": 6,
+    "patrol_ap_per_turn": 1,
     "score_line_of_fire": 1000,
     "score_cover": {
       "aggressive": 100,
@@ -282,5 +283,46 @@
     },
     "score_per_cell_off_range": 10,
     "time_budget_ms_per_unit": 50
+  },
+  "bot_sim": {
+    "note": "M1-10 CQB bot sim (tools/sim.sh scenario cqb). Threat tiers x squad threat_budget_pct; tuning TBD.",
+    "map": "m1_three_rooms",
+    "contract": "dead_or_alive",
+    "max_turns": 30,
+    "threat_tiers": [
+      {
+        "id": "low",
+        "base_budget": 40
+      },
+      {
+        "id": "standard",
+        "base_budget": 60
+      },
+      {
+        "id": "high",
+        "base_budget": 80
+      },
+      {
+        "id": "extreme",
+        "base_budget": 100
+      }
+    ],
+    "elite_extra_enemy": "turgan_bruiser",
+    "patrol_points_per_enemy": 2,
+    "captain_weapon": "stun_pistol",
+    "crew_weapons": [
+      "carbine",
+      "pistol",
+      "shotgun"
+    ],
+    "bot": {
+      "min_shot_pct": 20,
+      "lethal_on_target_within_exit_cells": 4,
+      "max_actions_per_unit": 8,
+      "position_profile": "cautious",
+      "captain_follow_cells": 2,
+      "give_up_turn": 20
+    },
+    "balance_gap_limit_permille": 100
   }
 }

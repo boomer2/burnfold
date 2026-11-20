@@ -57,7 +57,8 @@
     "blocks_sight": [
       "wall",
       "door"
-    ]
+    ],
+    "door_start_state": "closed"
   },
   "movement": {
     "diagonal": true,
@@ -121,7 +122,8 @@
   "noise": {
     "shot_rooms": 1,
     "explosion_rooms": 2,
-    "door_rooms": 0
+    "door_rooms": 0,
+    "closed_door_blocks": true
   },
   "accuracy": {
     "min_pct": 5,
@@ -193,10 +195,14 @@
     "surrender_base_pct": 20,
     "restrain_ap": 2,
     "escape_check_pct": 30,
+    "surrender_low_hp_bonus_pct": 30,
+    "surrender_per_adjacent_pct": 15,
     "capture_only_warning_hp_pct": 40
   },
   "downed": {
     "turns_before_death": 2,
+    "first_aid_kits_per_squad": 3,
+    "revive_hp": 1,
     "applies_to": [
       "captain",
       "crew"
@@ -259,5 +265,64 @@
     "threshold_g": 6,
     "move_ap_add": 1,
     "accuracy_pct": -15
+  },
+  "ai": {
+    "note": "M1-08 basic enemy AI. Integer scores; tuning TBD.",
+    "min_hit_pct": {
+      "aggressive": 25,
+      "cautious": 45,
+      "target": 40
+    },
+    "max_actions_per_unit": 6,
+    "patrol_ap_per_turn": 1,
+    "score_line_of_fire": 1000,
+    "score_cover": {
+      "aggressive": 100,
+      "cautious": 400,
+      "target": 400
+    },
+    "score_per_cell_off_range": 10,
+    "time_budget_ms_per_unit": 50
+  },
+  "bot_sim": {
+    "note": "M1-10 CQB bot sim (tools/sim.sh scenario cqb). Threat tiers x squad threat_budget_pct; tuning TBD.",
+    "map": "m1_three_rooms",
+    "contract": "dead_or_alive",
+    "max_turns": 30,
+    "threat_tiers": [
+      {
+        "id": "low",
+        "base_budget": 40
+      },
+      {
+        "id": "standard",
+        "base_budget": 60
+      },
+      {
+        "id": "high",
+        "base_budget": 80
+      },
+      {
+        "id": "extreme",
+        "base_budget": 100
+      }
+    ],
+    "elite_extra_enemy": "turgan_bruiser",
+    "patrol_points_per_enemy": 2,
+    "captain_weapon": "stun_pistol",
+    "crew_weapons": [
+      "carbine",
+      "pistol",
+      "shotgun"
+    ],
+    "bot": {
+      "min_shot_pct": 20,
+      "lethal_on_target_within_exit_cells": 4,
+      "max_actions_per_unit": 8,
+      "position_profile": "cautious",
+      "captain_follow_cells": 2,
+      "give_up_turn": 20
+    },
+    "balance_gap_limit_permille": 100
   }
 }

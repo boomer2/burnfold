@@ -10,10 +10,14 @@ const _KEY_CELLS: int = 4096  # > width * height of any allowed map (40 x 22)
 ## Shortest path from `from` to `to`, excluding `from`, including `to`. Cells in `blocked` (other units)
 ## cannot be entered. Returns [] when `to` is unreachable, blocked, or equal to `from`.
 @warning_ignore("integer_division")
-static func find_path(grid: CqbGrid, from: Vector2i, to: Vector2i, blocked: Array[Vector2i] = []) -> Array[Vector2i]:
+## `doors_open` (M1-10, AI and sim bot routes): plan as if every closed door that is not stuck were open.
+static func find_path(grid: CqbGrid, from: Vector2i, to: Vector2i, blocked: Array[Vector2i] = [],
+		doors_open: bool = false) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	if from == to or not grid.is_walkable(to) or to in blocked:
+	var reachable_to: bool = grid.is_walkable(to) or (doors_open and grid.kind_at(to) == CqbGrid.Kind.DOOR and not grid.is_door_stuck(to))
+	if from == to or not reachable_to or to in blocked:
 		return out
+	var table: Array[PackedInt32Array] = grid.neighbor_table_doors_open() if doors_open else grid.neighbor_table()
 	var w: int = grid.width
 	var n_cells: int = w * grid.height
 	var start: int = from.y * w + from.x
@@ -30,7 +34,6 @@ static func find_path(grid: CqbGrid, from: Vector2i, to: Vector2i, blocked: Arra
 		if grid.in_bounds(b):
 			closed[b.y * w + b.x] = 1
 	g_cost[start] = 0
-	var table: Array[PackedInt32Array] = grid.neighbor_table()
 	var heap: Array[int] = []
 	var h0: int = _h(from, to)
 	_push(heap, _key(h0, h0, start))
@@ -62,23 +65,30 @@ static func find_path(grid: CqbGrid, from: Vector2i, to: Vector2i, blocked: Arra
 
 ## Cells reachable from `from` within `max_cells` steps -> step count (from itself excluded).
 ## Breadth-first in DIRS order; used for move-range previews.
+@warning_ignore("integer_division")
 static func reachable(grid: CqbGrid, from: Vector2i, max_cells: int, blocked: Array[Vector2i] = []) -> Dictionary:
-	var dist: Dictionary = {from: 0}
-	var frontier: Array[Vector2i] = [from]
-	var block: Dictionary = {}
+	var w: int = grid.width
+	var table: Array[PackedInt32Array] = grid.neighbor_table()
+	var seen: PackedByteArray = PackedByteArray()
+	seen.resize(w * grid.height)
 	for b: Vector2i in blocked:
-		block[b] = true
+		if grid.in_bounds(b):
+			seen[b.y * w + b.x] = 1
+	var start: int = from.y * w + from.x
+	seen[start] = 1
+	var dist: Dictionary = {}
+	var frontier: PackedInt32Array = PackedInt32Array([start])
 	for step: int in range(1, max_cells + 1):
-		var next: Array[Vector2i] = []
-		for c: Vector2i in frontier:
-			for n: Vector2i in grid.neighbors(c):
-				if not dist.has(n) and not block.has(n):
-					dist[n] = step
+		var next: PackedInt32Array = PackedInt32Array()
+		for c: int in frontier:
+			for n: int in table[c]:
+				if seen[n] == 0:
+					seen[n] = 1
+					dist[Vector2i(n % w, n / w)] = step
 					next.append(n)
 		frontier = next
 		if frontier.is_empty():
 			break
-	dist.erase(from)
 	return dist
 
 

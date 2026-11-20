@@ -2,8 +2,9 @@
 # Schedule: 18:00 UTC = 03:00 Asia/Tokyo/Seoul. Scheduled runs use the default branch (main); GitHub may
 # start them some minutes late under load.
 # Minutes: one job. If main has no commit in the last 26 hours the job stops after checkout (~1 billed
-# minute); otherwise validate + import + all tests + long sim (20 seeds x 1000 contracts + 100-day economy)
-# take ~2-3 billed minutes. Worst case 30 nights x 3 = ~90 min/month. Manual runs: Actions -> nightly ->
+# minute); otherwise validate + import + all tests + long sim (20 seeds x 1000 contracts + 100-day economy
+# + 10,000 CQB bot battles since M1-10, run 3 times for the determinism checks: 8m12s on the dev box) take
+# ~10 billed minutes. Worst case 30 nights x 11 = ~330 min/month. Manual runs: Actions -> nightly ->
 # Run workflow (force=true runs even without new commits).
 name: nightly
 
@@ -73,7 +74,7 @@ jobs:
       - name: GUT unit tests (main after merges)
         if: steps.gate.outputs.run == 'true'
         run: GODOT="$HOME/godot/godot" tools/run_tests.sh
-      - name: Long sim (determinism checked)
+      - name: Long sim (contracts + economy + 10,000 CQB bot battles, determinism checked)
         if: steps.gate.outputs.run == 'true'
         env:
           SEEDS: ${{ inputs.seeds || '20' }}

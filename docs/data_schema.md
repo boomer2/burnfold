@@ -160,7 +160,8 @@
 | injuries | `types` [bleed, fracture], `chance_pct_per_damage`, `bleed_hp_per_turn` | M1 범위 2종 |
 | capture | `hp_threshold_pct` 25(기절: HP - 기절 피해 ≤ 최대 HP의 25%), `surrender_base_pct`, `surrender_low_hp_bonus_pct`·`surrender_per_adjacent_pct`(M1-07), `restrain_ap` 2, `escape_check_pct`, `capture_only_warning_hp_pct` | TBD(25%·2AP는 기획서 값) |
 | downed | `turns_before_death` = 2, `applies_to` [captain, crew](적은 빈사 없이 사망), `first_aid_kits_per_squad` 3, `revive_hp` 1(M1-06) | 2턴은 확정 v0.4, 나머지 TBD |
-| ai (M1-08, 선택) | `min_hit_pct` {aggressive 25, cautious 45, target 40}(이 이상이면 사격), `max_actions_per_unit` 6, `score_line_of_fire` 1000, `score_cover` {aggressive 100, cautious 400, target 400}, `score_per_cell_off_range` 10(무기 최적 거리에서 벗어난 칸당 감점), `time_budget_ms_per_unit` 50 | TBD |
+| ai (M1-08, 선택) | `min_hit_pct` {aggressive 25, cautious 45, target 40}(이 이상이면 사격), `max_actions_per_unit` 6, `patrol_ap_per_turn` 1(M1-10: 순찰은 턴당 1AP만 걷기), `score_line_of_fire` 1000, `score_cover` {aggressive 100, cautious 400, target 400}, `score_per_cell_off_range` 10(무기 최적 거리에서 벗어난 칸당 감점), `time_budget_ms_per_unit` 50 | TBD |
+| bot_sim (M1-10, 선택) | `map` m1_three_rooms, `contract` dead_or_alive, `max_turns` 30(넘으면 timeout), `threat_tiers` [low 40, standard 60, high 80, extreme 100](적 예산 = 기본 예산 × `squad.threat_budget_pct`[인원] / 100), `elite_extra_enemy` turgan_bruiser(4인 추가 정예), `patrol_points_per_enemy` 2, `captain_weapon` stun_pistol, `crew_weapons` [carbine, pistol, shotgun], `bot` {`min_shot_pct` 20, `lethal_on_target_within_exit_cells` 4, `max_actions_per_unit` 8, `position_profile` cautious, `captain_follow_cells` 2, `give_up_turn` 20}, `balance_gap_limit_permille` 100(표시만) | TBD |
 | recall_beacon | `cost_cr` = 250 | 확정 v0.4 |
 | breach · decompression · vacuum_suit | 진입 2종, 감압 2턴, 슈트 1종 | MVP, **M3에서 사용**(Q3) |
 | zero_g · high_g_combat | 무중력, 6G 이상 | 버티컬 슬라이스 |
