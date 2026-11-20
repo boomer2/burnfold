@@ -195,6 +195,8 @@
     "surrender_base_pct": 20,
     "restrain_ap": 2,
     "escape_check_pct": 30,
+    "surrender_low_hp_bonus_pct": 30,
+    "surrender_per_adjacent_pct": 15,
     "capture_only_warning_hp_pct": 40
   },
   "downed": {

@@ -17,12 +17,18 @@ var setup: Dictionary = {}          # {"map", "seed", "squad"}: everything repla
 var units: Array[CqbUnit] = []       # player crew first (setup order), then enemies (map spawn order)
 var turn: int = 1
 var side_to_act: int = CqbUnit.Side.PLAYER
-var over: bool = false              # set by the win/lose rules in M1-07
+var over: bool = false              # true once `result` is set
 var action_log: Array[Dictionary] = []
 var field_command_uses_left: int = 0
-var result: String = ""             # "" while running; "captain_dead" (M1-06). M1-07 adds the other outcomes
+## "" while running, then one of OUTCOMES (M1-06/M1-07). result_dict() is the battle report.
+var result: String = ""
+var contract: String = "dead_or_alive"   # contracts.json id; capture_only turns on the lethal-shot warning
+var flags: Dictionary = {"direct_arrest": false}
 var first_aid_kits: int = 0          # shared by the player's squad (data downed.first_aid_kits_per_squad)
 var blackout: bool = false          # power out: vision drops to vision.blackout_range_cells (M3 links it to the ship)
+
+const OUTCOMES: Array[String] = ["captured", "killed", "escaped", "wiped", "extracted", "captain_dead"]
+const CONTRACTS: Array[String] = ["capture_only", "dead_or_alive", "kill_only"]
 
 var _by_id: Dictionary = {}          # id -> CqbUnit
 var _weapons: Dictionary = {}        # cqb_weapons id -> definition (only the ones in this battle)
@@ -34,9 +40,13 @@ var _squad_size: int = 0
 
 ## Builds a battle from data. squad: Array of {"id", "species", "weapon", "captain"(optional)} for the
 ## player's crew, placed on the map's player spawns in order. Returns null and push_errors on bad input.
-static func create(reg: DataRegistry, map_id: String, seed_value: int, squad: Array) -> CqbBattle:
+## options: {"contract": contracts id (default dead_or_alive)}.
+static func create(reg: DataRegistry, map_id: String, seed_value: int, squad: Array, options: Dictionary = {}) -> CqbBattle:
 	var b: CqbBattle = CqbBattle.new()
-	var err: String = b._setup(reg, {"map": map_id, "seed": seed_value, "squad": squad.duplicate(true)})
+	var setup_value: Dictionary = {"map": map_id, "seed": seed_value, "squad": squad.duplicate(true)}
+	for k: String in options:
+		setup_value[k] = options[k]
+	var err: String = b._setup(reg, setup_value)
 	if err != "":
 		push_error("CqbBattle: " + err)
 		return null
@@ -45,8 +55,11 @@ static func create(reg: DataRegistry, map_id: String, seed_value: int, squad: Ar
 
 ## Rebuilds a battle from its setup and replays an action log. Returns null if any logged action is refused.
 static func replay(reg: DataRegistry, setup_value: Dictionary, log: Array) -> CqbBattle:
+	var opts: Dictionary = setup_value.duplicate(true)
+	for k: String in ["map", "seed", "squad"]:
+		opts.erase(k)
 	var b: CqbBattle = create(reg, str(setup_value.get("map", "")), int(setup_value.get("seed", 0)),
-			setup_value.get("squad", []) as Array)
+			setup_value.get("squad", []) as Array, opts)
 	if b == null:
 		return null
 	for i: int in log.size():
@@ -72,6 +85,9 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 	if grid == null:
 		return "map '%s' did not load" % setup["map"]
 	rng = SeededRng.new(int(setup["seed"]))
+	contract = str(setup.get("contract", "dead_or_alive"))
+	if not CONTRACTS.has(contract):
+		return "unknown contract '%s'" % contract
 	time = GameTime.new()
 	if not time.configure(rules):
 		return "time rules missing"
@@ -280,6 +296,10 @@ func _apply(a: Dictionary) -> Dictionary:
 			return _do_reload(u)
 		CqbAction.FIRST_AID:
 			return _do_first_aid(u, str(a.get("target", "")))
+		CqbAction.RESTRAIN:
+			return _do_restrain(u, str(a.get("target", "")))
+		CqbAction.EXTRACT:
+			return _do_extract(u)
 	return _refuse(CqbAction.R_UNKNOWN_KIND)
 
 
@@ -312,11 +332,15 @@ func _do_move(u: CqbUnit, to: Vector2i) -> Dictionary:
 	if not p["ok"]:
 		return _refuse(str(p["reason"]))
 	var cost: int = int(p["ap_cost"])
+	var from: Vector2i = u.cell
 	u.move_left = u.move_left + cost * cells_per_ap(u) - int(p["cells"])
 	u.ap -= cost
 	u.cell = to
 	u.acted_this_turn = true
-	return {"ok": true, "reason": "", "ap_spent": cost, "path": p["path"]}
+	var res: Dictionary = {"ok": true, "reason": "", "ap_spent": cost, "path": p["path"]}
+	_follow_escort(u, from, p["path"] as Array[Vector2i])
+	_check_exit(u)
+	return res
 
 
 func _do_door(u: CqbUnit, at: Vector2i, open: bool) -> Dictionary:
@@ -369,6 +393,7 @@ func _end_side() -> Dictionary:
 	var secs: float = time.step_cqb_turn()
 	var ended: int = turn
 	_count_down_downed(ended, res)
+	_check_wiped()
 	turn += 1
 	_begin_side(CqbUnit.Side.PLAYER, res)
 	res["turn_ended"] = ended
@@ -390,6 +415,8 @@ func _begin_side(side: int, res: Dictionary = {}) -> void:
 				res["bled"][u.id] = bleed
 			if u.hp == 0:
 				_on_zero_hp(u, res)
+	if side == CqbUnit.Side.ENEMY and not over:
+		_capture_checks(res)
 	for u: CqbUnit in units:
 		u.acted_this_turn = false
 		u.move_left = 0
@@ -442,6 +469,8 @@ func preview_shot(shooter_id: String, target_id: String) -> Dictionary:
 	res.merge(hc, true)
 	res["distance"] = d
 	res["cover"] = cover
+	res["capture_warning"] = contract == "capture_only" and t.target and not bool(w["nonlethal"]) \
+			and CqbCapture.warning(t.hp, t.max_hp, rules["capture"])
 	var reason: String = _shot_blocker(u, t, w, d)
 	res["reason"] = reason
 	res["ok"] = reason == ""
@@ -493,8 +522,13 @@ func _apply_hit(t: CqbUnit, res: Dictionary) -> void:
 	res["injury"] = {}
 	res["injury_ignored"] = false
 	res["downed_units"] = [] as Array[String]
+	res["knocked_out"] = false
 	if res["nonlethal"]:
 		t.stun += dmg
+		if not t.knocked_out and CqbCapture.knocked_out(t.hp, t.stun, t.max_hp, rules["capture"]):
+			t.knocked_out = true
+			t.ap = 0
+			res["knocked_out"] = true
 		return
 	if t.downed:
 		_kill(t, res)
@@ -513,6 +547,192 @@ func _apply_hit(t: CqbUnit, res: Dictionary) -> void:
 	var inj: Dictionary = {"part": str(res["part"]), "type": kind, "stabilized": false}
 	t.injuries.append(inj)
 	res["injury"] = inj.duplicate()
+
+
+## --- Capture, surrender, escort, outcomes (M1-07) ---
+
+## Conscious crew members next to `u` (Chebyshev 1).
+func adjacent_crew(u: CqbUnit) -> int:
+	var n: int = 0
+	for m: CqbUnit in units:
+		if m.side == CqbUnit.Side.PLAYER and m.can_act() and CqbVision.distance(m.cell, u.cell) == 1:
+			n += 1
+	return n
+
+
+## True if any conscious crew member can see `u` (surrender needs someone pointing a gun at it).
+func crew_sees(u: CqbUnit) -> bool:
+	for m: CqbUnit in units:
+		if m.side == CqbUnit.Side.PLAYER and m.can_act() and CqbVision.can_see(grid, m.cell, u.cell, vision_range(m)):
+			return true
+	return false
+
+
+## Start of the enemy side: restrained targets left alone try to slip free, then seen targets may surrender.
+func _capture_checks(res: Dictionary) -> void:
+	var cap: Dictionary = rules["capture"]
+	for u: CqbUnit in units:
+		if u.side != CqbUnit.Side.ENEMY or u.dead or not u.restrained or u.knocked_out:
+			continue
+		if adjacent_crew(u) > 0:
+			continue
+		if rng.int_range("cqb", 1, 100) <= int(cap["escape_check_pct"]):
+			u.restrained = false
+			u.surrendered = false
+			u.alerted = true
+			_drop_escort_of(u)
+			if res.has("bled"):
+				res["slipped_free"] = (res.get("slipped_free", []) as Array) + [u.id]
+	for u: CqbUnit in units:
+		if u.side != CqbUnit.Side.ENEMY or not u.target or not u.can_act() or not u.alerted or not crew_sees(u):
+			continue
+		var ch: Dictionary = CqbCapture.surrender_chance(u.hp, u.max_hp, adjacent_crew(u), cap)
+		if rng.int_range("cqb", 1, 100) <= int(ch["pct"]):
+			u.surrendered = true
+			u.ap = 0
+			if res.has("bled"):
+				res["surrendered"] = (res.get("surrendered", []) as Array) + [u.id]
+
+
+## Restrain (capture.restrain_ap AP, adjacent, an interacting stance) a knocked-out or surrendered enemy.
+## The restrainer becomes its escort. Taking over an unescorted restrained unit costs action_costs.interact.
+func _do_restrain(u: CqbUnit, target_id: String) -> Dictionary:
+	var t: CqbUnit = unit(target_id)
+	if t == null or t.dead or t.side == u.side:
+		return _refuse(CqbAction.R_BAD_TARGET)
+	if CqbVision.distance(u.cell, t.cell) != 1:
+		return _refuse(CqbAction.R_NOT_ADJACENT)
+	if not bool(stance_def(u.stance)["allows_interact"]):
+		return _refuse(CqbAction.R_STANCE_FORBIDS)
+	if u.escorting != "":
+		return _refuse(CqbAction.R_BUSY_ESCORTING)
+	var cost: int = int(rules["capture"]["restrain_ap"])
+	if t.restrained:
+		if t.escorted_by != "":
+			return _refuse(CqbAction.R_ALREADY_ESCORTED)
+		cost = int(rules["action_costs"]["interact"])
+	elif not t.knocked_out and not t.surrendered:
+		return _refuse(CqbAction.R_NOT_SUBDUED)
+	if cost > u.ap:
+		return _refuse(CqbAction.R_NOT_ENOUGH_AP)
+	u.ap -= cost
+	u.acted_this_turn = true
+	t.restrained = true
+	t.escorted_by = u.id
+	u.escorting = t.id
+	if u.captain and t.target:
+		flags["direct_arrest"] = true
+	return {"ok": true, "reason": "", "ap_spent": cost}
+
+
+## A restrained unit walks behind its escort: it takes the cell the escort passed through last
+## (the escort's old cell after a one-step move). That cell is always free and next to the escort.
+func _follow_escort(u: CqbUnit, from: Vector2i, path: Array[Vector2i]) -> void:
+	if u.escorting == "":
+		return
+	var t: CqbUnit = unit(u.escorting)
+	if t == null or t.dead or not t.restrained:
+		return
+	var dest: Vector2i = path[path.size() - 2] if path.size() >= 2 else from
+	if dest != t.cell:
+		t.cell = dest
+
+
+func _drop_escort(u: CqbUnit) -> void:
+	if u.escorting != "":
+		var t: CqbUnit = unit(u.escorting)
+		if t != null:
+			t.escorted_by = ""
+		u.escorting = ""
+
+
+func _drop_escort_of(t: CqbUnit) -> void:
+	if t.escorted_by != "":
+		var e: CqbUnit = unit(t.escorted_by)
+		if e != null:
+			e.escorting = ""
+		t.escorted_by = ""
+
+
+## Exit rules: an escort reaching an exit with the bounty target -> captured; the target itself reaching an
+## exit free -> escaped.
+func _check_exit(u: CqbUnit) -> void:
+	if not grid.is_exit(u.cell):
+		return
+	if u.side == CqbUnit.Side.PLAYER and u.escorting != "" and unit(u.escorting).target:
+		_finish("captured")
+	elif u.side == CqbUnit.Side.ENEMY and u.target and not u.restrained:
+		_finish("escaped")
+
+
+## Leave without the target: the acting unit must stand on an exit. Crew farther than 1 cell from every exit
+## are left behind (listed in the report).
+func _do_extract(u: CqbUnit) -> Dictionary:
+	if u.side != CqbUnit.Side.PLAYER or not grid.is_exit(u.cell):
+		return _refuse(CqbAction.R_NOT_AT_EXIT)
+	_finish("extracted")
+	return {"ok": true, "reason": "", "ap_spent": 0, "left_behind": left_behind()}
+
+
+func exit_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for y: int in grid.height:
+		for x: int in grid.width:
+			if grid.is_exit(Vector2i(x, y)):
+				out.append(Vector2i(x, y))
+	return out
+
+
+func left_behind() -> Array[String]:
+	var out: Array[String] = []
+	var exits: Array[Vector2i] = exit_cells()
+	for m: CqbUnit in units:
+		if m.side != CqbUnit.Side.PLAYER or m.dead:
+			continue
+		var near: bool = false
+		for e: Vector2i in exits:
+			if CqbVision.distance(e, m.cell) <= 1:
+				near = true
+		if not near:
+			out.append(m.id)
+	return out
+
+
+## Every crew member down or dead at the end of a turn -> wiped (the captain is down, not dead).
+func _check_wiped() -> void:
+	if over:
+		return
+	for m: CqbUnit in units:
+		if m.side == CqbUnit.Side.PLAYER and not m.dead and not m.downed:
+			return
+	_finish("wiped")
+
+
+func _finish(outcome: String) -> void:
+	if result == "":
+		result = outcome
+		over = true
+
+
+## Battle report (ints and strings only): outcome, turns, ship seconds, flags, casualties.
+func result_dict() -> Dictionary:
+	var dead: Array[String] = []
+	var downed: Array[String] = []
+	for m: CqbUnit in units:
+		if m.dead:
+			dead.append(m.id)
+		elif m.downed:
+			downed.append(m.id)
+	var cap: CqbUnit = null
+	for m: CqbUnit in units:
+		if m.captain:
+			cap = m
+	return {
+		"outcome": result, "contract": contract, "turns": turn, "ship_seconds": int(time.ship_time_sec),
+		"flags": flags.duplicate(), "dead_units": dead, "downed_units": downed,
+		"captain_alive": cap != null and not cap.dead,
+		"left_behind": left_behind() if result == "extracted" else [] as Array[String],
+	}
 
 
 ## --- Injuries, downed state, first aid (M1-06) ---
@@ -540,6 +760,7 @@ func _on_zero_hp(u: CqbUnit, res: Dictionary) -> void:
 		u.downed_turn = turn
 		u.downed_turns_left = int(rules["downed"]["turns_before_death"])
 		u.ap = 0
+		_drop_escort(u)
 		if res.has("downed_units"):
 			(res["downed_units"] as Array[String]).append(u.id)
 	else:
@@ -553,9 +774,11 @@ func _kill(u: CqbUnit, res: Dictionary) -> void:
 	u.ap = 0
 	if res.has("dead_units"):
 		(res["dead_units"] as Array[String]).append(u.id)
+	_drop_escort(u)
 	if u.captain and u.side == CqbUnit.Side.PLAYER:
-		result = "captain_dead"
-		over = true
+		_finish("captain_dead")
+	elif u.target:
+		_finish("killed")
 
 
 ## First aid (action_costs.first_aid AP, one shared kit): adjacent or self, same side. Stabilises every injury
@@ -684,6 +907,6 @@ func state_dict() -> Dictionary:
 		"map": grid.map_id, "turn": turn, "side_to_act": side_to_act, "over": over,
 		"ship_time_sec": time.ship_time_sec, "cqb_turns": time.cqb_turns,
 		"field_command_uses_left": field_command_uses_left, "blackout": blackout,
-		"result": result, "first_aid_kits": first_aid_kits, "field_command_turn": _field_command_turn,
+		"result": result, "first_aid_kits": first_aid_kits, "contract": contract, "flags": flags.duplicate(), "field_command_turn": _field_command_turn,
 		"doors": doors, "units": us, "rng": rng.get_state(),
 	}
