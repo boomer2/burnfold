@@ -177,6 +177,56 @@
       "slices": 40,
       "layout": "horizontal",
       "quality": true
+    },
+    "soldier_c": {
+      "id": "soldier_c",
+      "path": "soldier_c.png",
+      "slice_w": 24,
+      "slice_h": 18,
+      "slices": 32,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai"
+    },
+    "crate_c": {
+      "id": "crate_c",
+      "path": "crate_c.png",
+      "slice_w": 32,
+      "slice_h": 24,
+      "slices": 16,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai"
+    },
+    "door_c": {
+      "id": "door_c",
+      "path": "door_c.png",
+      "slice_w": 48,
+      "slice_h": 16,
+      "slices": 28,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai"
+    },
+    "wall_c": {
+      "id": "wall_c",
+      "path": "wall_c.png",
+      "slice_w": 32,
+      "slice_h": 16,
+      "slices": 28,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai"
+    },
+    "floor_c": {
+      "id": "floor_c",
+      "path": "floor_c.png",
+      "slice_w": 32,
+      "slice_h": 32,
+      "slices": 3,
+      "layout": "horizontal",
+      "quality": true,
+      "source": "art/source_ai"
     }
   },
   "notes": "Procedural Art-00 prototype slices. Camera is fixed; object yaw is in the scene, not the camera."

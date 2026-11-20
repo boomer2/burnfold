@@ -6,6 +6,7 @@ const DIR: String = "res://art/stack"
 const MANIFEST_PATH: String = "res://art/stack/manifest.json"
 const SLICE_GAP: float = 1.0
 const FADE_ALPHA: float = 0.4
+const DEFAULT_SQUASH: float = 1.0
 
 static var _sheets: Dictionary = {}
 static var _loaded: bool = false
@@ -16,6 +17,7 @@ var occluder: bool = false
 var faded: bool = false
 var fade_alpha: float = 1.0
 var cast_shadow: bool = true
+var squash: float = DEFAULT_SQUASH
 var footprint: Vector2 = Vector2(16, 16)
 var slice_count: int = 0
 
@@ -60,12 +62,13 @@ static func sheet_meta(id: String) -> Dictionary:
 	return _sheets[id] as Dictionary
 
 
-func setup(id: String, is_occluder: bool = false, with_shadow: bool = true) -> void:
+func setup(id: String, is_occluder: bool = false, with_shadow: bool = true, stack_squash: float = DEFAULT_SQUASH) -> void:
 	load_sheets()
 	var meta: Dictionary = sheet_meta(id)
 	sheet_id = id
 	occluder = is_occluder
 	cast_shadow = with_shadow
+	squash = stack_squash
 	_texture = meta["texture"] as Texture2D
 	_slice_w = int(meta["slice_w"])
 	_slice_h = int(meta["slice_h"])
@@ -88,7 +91,7 @@ func set_faded(on: bool) -> void:
 
 
 func stack_height() -> float:
-	return float(maxi(0, slice_count - 1)) * SLICE_GAP
+	return float(maxi(0, slice_count - 1)) * SLICE_GAP * squash
 
 
 func visual_rect() -> Rect2:
@@ -119,7 +122,7 @@ func _draw() -> void:
 	var col: Color = Color(1.0, 1.0, 1.0, fade_alpha)
 	var dest: Rect2 = Rect2(Vector2(-_slice_w * 0.5, -_slice_h * 0.5), Vector2(_slice_w, _slice_h))
 	for i: int in slice_count:
-		draw_set_transform(Vector2(0.0, -float(i) * SLICE_GAP), yaw, Vector2.ONE)
+		draw_set_transform(Vector2(0.0, -float(i) * SLICE_GAP * squash), yaw, Vector2.ONE)
 		var src: Rect2 = Rect2(float(i * _slice_w), 0.0, float(_slice_w), float(_slice_h))
 		draw_texture_rect_region(_texture, dest, src, col)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
