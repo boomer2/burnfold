@@ -76,10 +76,15 @@ func run(base_seed: int, matches: int) -> Dictionary:
 ## Escape-prevention rate is shown only and never treated as a failure (M2-10).
 func intercept_check(stats: Dictionary) -> Dictionary:
 	var intercept_permille: int = int(stats.get("intercept_permille", 0))
+	var warn: bool = intercept_permille < 300 or intercept_permille > 500
+	var note: String = "display only (not a failure condition)"
+	if warn:
+		note = "display only (warning: intercept outside 30-50% target)"
 	return {
 		"intercept_permille": intercept_permille,
 		"status": "display_only",
-		"note": "display only (not a failure condition)",
+		"warn": 1 if warn else 0,
+		"note": note,
 	}
 
 
@@ -215,25 +220,62 @@ func _best_target(combat: ShipCombat) -> String:
 	var ship: ShipState = combat.enemy
 	if ship == null:
 		return ""
+	var fold_down: bool = _room_is_down(_room_of(ship, "fold_drive"))
+	var guns_up: bool = _enemy_guns_up(combat)
 	var best_id: String = ""
 	var best_score: int = -1
 	for rid: String in ship.rooms.keys():
 		var room: Dictionary = ship.rooms[rid]
 		var sys: String = str(room["system"])
+		var damaged: int = int(room["damaged"])
+		# Skip fully-down rooms, except a downed fold that must be kept suppressed
+		# once the enemy can no longer fight (otherwise a repaired bar jumps away).
+		if _room_is_down(room):
+			if not (fold_down and sys == "fold_drive" and not guns_up):
+				continue
 		var score: int = 10
 		if sys == "fold_drive":
 			score = 100
+		elif sys == "railgun_mount" or sys == "torpedo_bay":
+			# After the fold is down, strip guns so the fight can resolve disabled
+			# instead of a timeout or a last-second repaired jump.
+			score = 110 if fold_down else 80
 		elif sys == "main_drive":
 			score = 90
-		elif sys == "railgun_mount" or sys == "torpedo_bay":
-			score = 80
 		elif sys == "reactor":
 			score = 70
 		elif sys == "pdc":
 			score = 60
 		score += int(room["power"]) * 5
-		score -= int(room["damaged"]) * 3
+		score -= damaged * 3
 		if score > best_score or (score == best_score and (best_id == "" or rid < best_id)):
 			best_score = score
 			best_id = rid
 	return best_id
+
+
+func _room_is_down(room: Dictionary) -> bool:
+	if room.is_empty():
+		return true
+	return int(room.get("damaged", 0)) >= int(room.get("level", 1))
+
+
+func _room_of(ship: ShipState, system_id: String) -> Dictionary:
+	for rid: String in ship.rooms.keys():
+		var room: Dictionary = ship.rooms[rid]
+		if str(room.get("system", "")) == system_id:
+			return room
+	return {}
+
+
+func _enemy_guns_up(combat: ShipCombat) -> bool:
+	var ship: ShipState = combat.enemy
+	var guns: ShipWeapons = combat.enemy_weapons
+	if ship == null or guns == null:
+		return false
+	for rid: String in guns.mount_ids():
+		if not ship.rooms.has(rid):
+			continue
+		if not _room_is_down(ship.rooms[rid]):
+			return true
+	return false

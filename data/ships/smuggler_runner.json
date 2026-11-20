@@ -128,7 +128,7 @@
     {
       "room": "drive",
       "system": "main_drive",
-      "level": 2
+      "level": 4
     },
     {
       "room": "reactor",

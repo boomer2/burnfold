@@ -64,8 +64,24 @@ func test_report_section_is_deterministic_and_complete() -> void:
 func test_intercept_check_is_display_only() -> void:
 	var sim: ShipSim = _sim()
 	var low: Dictionary = sim.intercept_check({"intercept_permille": 0})
+	var mid: Dictionary = sim.intercept_check({"intercept_permille": 400})
 	var high: Dictionary = sim.intercept_check({"intercept_permille": 1000})
 	assert_eq(str(low["status"]), "display_only")
+	assert_eq(str(mid["status"]), "display_only")
 	assert_eq(str(high["status"]), "display_only")
+	assert_eq(int(low["warn"]), 1)
+	assert_eq(int(mid["warn"]), 0)
+	assert_eq(int(high["warn"]), 1)
 	assert_eq(int(low["intercept_permille"]), 0)
 	assert_eq(int(high["intercept_permille"]), 1000)
+
+
+func test_player_bot_strips_guns_after_fold_is_down() -> void:
+	var combat: ShipCombat = ShipCombat.create(_reg(), "sparrow", "smuggler_runner", 4)
+	assert_eq(_sim()._best_target(combat), "fold")
+	var fold: Dictionary = combat.enemy.rooms["fold"]
+	combat.enemy.damage_room("fold", int(fold["level"]))
+	assert_eq(_sim()._best_target(combat), "rail")
+	var rail: Dictionary = combat.enemy.rooms["rail"]
+	combat.enemy.damage_room("rail", int(rail["level"]))
+	assert_eq(_sim()._best_target(combat), "fold")

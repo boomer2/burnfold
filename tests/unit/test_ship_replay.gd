@@ -12,6 +12,10 @@ func _combat(seed_value: int = 1) -> ShipCombat:
 	return c
 
 
+func _rail_charge_sec() -> float:
+	return float(_reg().weapon("rail_light")["charge_sec"])
+
+
 func test_two_seconds_are_exactly_tick_hz_times_two() -> void:
 	var c: ShipCombat = _combat()
 	var need: int = c.ticks_for_seconds(2.0)
@@ -60,7 +64,7 @@ func test_firing_replay_stays_byte_identical_after_hit_rolls() -> void:
 	assert_true(a.apply({"op": "set_auto_pause", "enabled": false})["ok"])
 	assert_true(a.apply({"op": "set_power", "room": "rail_a", "amount": 1})["ok"])
 	assert_true(a.apply({"op": "begin_charge", "room": "rail_a", "target": "rail"})["ok"])
-	a.step(a.ticks_for_seconds(9.0))
+	a.step(a.ticks_for_seconds(_rail_charge_sec()))
 	assert_true(a.apply({"op": "fire", "room": "rail_a"})["ok"])
 	a.step(2)
 	var replayed: ShipCombat = ShipCombat.replay(_reg(), "sparrow", "smuggler_runner", 1, a.input_log, a.ticks)
@@ -71,11 +75,11 @@ func test_auto_pause_when_a_weapon_finishes_charging() -> void:
 	var c: ShipCombat = _combat()
 	assert_true(c.apply({"op": "set_power", "room": "rail_a", "amount": 1})["ok"])
 	assert_true(c.apply({"op": "begin_charge", "room": "rail_a", "target": "rail"})["ok"])
-	var r: Dictionary = c.step(c.ticks_for_seconds(9.0))
+	var r: Dictionary = c.step(c.ticks_for_seconds(_rail_charge_sec()))
 	assert_true(bool(r["paused"]))
 	assert_eq(str(r["pause_reason"]), ShipCombat.REASON_WEAPON_CHARGED)
 	assert_gt(c.ticks, 0)
-	assert_lte(c.ticks, c.ticks_for_seconds(9.0))
+	assert_lte(c.ticks, c.ticks_for_seconds(_rail_charge_sec()))
 	assert_eq(int(c.step(5)["ticks_run"]), 0, "time should stay frozen after auto-pause")
 
 
@@ -108,9 +112,9 @@ func test_auto_pause_can_be_turned_off() -> void:
 	assert_false(c.paused)
 	assert_true(c.apply({"op": "set_power", "room": "rail_a", "amount": 1})["ok"])
 	assert_true(c.apply({"op": "begin_charge", "room": "rail_a", "target": "rail"})["ok"])
-	c.step(c.ticks_for_seconds(9.0) + 5)
+	c.step(c.ticks_for_seconds(_rail_charge_sec()) + 5)
 	assert_false(c.paused)
-	assert_eq(c.ticks, c.ticks_for_seconds(9.0) + 5)
+	assert_eq(c.ticks, c.ticks_for_seconds(_rail_charge_sec()) + 5)
 
 
 func test_commands_still_apply_while_paused() -> void:
