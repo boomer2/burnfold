@@ -97,3 +97,9 @@ CQB_ENEMY_GUARD_NAME,Station guard,정거장 경비,ステーション警備員,
 CQB_ENEMY_TURGAN_BRUISER_NAME,Turgan bruiser,투르간 주먹패,トゥルガンの荒くれ,图尔干壮汉
 CQB_ENEMY_TARGET_C_NAME,Bounty target (C),현상금 목표(C급),賞金首(C級),悬赏目标(C级)
 CQB_MAP_M1_THREE_ROOMS_NAME,Three-room freighter,방 3개 화물선,3部屋の貨物船,三舱货船
+CQB_HIT_WEAPON,Weapon,무기,武器,武器
+CQB_HIT_RANGE,Range,거리,距離,距离
+CQB_HIT_COVER,Low cover,낮은 엄폐,低い遮蔽,低掩体
+CQB_HIT_STANCE,Stance,자세,姿勢,姿态
+CQB_HIT_TRAIT,Traits,특성,特性,特性
+CQB_HIT_INJURY,Injuries,부상,負傷,伤势

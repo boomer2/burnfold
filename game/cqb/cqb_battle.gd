@@ -23,6 +23,8 @@ var field_command_uses_left: int = 0
 var blackout: bool = false          # power out: vision drops to vision.blackout_range_cells (M3 links it to the ship)
 
 var _by_id: Dictionary = {}          # id -> CqbUnit
+var _weapons: Dictionary = {}        # cqb_weapons id -> definition (only the ones in this battle)
+var _reg: DataRegistry
 var _stances: Dictionary = {}        # stance id -> stance dictionary from cqb_rules
 var _field_command_turn: int = -1
 var _squad_size: int = 0
@@ -53,7 +55,12 @@ static func replay(reg: DataRegistry, setup_value: Dictionary, log: Array) -> Cq
 	return b
 
 
+func _reg_weapon(id: String) -> Dictionary:
+	return _reg.cqb_weapon(id)
+
+
 func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
+	_reg = reg
 	setup = setup_value
 	rules = reg.cqb_rules()
 	var map: Dictionary = reg.cqb_map(str(setup["map"]))
@@ -88,6 +95,11 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 			return "squad[%d]: unknown species '%s'" % [i, u.species]
 		if not reg.has_item("cqb_weapons", u.weapon):
 			return "squad[%d]: unknown weapon '%s'" % [i, u.weapon]
+		for t: Variant in m.get("traits", []):
+			if not reg.has_item("crew_traits", str(t)):
+				return "squad[%d]: unknown trait '%s'" % [i, t]
+			u.traits.append(str(t))
+			u.accuracy_trait_pct += int((reg.crew_trait(str(t)).get("effects", {}) as Dictionary).get("cqb_accuracy_pct", 0))
 		var mods: Dictionary = reg.species(u.species).get("modifiers", {})
 		u.max_hp = int(rules["unit"]["base_hp"]) + int(mods.get("max_hp", 0))
 		u.cell = player_spawns[i]
@@ -122,6 +134,9 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 func _add_unit(u: CqbUnit, mods: Dictionary) -> String:
 	if u.id == "" or _by_id.has(u.id):
 		return "unit id '%s' empty or used twice" % u.id
+	if not _weapons.has(u.weapon):
+		_weapons[u.weapon] = _reg_weapon(u.weapon)
+	u.ammo = int(_weapons[u.weapon]["mag"])
 	u.hp = u.max_hp
 	u.stance = str(rules["stances"]["default"])
 	u.move_cells_per_ap_delta = int(mods.get("move_cells_per_ap_delta", 0))
@@ -255,6 +270,10 @@ func _apply(a: Dictionary) -> Dictionary:
 			return {"ok": true, "reason": "", "ap_spent": 0}
 		CqbAction.FIELD_COMMAND:
 			return _do_field_command(u)
+		CqbAction.SHOOT:
+			return _do_shoot(u, str(a.get("target", "")))
+		CqbAction.RELOAD:
+			return _do_reload(u)
 	return _refuse(CqbAction.R_UNKNOWN_KIND)
 
 
@@ -351,6 +370,107 @@ func _begin_side(side: int) -> void:
 		u.acted_this_turn = false
 		u.move_left = 0
 		u.ap = turn_ap(u) if u.side == side and u.can_act() else 0
+
+
+## --- Shooting (M1-05) ---
+
+func weapon_def(u: CqbUnit) -> Dictionary:
+	return _weapons.get(u.weapon, {})
+
+
+## Accuracy change from injuries; M1-06 fills it in.
+func injury_accuracy_pct(_u: CqbUnit) -> int:
+	return 0
+
+
+## Read-only check + hit chance, shared by the screen (tooltip), the enemy AI and the bot.
+## -> {"ok", "reason", "pct", "raw", "parts", "distance", "cover"}
+func preview_shot(shooter_id: String, target_id: String) -> Dictionary:
+	var res: Dictionary = {"ok": false, "reason": "", "pct": 0, "raw": 0, "parts": [], "distance": 0, "cover": false}
+	var u: CqbUnit = unit(shooter_id)
+	var t: CqbUnit = unit(target_id)
+	if u == null:
+		res["reason"] = CqbAction.R_NO_UNIT
+		return res
+	if not u.can_act():
+		res["reason"] = CqbAction.R_CANNOT_ACT
+		return res
+	if t == null or t.dead or t.side == u.side:
+		res["reason"] = CqbAction.R_BAD_TARGET
+		return res
+	var w: Dictionary = weapon_def(u)
+	var d: int = CqbVision.distance(u.cell, t.cell)
+	var cover: bool = CqbCombat.in_low_cover(grid, u.cell, t.cell)
+	var hc: Dictionary = CqbCombat.hit_chance(w, d, cover, int(stance_def(u.stance)["accuracy_pct"]),
+			u.accuracy_trait_pct, injury_accuracy_pct(u), rules["accuracy"])
+	res.merge(hc, true)
+	res["distance"] = d
+	res["cover"] = cover
+	var reason: String = _shot_blocker(u, t, w, d)
+	res["reason"] = reason
+	res["ok"] = reason == ""
+	return res
+
+
+## First reason a shot cannot be taken, or "".
+func _shot_blocker(u: CqbUnit, t: CqbUnit, w: Dictionary, d: int) -> String:
+	if u.ammo <= 0:
+		return CqbAction.R_NO_AMMO
+	if d > int(w["max_range"]):
+		return CqbAction.R_OUT_OF_RANGE
+	if not CqbVision.can_see(grid, u.cell, t.cell, vision_range(u)):
+		return CqbAction.R_NO_LOS
+	if int(w["ap_cost"]) > u.ap:
+		return CqbAction.R_NOT_ENOUGH_AP
+	return ""
+
+
+func _do_shoot(u: CqbUnit, target_id: String) -> Dictionary:
+	var p: Dictionary = preview_shot(u.id, target_id)
+	if not p["ok"]:
+		return _refuse(str(p["reason"]))
+	var t: CqbUnit = unit(target_id)
+	var w: Dictionary = weapon_def(u)
+	var cost: int = int(w["ap_cost"])
+	u.ap -= cost
+	u.ammo -= 1
+	u.acted_this_turn = true
+	var r: Dictionary = CqbCombat.roll_hit(rng, int(p["pct"]))
+	var res: Dictionary = {"ok": true, "reason": "", "ap_spent": cost, "pct": p["pct"], "roll": r["roll"],
+			"hit": r["hit"], "part": "", "damage": 0, "nonlethal": bool(w["nonlethal"]), "dead_units": [] as Array[String]}
+	if r["hit"]:
+		res["part"] = CqbCombat.pick_part(rng, rules["body_parts"])
+		res["damage"] = int(w["damage"])
+		_apply_hit(t, res)
+	if t.side == CqbUnit.Side.ENEMY and not t.dead:
+		t.alerted = true
+	res["alerted"] = _emit_noise(u.cell, "shot")
+	return res
+
+
+## Applies a resolved hit to the target and fills res (dead_units ...). M1-06 adds injuries and the downed state.
+func _apply_hit(t: CqbUnit, res: Dictionary) -> void:
+	var dmg: int = int(res["damage"])
+	if res["nonlethal"]:
+		t.stun += dmg
+		return
+	t.hp = maxi(0, t.hp - dmg)
+	if t.hp == 0:
+		t.dead = true
+		(res["dead_units"] as Array[String]).append(t.id)
+
+
+func _do_reload(u: CqbUnit) -> Dictionary:
+	var mag: int = int(weapon_def(u)["mag"])
+	if u.ammo >= mag:
+		return _refuse(CqbAction.R_FULL_AMMO)
+	var cost: int = int(rules["action_costs"]["reload"])
+	if cost > u.ap:
+		return _refuse(CqbAction.R_NOT_ENOUGH_AP)
+	u.ap -= cost
+	u.ammo = mag
+	u.acted_this_turn = true
+	return {"ok": true, "reason": "", "ap_spent": cost}
 
 
 ## --- Vision and noise (M1-04) ---
