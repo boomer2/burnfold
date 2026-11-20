@@ -43,9 +43,9 @@ func test_seed_results_do_not_depend_on_neighbours() -> void:
 
 func test_presets_match_the_spec() -> void:
 	var s: Dictionary = _opts(["--mode=short"])
-	assert_eq([s["seeds"], s["runs"], s["days"], s["matches"]], [5, 50, 10, 100], "PR: 5 seeds x 50 + 10-day economy + 100 CQB battles")
+	assert_eq([s["seeds"], s["runs"], s["days"], s["matches"], s["ship_matches"]], [5, 50, 10, 100, 20], "PR: 5 seeds x 50 + 10-day economy + 100 CQB + 20 ship battles")
 	var l: Dictionary = _opts(["--mode=long"])
-	assert_eq([l["seeds"], l["runs"], l["days"], l["matches"]], [20, 1000, 100, 10000], "nightly: 20 seeds x 1000 + 100 days + 10k battles")
+	assert_eq([l["seeds"], l["runs"], l["days"], l["matches"], l["ship_matches"]], [20, 1000, 100, 10000, 100], "nightly: 20 seeds x 1000 + 100 days + 10k CQB + 100 ship battles")
 	var o: Dictionary = _opts(["--mode=long", "--seeds", "3", "--runs=7", "--days=4", "--matches=9", "--scenario=contracts"])
 	assert_eq([o["seeds"], o["runs"], o["days"], o["matches"], o["scenario"]], [3, 7, 4, 9, "contracts"], "overrides, both arg styles")
 
@@ -58,7 +58,7 @@ func test_bad_arguments_are_rejected_with_a_message() -> void:
 
 
 func test_report_shape_and_counts() -> void:
-	var r: Dictionary = SimRunner.run(_opts(["--seeds=2", "--runs=40", "--days=12", "--matches=20"]))
+	var r: Dictionary = SimRunner.run(_opts(["--seeds=2", "--runs=40", "--days=12", "--matches=20", "--ship-matches=20"]))
 	assert_eq(r["report_version"], SimRunner.REPORT_VERSION)
 	assert_eq(r["engine"], "4.7.2")
 	assert_eq(r["results"].size(), 2)
@@ -75,6 +75,12 @@ func test_report_shape_and_counts() -> void:
 	for c: Dictionary in r["cqb"]["cells"]:
 		battles += int(c["battles"])
 	assert_eq(battles, 20, "every CQB battle lands in one size x tier cell")
+	assert_eq(r["ship"]["matches"], 20)
+	var ship_n: int = 0
+	for o: String in r["ship"]["outcomes"]:
+		ship_n += int(r["ship"]["outcomes"][o])
+	assert_eq(ship_n, 20, "every ship battle has one outcome")
+	assert_eq(str(r["ship"]["intercept_check"]["status"]), "display_only")
 	assert_eq(_floats(r, "report"), [] as Array[String], "ints and strings only, so the text is the same on every CPU")
 
 
@@ -88,7 +94,13 @@ func test_only_requested_scenario_runs() -> void:
 	assert_true(e["results"][0].has("economy"))
 	var q: Dictionary = SimRunner.run(_opts(["--scenario=cqb", "--matches=4"]))
 	assert_true(q.has("cqb"))
+	assert_false(q.has("ship"))
 	assert_eq(q["results"], [], "cqb alone skips contracts and economy")
+	var sh: Dictionary = SimRunner.run(_opts(["--scenario=ship", "--ship-matches=4"]))
+	assert_true(sh.has("ship"))
+	assert_false(sh.has("cqb"))
+	assert_eq(sh["results"], [], "ship alone skips contracts and economy")
+	assert_eq(int(sh["ship"]["matches"]), 4)
 
 
 func test_payouts_follow_confirmed_multipliers() -> void:
@@ -127,14 +139,15 @@ func test_bad_data_returns_errors_not_a_report() -> void:
 
 
 func test_report_file_is_written_canonically() -> void:
-	var r: Dictionary = SimRunner.run(_opts(["--seeds=1", "--runs=5", "--days=3", "--matches=4"]))
+	var r: Dictionary = SimRunner.run(_opts(["--seeds=1", "--runs=5", "--days=3", "--matches=4", "--ship-matches=4"]))
 	assert_eq(SimRunner.write_report(r, TMP_OUT), OK)
 	assert_eq(FileAccess.get_file_as_string(TMP_OUT), SimRunner.to_json(r))
 	DirAccess.remove_absolute(TMP_OUT)
 
 
-## The long preset's 10,000 CQB battles are timed by tools/sim.sh long (nightly, max_seconds); here the
-## long contracts + economy run with 100 battles, and the full short preset must stay under 10 s (M1-10).
+## The long preset's 10,000 CQB + ship_matches battles are timed by tools/sim.sh long (nightly);
+## here the long contracts + economy run with 100 CQB and the preset's ship_matches, and the full
+## short preset (incl. 20 ship battles) must stay under 15 s (M2-10).
 func test_short_and_long_presets_fit_their_time_budget() -> void:
 	for mode: String in ["short", "long"]:
 		var t0: int = Time.get_ticks_msec()
@@ -142,7 +155,7 @@ func test_short_and_long_presets_fit_their_time_budget() -> void:
 		var secs: float = (Time.get_ticks_msec() - t0) / 1000.0
 		assert_lt(secs, float(SimRunner.MODES[mode]["max_seconds"]), mode)
 		if mode == "short":
-			assert_lt(secs, 10.0, "PR preset incl. 100 CQB battles <= 10 s")
+			assert_lt(secs, 15.0, "PR preset incl. 100 CQB + 20 ship battles <= 15 s")
 
 
 ## Cross-machine determinism: frozen data copy + short preset must hash to the recorded value.

@@ -32,6 +32,7 @@ var outcome: String = ""
 var player_defeated: bool = false
 var ai: RefCounted = null
 var ai_enabled: bool = false
+var log_actions: bool = true
 var action_log: Array[Dictionary] = []
 var input_log: Array[Dictionary] = []
 
@@ -223,7 +224,7 @@ func apply(action: Dictionary) -> Dictionary:
 				result = br.breach(str(action.get("room", "")), bool(action.get("damage_hull", true)))
 		_:
 			result = {"ok": false, "reason": R_UNKNOWN_OP}
-	if result.get("ok", false):
+	if result.get("ok", false) and log_actions:
 		action_log.append(action.duplicate(true))
 		input_log.append({"tick": ticks, "action": action.duplicate(true)})
 	_refresh_outcome()
@@ -279,6 +280,7 @@ func _setup(reg: DataRegistry, player_id: String, enemy_id: String, seed_value: 
 	player_defeated = false
 	ai = null
 	ai_enabled = false
+	log_actions = true
 	ticks = 0
 	action_log.clear()
 	input_log.clear()
