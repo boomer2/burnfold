@@ -195,3 +195,10 @@ UI_WPN_PREVIEW_HIT,Hit {pct}%,명중 {pct}%,命中 {pct}%,命中 {pct}%
 UI_WPN_PREVIEW_PDC,PDC intercepts left: {count},PDC 잔여 요격 {count},PDC残りの迎撃 {count},近防炮剩余拦截 {count}
 UI_WPN_PREVIEW_ARMOR,Room damage {damage} after armor,장갑 후 방 피해 {damage},装甲後の部屋ダメージ {damage},装甲后舱室伤害 {damage}
 UI_WPN_PREVIEW_ECM,ECM lock delay {seconds}s,ECM 조준 지연 {seconds}초,ECMロック遅延 {seconds}秒,电子对抗锁定延迟 {seconds}秒
+UI_HAZARD_FIRE,Fire,화재,火災,火灾
+UI_HAZARD_BREACH,Hull breach,선체 파공,船体破孔,船体破口
+UI_HAZARD_VACUUM,Vacuum,진공,真空,真空
+UI_CREW_TASK_EXTINGUISH,Extinguishing,진화 중,消火中,灭火中
+UI_CREW_TASK_SEAL,Sealing,봉쇄 중,封鎖中,封堵中
+UI_CREW_TASK_REPAIR,Repairing,수리 중,修理中,修理中
+UI_CAPTAIN_DOWN,Captain down,함장 빈사,船長が倒れた,舰长倒下

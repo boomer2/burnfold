@@ -75,7 +75,8 @@
   },
   "fire": {
     "spread_sec": 4.0,
-    "requires_air": true
+    "requires_air": true,
+    "spread_requires_air": true
   },
   "breach": {
     "hull_damage": 1
@@ -123,5 +124,19 @@
         "seconds": 2.0
       }
     }
+  },
+  "crew": {
+    "extinguish_sec": 4.0,
+    "seal_sec": 4.0,
+    "repair_bar_sec": 8.0,
+    "move_sec_per_room": 1.0,
+    "captain_hp": 10,
+    "crew_hp": 8,
+    "injury_damage": 2,
+    "seated_systems": [
+      "bridge",
+      "main_drive"
+    ],
+    "start_room": "bridge"
   }
 }
