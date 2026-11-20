@@ -246,3 +246,4 @@ UI_QUALITY_SCALE16,16px game scale,16px 게임 크기,16px ゲーム尺度,16px 
 UI_QUALITY_HERO32,32px hero close-up,32px 확대,32px 拡大,32px 特写
 UI_QUALITY_DIORAMA,Diorama,디오라마,ジオラマ,场景
 UI_QUALITY_SCALE32,32px cell  1x close / 0.5x overview,32px 칸  1x 근접 / 0.5x 전술,32px マス  1x 近接 / 0.5x 俯瞰,32px 格  1x 近距 / 0.5x 总览
+UI_QUALITY_HYBRID,Hybrid  32px  stacks + 8-dir sprites,하이브리드  32px  스택+8방향,ハイブリッド  32px  スタック+8方向,混合  32px  堆叠+8方向

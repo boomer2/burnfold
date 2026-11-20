@@ -113,6 +113,15 @@ static func occludes(front: StackSprite, target: StackSprite) -> bool:
 	return front.visual_rect().intersects(target.visual_rect())
 
 
+## Same test against a 2D character (or any feet-position + rect).
+static func occludes_target(front: StackSprite, target_pos: Vector2, target_rect: Rect2) -> bool:
+	if front == null or not front.occluder:
+		return false
+	if front.position.y <= target_pos.y:
+		return false
+	return front.visual_rect().intersects(target_rect)
+
+
 func _draw() -> void:
 	if _texture == null or slice_count <= 0:
 		return

@@ -1,0 +1,38 @@
+{
+  "sheets": {
+    "soldier": {
+      "id": "soldier",
+      "path": "soldier.png",
+      "frame_w": 48,
+      "frame_h": 40,
+      "dirs": [
+        "S",
+        "SE",
+        "E",
+        "NE",
+        "N",
+        "NW",
+        "W",
+        "SW"
+      ],
+      "dir0": "S",
+      "yaw0_deg": 0,
+      "animations": {
+        "idle": {
+          "row": 0,
+          "frames": 1
+        },
+        "walk": {
+          "row": 1,
+          "frames": 6
+        },
+        "aim": {
+          "row": 7,
+          "frames": 1
+        }
+      },
+      "anchor": "feet",
+      "source": "art/source_ai/soldier_turnaround.jpg"
+    }
+  }
+}

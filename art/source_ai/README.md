@@ -1,9 +1,9 @@
 # AI concept sources (Art-01)
 
 These files are **pre-generated** concept paintings. They are not in-game
-sprites. The game uses voxel stacks in `art/stack/`, derived from these
-images (silhouette / visual-hull, colour sampling, palette quantize, and
-cleanup). Nothing is generated at runtime.
+sprites. Environment and prop stacks in `art/stack/` and the 8-direction
+character sheets in `art/units/` are derived from them (downscale, palette
+quantize, silhouette cleanup). Nothing is generated at runtime.
 
 | File | Content | Generated |
 |---|---|---|
@@ -18,9 +18,9 @@ illustrations and are not grid-aligned.
 ## Steam disclosure
 
 On the Steamworks questionnaire, list **pre-generated** AI art (concept
-paintings used as a source for hand-cleaned sprite-stack slices). There
-is no runtime generation. Re-check the current Steam rules before
-shipment.
+paintings used as a source for hand-cleaned sprite-stack slices and
+8-direction character sprites). There is no runtime generation. Re-check
+the current Steam rules before shipment.
 
 ## Provenance (sha256)
 

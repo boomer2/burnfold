@@ -648,21 +648,26 @@ def make_wall() -> Volume:
 
 
 def make_floor() -> Volume:
+    # Dark, low-contrast hard-SF deck. No bright ivory checker — units and props must pop.
     v = Volume(32, 32, 3)
-    plank = PALETTE["ivory_dk"]
-    grout = PALETTE["gun_lo"]
-    rivet = PALETTE["gun"]
-    v.fill(0, 0, 0, 32, 32, 2, grout)
-    v.fill(0, 0, 2, 32, 32, 3, plank)
-    # four plates
-    for x0, y0 in ((0, 0), (16, 0), (0, 16), (16, 16)):
-        v.fill(x0 + 1, y0 + 1, 2, x0 + 16, y0 + 16, 3, PALETTE["ivory_lo"] if (x0 + y0) % 32 else plank)
-        for x, y in ((x0 + 2, y0 + 2), (x0 + 13, y0 + 2), (x0 + 2, y0 + 13), (x0 + 13, y0 + 13)):
-            v.set(x, y, 2, rivet)
-    v.fill(15, 0, 2, 17, 32, 3, grout)
-    v.fill(0, 15, 2, 32, 17, 3, grout)
-    v.set(6, 24, 2, PALETTE["rust"])
-    v.set(27, 8, 2, PALETTE["rust"])
+    base = PALETTE["floor"]
+    hi = PALETTE["floor_hi"]
+    lo = PALETTE["floor_lo"]
+    seam = PALETTE["panel"]
+    rivet = PALETTE["wall_lo"]
+    v.fill(0, 0, 0, 32, 32, 2, lo)
+    v.fill(0, 0, 2, 32, 32, 3, base)
+    # Subtle 16x16 plate seams, almost the same value as the plate.
+    v.fill(0, 15, 2, 32, 17, 3, seam)
+    v.fill(15, 0, 2, 17, 32, 3, seam)
+    # A slightly worn plate, still within the dark range.
+    v.fill(16, 16, 2, 32, 32, 3, hi)
+    v.fill(16, 15, 2, 32, 17, 3, seam)
+    v.fill(15, 16, 2, 17, 32, 3, seam)
+    for x, y in ((2, 2), (13, 2), (2, 13), (13, 13), (18, 18), (29, 18), (18, 29), (29, 29)):
+        v.set(x, y, 2, rivet)
+    v.set(10, 22, 2, PALETTE["cover"])
+    v.set(25, 8, 2, PALETTE["cover"])
     return v
 
 

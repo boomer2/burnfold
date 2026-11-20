@@ -1,0 +1,143 @@
+class_name CharacterSprite
+extends Node2D
+## 8-direction 2D unit sprite (Art-01 hybrid). Facing is the nearest of 8;
+## yaw 0 is south (camera). Feet sit on `position` so Y-sort matches stacks.
+
+const DIR: String = "res://art/units"
+const MANIFEST_PATH: String = "res://art/units/manifest.json"
+const DIR_COUNT: int = 8
+const FADE_ALPHA: float = 0.4
+
+static var _sheets: Dictionary = {}
+static var _loaded: bool = false
+
+var sheet_id: String = ""
+var facing: int = 0
+var anim: String = "idle"
+var frame_i: int = 0
+var fps: float = 8.0
+var playing: bool = true
+var cast_shadow: bool = true
+var fade_alpha: float = 1.0
+var frame_w: int = 48
+var frame_h: int = 40
+
+var _texture: Texture2D
+var _anims: Dictionary = {}
+var _accum: float = 0.0
+
+
+static func load_sheets() -> void:
+	if _loaded:
+		return
+	var file: FileAccess = FileAccess.open(MANIFEST_PATH, FileAccess.READ)
+	assert(file != null, "missing unit manifest %s" % MANIFEST_PATH)
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	assert(parsed is Dictionary, "unit manifest is not an object")
+	var sheets: Dictionary = (parsed as Dictionary).get("sheets", {}) as Dictionary
+	for id: Variant in sheets.keys():
+		var meta: Dictionary = sheets[id] as Dictionary
+		var tex: Texture2D = load(DIR + "/" + str(meta["path"])) as Texture2D
+		_sheets[str(id)] = meta.duplicate()
+		(_sheets[str(id)] as Dictionary)["texture"] = tex
+	_loaded = true
+
+
+static func sheet_meta(id: String) -> Dictionary:
+	load_sheets()
+	assert(_sheets.has(id), "unknown unit sheet %s" % id)
+	return _sheets[id] as Dictionary
+
+
+static func yaw_to_facing(deg: float) -> int:
+	var wrapped: float = fposmod(deg, 360.0)
+	return int(round(wrapped / 45.0)) % DIR_COUNT
+
+
+static func facing_to_yaw(dir: int) -> float:
+	return float(posmod(dir, DIR_COUNT) * 45)
+
+
+func setup(id: String, with_shadow: bool = true) -> void:
+	load_sheets()
+	var meta: Dictionary = sheet_meta(id)
+	sheet_id = id
+	cast_shadow = with_shadow
+	_texture = meta["texture"] as Texture2D
+	frame_w = int(meta["frame_w"])
+	frame_h = int(meta["frame_h"])
+	_anims = (meta["animations"] as Dictionary).duplicate()
+	playing = true
+	queue_redraw()
+
+
+func set_facing_yaw(deg: float) -> void:
+	var next: int = yaw_to_facing(deg)
+	if next != facing:
+		facing = next
+		queue_redraw()
+
+
+func play(name: String) -> void:
+	if anim == name:
+		return
+	assert(_anims.has(name), "unknown unit anim %s" % name)
+	anim = name
+	frame_i = 0
+	_accum = 0.0
+	queue_redraw()
+
+
+func set_frame(index: int) -> void:
+	var spec: Dictionary = _anims[anim] as Dictionary
+	var n: int = maxi(1, int(spec["frames"]))
+	frame_i = posmod(index, n)
+	queue_redraw()
+
+
+func visual_rect() -> Rect2:
+	# Origin is the feet (1px above the frame bottom).
+	return Rect2(position.x - float(frame_w) * 0.5, position.y - float(frame_h - 1), float(frame_w), float(frame_h))
+
+
+func _process(delta: float) -> void:
+	if not playing:
+		return
+	var spec: Dictionary = _anims.get(anim, {}) as Dictionary
+	var n: int = maxi(1, int(spec.get("frames", 1)))
+	if n <= 1:
+		return
+	_accum += delta * fps
+	if _accum >= 1.0:
+		var step: int = int(_accum)
+		_accum -= float(step)
+		frame_i = (frame_i + step) % n
+		queue_redraw()
+
+
+func _draw() -> void:
+	if _texture == null or not _anims.has(anim):
+		return
+	if cast_shadow:
+		_draw_shadow()
+	var spec: Dictionary = _anims[anim] as Dictionary
+	var row: int = int(spec["row"]) + frame_i
+	var col: int = facing
+	var src: Rect2 = Rect2(float(col * frame_w), float(row * frame_h), float(frame_w), float(frame_h))
+	# Feet at local (0, 0): the sprite hangs up and is centered on X.
+	var dest: Rect2 = Rect2(Vector2(-float(frame_w) * 0.5, -float(frame_h - 1)), Vector2(frame_w, frame_h))
+	var colr: Color = Color(1.0, 1.0, 1.0, fade_alpha)
+	draw_texture_rect_region(_texture, dest, src, colr)
+
+
+func _draw_shadow() -> void:
+	var alpha: float = 0.40 * fade_alpha
+	if alpha <= 0.01:
+		return
+	var rx: float = float(frame_w) * 0.22
+	var ry: float = 3.0
+	var pts: PackedVector2Array = PackedVector2Array()
+	for k: int in 16:
+		var a: float = float(k) * TAU / 16.0
+		pts.append(Vector2(cos(a) * rx, sin(a) * ry))
+	draw_colored_polygon(pts, Color(0.0, 0.0, 0.0, alpha))
