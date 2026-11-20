@@ -33,8 +33,12 @@ const MAP_DIR: String = "cqb_maps"
 const MAP_FIELDS: Array[String] = ["id", "name_key", "rows", "rooms", "spawns"]
 ## One ship layout per file in data/ships/ (M2-02).
 const SHIP_DIR: String = "ships"
-const SHIP_FIELDS: Array[String] = ["id", "name_key", "hull", "reactor_power", "crew_capacity", "weapon_slots", "rooms", "systems", "loadout"]
-const ROOM_FIELDS: Array[String] = ["id", "name_key", "deck", "links"]
+const SHIP_FIELDS: Array[String] = ["id", "name_key", "hull", "reactor_power", "crew_capacity", "weapon_slots", "grid", "rooms", "systems", "loadout"]
+const ROOM_FIELDS: Array[String] = ["id", "name_key", "deck", "x", "y", "w", "h", "links"]
+## A-05 floor plan: a deck is a top-down grid of 32px ship cells, at most 20x10 so it fits a
+## 640x360 screen at 1x. Rooms are x,y,w,h in cells.
+const SHIP_GRID_MAX_W: int = 20
+const SHIP_GRID_MAX_H: int = 10
 ## Confirmed in GDD v1.2.15 (Stefan, M2 Q1/Q6/Q7/Q8) and GDD ch.14 sparrow starting stats.
 const CONFIRMED_TICK_HZ: int = 10
 const CONFIRMED_AUTO_PAUSE_FLAGS: Array[String] = ["default_on", "weapon_charged", "fire_started", "torpedo_incoming"]
@@ -621,6 +625,10 @@ func _is_num(v: Variant) -> bool:
 	return typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT
 
 
+func _is_int(v: Variant) -> bool:
+	return _is_num(v) and float(v) == floorf(float(v))
+
+
 func _check_ship_rules() -> void:
 	if not _docs.has("ship_rules") or typeof(_docs["ship_rules"]) != TYPE_DICTIONARY:
 		return
@@ -643,6 +651,81 @@ func _check_ship_rules() -> void:
 		for k: String in CONFIRMED_OUTCOMES:
 			if not od.has(k):
 				_err("ship_rules", "outcomes.%s" % k, "missing field '%s' (confirmed v1.2.15)" % k)
+
+
+## A-05 floor plan: grid size, room rects, no overlap per deck, links stay physical.
+## Same-deck links must share a wall, links between decks must share a cell, a link reaches
+## one deck at most. Messages match tools/data_rules.py `_check_ship_layout`.
+func _check_ship_layout(name: String, doc: Dictionary, room_by_id: Dictionary) -> void:
+	var gw: int = -1
+	var gh: int = -1
+	if doc.has("grid"):
+		var grid_v: Variant = doc["grid"]
+		if typeof(grid_v) != TYPE_DICTIONARY:
+			_ship_err(name, "grid", "must be an object")
+		else:
+			var grid: Dictionary = grid_v
+			for key: String in ["w", "h"]:
+				var mx: int = SHIP_GRID_MAX_W if key == "w" else SHIP_GRID_MAX_H
+				if not grid.has(key):
+					_ship_err(name, "grid.%s" % key, "missing field '%s'" % key)
+				elif not _is_int(grid[key]) or int(grid[key]) < 1 or int(grid[key]) > mx:
+					_ship_err(name, "grid.%s" % key, "must be an integer 1..%d" % mx)
+				elif key == "w":
+					gw = int(grid[key])
+				else:
+					gh = int(grid[key])
+	var rects: Dictionary = {}
+	var order: Array[String] = []
+	for rid: String in room_by_id.keys():
+		var room: Dictionary = room_by_id[rid]
+		var ok: bool = true
+		for spec: Array in [["x", 0], ["y", 0], ["w", 1], ["h", 1]]:
+			var key: String = spec[0]
+			var lo: int = spec[1]
+			if room.has(key) and (not _is_int(room[key]) or float(room[key]) < lo):
+				_ship_err(name, "rooms.%s.%s" % [rid, key], "must be an integer >= %d" % lo)
+				ok = false
+			elif not room.has(key):
+				ok = false
+		if not ok or not _is_num(room.get("deck")):
+			continue
+		var rect: Rect2i = ShipLayout.rect(room)
+		rects[rid] = rect
+		order.append(rid)
+		if gw >= 0 and gh >= 0 and (rect.end.x > gw or rect.end.y > gh):
+			_ship_err(name, "rooms.%s" % rid, "extends outside the %dx%d grid" % [gw, gh])
+	for j: int in order.size():
+		var rid_j: String = order[j]
+		for k: int in j:
+			var other: String = order[k]
+			if int(room_by_id[rid_j]["deck"]) == int(room_by_id[other]["deck"]) and ShipLayout.overlaps(rects[rid_j], rects[other]):
+				_ship_err(name, "rooms.%s" % rid_j, "overlaps room '%s' on deck %d" % [other, int(room_by_id[rid_j]["deck"])])
+	for rid: String in order:
+		var links_v: Variant = room_by_id[rid].get("links")
+		if typeof(links_v) != TYPE_ARRAY:
+			continue
+		for link: Variant in links_v:
+			var lid: String = str(link)
+			if not rects.has(lid):
+				continue
+			var back_v: Variant = room_by_id[lid].get("links")
+			if rid > lid and typeof(back_v) == TYPE_ARRAY:
+				var back_has: bool = false
+				for x: Variant in back_v:
+					if str(x) == rid:
+						back_has = true
+				if back_has:
+					continue  # the pair is reported once, from the smaller id
+			var gap: int = absi(int(room_by_id[rid]["deck"]) - int(room_by_id[lid]["deck"]))
+			if gap == 0:
+				if not ShipLayout.touches(rects[rid], rects[lid]):
+					_ship_err(name, "rooms.%s.links" % rid, "room '%s' is on the same deck but shares no wall" % lid)
+			elif gap == 1:
+				if not ShipLayout.overlaps(rects[rid], rects[lid]):
+					_ship_err(name, "rooms.%s.links" % rid, "room '%s' is on the next deck but shares no cell" % lid)
+			else:
+				_ship_err(name, "rooms.%s.links" % rid, "room '%s' is %d decks away (a link reaches 1 deck)" % [lid, gap])
 
 
 func _check_ships() -> void:
@@ -754,6 +837,7 @@ func _check_ships() -> void:
 							queue.append(lid)
 				if seen.size() != room_by_id.size():
 					_ship_err(name, "rooms", "graph is not connected")
+			_check_ship_layout(name, doc, room_by_id)
 		var systems_v: Variant = doc.get("systems")
 		var used_rooms: Dictionary = {}
 		if typeof(systems_v) != TYPE_ARRAY:

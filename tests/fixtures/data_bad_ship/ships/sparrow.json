@@ -3,7 +3,7 @@
     "schema": "ship",
     "schema_version": 1,
     "tuning": "TBD",
-    "note": "GDD ch.14 starting hunter: hull 20, reactor 6, weapons 2, crew 3, brig 1. Layout is an initial vertical-deck graph."
+    "note": "GDD ch.14 starting hunter: hull 20, reactor 6, weapons 2, crew 3, brig 1. Layout: per-deck top-down plan, rooms are x,y,w,h in 32px ship cells (A-05)."
   },
   "id": "sparrow",
   "name_key": "UI_SHIP_SPARROW_NAME",
@@ -14,11 +14,19 @@
   "weapon_slots": 2,
   "brig_berths": 1,
   "armor_level": 1,
+  "grid": {
+    "w": 16,
+    "h": 8
+  },
   "rooms": [
     {
       "id": "bridge",
       "name_key": "UI_ROOM_BRIDGE_NAME",
       "deck": 2,
+      "x": 3,
+      "y": 2,
+      "w": 10,
+      "h": 3,
       "system": "bridge",
       "max_hp": 10,
       "links": [
@@ -30,6 +38,10 @@
       "id": "rail_a",
       "name_key": "UI_ROOM_RAIL_A_NAME",
       "deck": 1,
+      "x": 1,
+      "y": 1,
+      "w": 4,
+      "h": 3,
       "system": "railgun_mount",
       "max_hp": 8,
       "links": [
@@ -41,6 +53,10 @@
       "id": "rail_b",
       "name_key": "UI_ROOM_RAIL_B_NAME",
       "deck": 1,
+      "x": 11,
+      "y": 1,
+      "w": 4,
+      "h": 3,
       "system": "railgun_mount",
       "max_hp": 8,
       "links": [
@@ -52,6 +68,10 @@
       "id": "pdc",
       "name_key": "UI_ROOM_PDC_NAME",
       "deck": 1,
+      "x": 1,
+      "y": 4,
+      "w": 4,
+      "h": 3,
       "system": "pdc",
       "max_hp": 8,
       "links": [
@@ -63,6 +83,10 @@
       "id": "life",
       "name_key": "UI_ROOM_LIFE_NAME",
       "deck": 1,
+      "x": 5,
+      "y": 3,
+      "w": 6,
+      "h": 3,
       "system": "life_support",
       "max_hp": 8,
       "links": [
@@ -75,6 +99,10 @@
       "id": "brig",
       "name_key": "UI_ROOM_BRIG_NAME",
       "deck": 1,
+      "x": 11,
+      "y": 4,
+      "w": 4,
+      "h": 3,
       "system": "brig",
       "max_hp": 6,
       "links": [
@@ -86,6 +114,10 @@
       "id": "drive",
       "name_key": "UI_ROOM_DRIVE_NAME",
       "deck": 0,
+      "x": 3,
+      "y": 6,
+      "w": 6,
+      "h": 2,
       "system": "main_drive",
       "max_hp": 10,
       "links": [
@@ -98,6 +130,10 @@
       "id": "reactor",
       "name_key": "UI_ROOM_REACTOR_NAME",
       "deck": 0,
+      "x": 3,
+      "y": 3,
+      "w": 6,
+      "h": 3,
       "system": "reactor",
       "max_hp": 12,
       "links": [
@@ -111,6 +147,10 @@
       "id": "radiators",
       "name_key": "UI_ROOM_RADIATORS_NAME",
       "deck": 0,
+      "x": 9,
+      "y": 3,
+      "w": 5,
+      "h": 2,
       "system": "radiators",
       "max_hp": 6,
       "links": [
@@ -121,6 +161,10 @@
       "id": "fold",
       "name_key": "UI_ROOM_FOLD_NAME",
       "deck": 0,
+      "x": 9,
+      "y": 6,
+      "w": 4,
+      "h": 2,
       "system": "fold_drive",
       "max_hp": 8,
       "links": [
@@ -131,6 +175,10 @@
       "id": "pod",
       "name_key": "UI_ROOM_POD_NAME",
       "deck": 0,
+      "x": 0,
+      "y": 6,
+      "w": 3,
+      "h": 2,
       "system": "no_such_system",
       "max_hp": 6,
       "links": [
