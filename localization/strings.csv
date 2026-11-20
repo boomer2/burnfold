@@ -235,3 +235,8 @@ UI_SHIP_RESULT_HULL,Hull {hp} / foe {max_hp},선체 {hp} / 적 {max_hp},船体 {
 UI_SHIP_RESULT_REPLAY,Same seed again,같은 시드로 다시,同じシードで再戦,相同种子再战
 UI_SHIP_RESULT_NEW_SEED,New seed,새 시드,新しいシード,新种子
 UI_SHIP_RESULT_BOOT,Back to boot,부트로 돌아가기,起動画面に戻る,返回启动画面
+UI_STACK_PROTO_TITLE,Stack test,스태킹 시험,スタック試験,堆叠试验
+UI_STACK_PROTO_HINT,Walls fade when they hide a unit,벽이 유닛을 가리면 반투명,壁がユニットを隠すと半透明,遮挡单位时墙壁半透明
+UI_STACK_PROTO_CQB,CQB,CQB,CQB,CQB
+UI_STACK_PROTO_SHIP,Ship,함선,艦船,舰船
+UI_STACK_PROTO_YAW,Facing {deg}°,방향 {deg}°,向き {deg}°,朝向 {deg}°
