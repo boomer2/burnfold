@@ -223,3 +223,15 @@ UI_SHIP_LOG_AIM,Weapon aimed.,무기를 조준했어요.,武装を照準。,已�
 UI_SHIP_LOG_FIRE,Weapon fired.,무기를 발사했어요.,武装を発射。,已开火。
 UI_SHIP_LOG_RADIATORS,Radiators toggled.,방열판을 전환했어요.,放熱板を切替。,已切换散热板。
 UI_SHIP_LOG_CREW,Crew assigned.,승무원을 배치했어요.,乗組員を配置。,已指派乘员。
+UI_DEBUG_SHIP_TRIAL,Ship trial,함선전 시험,艦船戦試験,舰船战试验
+UI_SHIP_RESULT_TITLE,Ship battle result,함선전 결과,艦船戦の結果,舰船战结果
+UI_SHIP_OUTCOME_ESCAPED,The target jumped away.,목표가 점프해서 도망갔어요.,目標がジャンプして逃走した。,目标已跃迁逃走。
+UI_SHIP_OUTCOME_DESTROYED,The target ship was destroyed.,목표 함선이 격침됐어요.,目標艦は撃沈された。,目标舰已被击沉。
+UI_SHIP_OUTCOME_DISABLED,The target ship was disabled.,목표 함선을 무력화했어요.,目標艦を無力化した。,目标舰已失去战斗力。
+UI_SHIP_OUTCOME_DEFEATED,The Sparrow was destroyed.,스패로가 격침됐어요.,スパローは撃沈された。,麻雀号已被击沉。
+UI_SHIP_OUTCOME_TIMEOUT,Time ran out.,시간이 다 됐어요.,時間切れ。,时间耗尽。
+UI_SHIP_RESULT_TIME,{seconds}s · seed {seed},{seconds}초 · 시드 {seed},{seconds}秒 · シード {seed},{seconds}秒 · 种子 {seed}
+UI_SHIP_RESULT_HULL,Hull {hp} / foe {max_hp},선체 {hp} / 적 {max_hp},船体 {hp} / 敵 {max_hp},船体 {hp} / 敌 {max_hp}
+UI_SHIP_RESULT_REPLAY,Same seed again,같은 시드로 다시,同じシードで再戦,相同种子再战
+UI_SHIP_RESULT_NEW_SEED,New seed,새 시드,新しいシード,新种子
+UI_SHIP_RESULT_BOOT,Back to boot,부트로 돌아가기,起動画面に戻る,返回启动画面
