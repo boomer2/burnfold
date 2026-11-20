@@ -725,12 +725,82 @@ def lock_torso(im: Image.Image, ref: Image.Image, bob: int = 0) -> Image.Image:
         if dx3:
             out = shifted(out, dx3, 0)
         out = g.drop_specks(out, min_size=3)
-    return out
+    return lock_chest(out, ref)
+
+
+def lock_chest(im: Image.Image, ref: Image.Image) -> Image.Image:
+    """A-05 leftover: the helmet is locked, but a frame can still lean its chest 1px off the
+    reference (S recoil: chest cx 24 vs 23). Shift the chest band (35% of the upper body down
+    to the hip) by that whole pixel. The helmet and the legs stay, so the lean is a 1px step
+    at each end of the band."""
+    rst = torso_metrics(ref)
+    st = torso_metrics(im)
+    dx = iround(rst["cx"] - st["cx"])
+    if dx == 0 or abs(rst["cx"] - st["cx"]) < 1.0:
+        return im
+    a = np.array(im)
+    h_reg = max(1, st["hip"] - st["y0"])
+    top = st["y0"] + int(h_reg * 0.35)
+    out = a.copy()
+    for y in range(top, st["hip"]):
+        row = np.zeros_like(a[y])
+        for x in range(FW):
+            if a[y, x, 3] and 0 <= x + dx < FW:
+                row[x + dx] = a[y, x]
+        out[y] = row
+    res = Image.fromarray(out)
+    st2 = torso_metrics(res)
+    if st2["width"] != rst["width"] or abs(rst["helmet_cx"] - st2["helmet_cx"]) > 0.51:
+        return im
+    return res
+
+
+def knee_orphans(im: Image.Image, split: float = 0.68) -> int:
+    """Opaque pixels in the knee band (leg cut +-2 rows) with nothing opaque above them."""
+    a = np.array(im)[..., 3] > 0
+    ys = np.nonzero(a.any(axis=1))[0]
+    if ys.size == 0:
+        return 0
+    y0, y1 = int(ys.min()), int(ys.max())
+    cut = y0 + int((y1 - y0 + 1) * split)
+    n = 0
+    for y in range(max(1, cut - 2), min(FH, cut + 3)):
+        for x in range(1, FW - 1):
+            if a[y, x] and not a[y - 1, x - 1:x + 2].any():
+                n += 1
+    return n
+
+
+def stitch_knee(im: Image.Image, split: float = 0.68) -> Image.Image:
+    """A-05 leftover: swapped or replanted lower legs can start one row away from the thigh,
+    leaving a 1px gap (knee seam). Copy the orphan pixel up one row when the row above that
+    touches the thigh, so the leg reads as one piece."""
+    a = np.array(im)
+    ys = np.nonzero((a[..., 3] > 0).any(axis=1))[0]
+    if ys.size == 0:
+        return im
+    y0, y1 = int(ys.min()), int(ys.max())
+    cut = y0 + int((y1 - y0 + 1) * split)
+    for _ in range(3):  # a gap can be 2-3 rows deep; each pass closes one row
+        op = a[..., 3] > 0
+        out = a.copy()
+        changed = False
+        for y in range(max(2, cut - 2), min(FH, cut + 3)):
+            for x in range(1, FW - 1):
+                if op[y, x] and not op[y - 1, x - 1:x + 2].any() and op[y - 2, x - 1:x + 2].any():
+                    out[y - 1, x] = a[y, x]
+                    changed = True
+        a = out
+        if not changed:
+            break
+    return Image.fromarray(a)
 
 
 def lock_walk_cycle(frames: list[Image.Image], idle: Image.Image) -> list[Image.Image]:
-    """Lock all 6 walk frames to idle; recoil frames (1, 4) may bob 1px down."""
-    return [lock_torso(fr, idle, bob=1 if i in (1, 4) else 0) for i, fr in enumerate(frames)]
+    """Lock all 6 walk frames to idle; recoil frames (1, 4) may bob 1px down. Knee seams
+    are stitched last, so the torso lock never moves them."""
+    return [stitch_knee(lock_torso(fr, idle, bob=1 if i in (1, 4) else 0))
+            for i, fr in enumerate(frames)]
 
 
 def widen_stance(im: Image.Image, px: int = 1, split: float = 0.68) -> Image.Image:
