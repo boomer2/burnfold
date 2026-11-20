@@ -255,4 +255,18 @@ CQB_HUD_AP_COST,{ap} AP,{ap} AP,{ap} AP,{ap} AP
 CQB_HUD_ALARM,Alarm,경보,警報,警报
 CQB_HUD_CAPTURE_RISK,Lethal risk,사살 위험,殺害リスク,致死风险
 UI_A04_TITLE,CQB HUD - first slice,CQB 화면 UI - 첫 조각,CQB HUD - 第1弾,CQB 界面 - 第一部分
-UI_A04_HINT,Keys: arrows  1-5  Tab  Q/E,조작: 방향키  1-5  Tab  Q/E,操作: 矢印  1-5  Tab  Q/E,操作: 方向键  1-5  Tab  Q/E
+UI_A04_HINT,Mouse  Arrows  1-5  Tab wheel  Q/E unit,마우스  방향키  1-5  Tab 휠  Q/E 대원,マウス  矢印  1-5  Tab ホイール  Q/E 隊員,鼠标  方向键  1-5  Tab 轮盘  Q/E 队员
+UI_A04B_TITLE,CQB HUD - second slice,CQB 화면 UI - 두 번째 조각,CQB HUD - 第2弾,CQB 界面 - 第二部分
+CQB_HUD_LOG,Log,기록,ログ,日志
+CQB_HUD_INVENTORY,Kit,장비,装備,装备
+CQB_HUD_EMPTY_SLOT,Empty,비어 있음,空き,空
+CQB_HUD_WHEEL_HINT,[A] Select  [B] Back,[A] 선택  [B] 뒤로,[A] 決定  [B] 戻る,[A] 选择  [B] 返回
+CQB_HUD_ALARM_BANNER,ALARM - ship on alert,경보 - 함선 경계 태세,警報 - 艦内警戒態勢,警报 - 全舰戒备
+CQB_LOG_ALARM,Alarm level {count}.,경보 {count}단계.,警報レベル{count}。,警报等级{count}。
+CQB_ITEM_MAG,Magazine,탄창,弾倉,弹匣
+CQB_ITEM_MEDKIT,Med kit,구급 키트,救急キット,急救包
+CQB_ITEM_FRAG,Frag grenade,세열 수류탄,破片手榴弾,破片手雷
+CQB_ITEM_BREACH,Breach charge,돌파 폭약,突破爆薬,破门炸药
+CQB_ITEM_FLARE,Flare,조명탄,照明弾,照明弹
+CQB_ITEM_CUFFS,Restraints,구속구,拘束具,束缚带
+CQB_ITEM_SEALANT,Suit sealant,슈트 봉합제,スーツ補修剤,宇航服密封剂

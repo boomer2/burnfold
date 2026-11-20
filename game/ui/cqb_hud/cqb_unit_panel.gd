@@ -47,6 +47,17 @@ func bind(u: CqbUnit, name_text: String, weapon_def: Dictionary, stances: Array,
 	queue_redraw()
 
 
+## A-04b: local position -> stance id under it (the chips row), or "".
+func stance_at(local: Vector2) -> String:
+	var cx: float = 6.0
+	for sid: String in stance_ids:
+		var w: float = CqbHudStyle.text_width(self, tr(str(stance_name_keys.get(sid, sid)))) + 8.0
+		if Rect2(cx, 20, w, 14).has_point(local):
+			return sid
+		cx += w + 3.0
+	return ""
+
+
 func set_preview_ap(ap: int) -> void:
 	preview_ap = ap
 	queue_redraw()
