@@ -63,6 +63,11 @@
       "where": "tooltip, wraps"
     },
     {
+      "match": "^CQB_RESULT_|^CQB_GAME_OVER",
+      "units": 100,
+      "where": "CQB result screen line, wraps"
+    },
+    {
       "match": "^CQB_",
       "units": 60,
       "where": "CQB log line"
@@ -109,6 +114,8 @@
     "outcome": "Target captured",
     "turn": "99",
     "game": "Burnfold",
-    "map": "Three-room freighter"
+    "map": "Three-room freighter",
+    "list": "Captain · Right arm · Bleeding / Crew · Torso · Fracture",
+    "over": "Game over"
   }
 }

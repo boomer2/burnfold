@@ -32,6 +32,8 @@ var _status_params: Dictionary = {}
 @onready var _lang_buttons: HBoxContainer = %LangButtons
 @onready var _font_header: Label = %FontHeader
 @onready var _languages: VBoxContainer = %Languages
+@onready var _cqb_trial: Button = %CqbTrialButton
+@onready var _contract_btn: Button = %ContractButton
 
 
 func _ready() -> void:
@@ -46,6 +48,8 @@ func _ready() -> void:
 	_new_seed.pressed.connect(_on_new_seed)
 	_save_button.pressed.connect(_on_save)
 	_load_button.pressed.connect(_on_load)
+	_cqb_trial.pressed.connect(_on_cqb_trial)
+	_contract_btn.pressed.connect(_on_contract)
 	var l10n: Node = get_node_or_null("/root/L10n")
 	if l10n != null:
 		l10n.locale_changed.connect(func(_l: String) -> void: refresh())
@@ -87,6 +91,8 @@ func refresh() -> void:
 	_save_status.text = Localization.format(tr(_status_key), _status_params) if _status_key != "" else ""
 	_lang_label.text = tr("UI_LANGUAGE")
 	_font_header.text = tr("UI_DEBUG_FONT_PREVIEW")
+	_cqb_trial.text = tr("UI_DEBUG_CQB_TRIAL")
+	_contract_btn.text = tr(CqbPlay.contract_key())
 	var current: String = Localization.match_supported(TranslationServer.get_locale())
 	for b: Button in _lang_buttons.get_children():
 		b.set_pressed_no_signal(b.name == "Lang_" + current)
@@ -104,6 +110,17 @@ func _slot_text() -> String:
 	return Localization.format(tr("UI_DEBUG_SLOT_INFO"), {
 		"slot": debug_slot, "date": str(info.get("saved_at", "?")).replace("T", " ").left(16),
 		"seed": info.get("career_seed", "?")})
+
+
+func _on_cqb_trial() -> void:
+	CqbPlay.seed_value = current_seed()
+	if is_inside_tree():
+		get_tree().change_scene_to_file(CqbPlay.SCREEN)
+
+
+func _on_contract() -> void:
+	CqbPlay.cycle_contract()
+	refresh()
 
 
 func _on_new_seed() -> void:
