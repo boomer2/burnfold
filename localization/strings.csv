@@ -188,3 +188,6 @@ UI_ROOM_REACTOR_NAME,Reactor,원자로,リアクター,反应堆
 UI_ROOM_RADIATORS_NAME,Radiators,방열판,ラジエーター,散热器
 UI_ROOM_FOLD_NAME,Fold drive,점프 드라이브,ジャンプ装置,跃迁驱动
 UI_ROOM_POD_NAME,Escape pod,탈출 포드,脱出ポッド,逃生舱
+UI_HEAT_SHUTDOWN,Heat shutdown,열 과부하 정지,熱過負荷で停止,过热停机
+UI_RADIATORS_DEPLOYED,Radiators deployed,방열판 전개,放熱板を展開,散热板已展开
+UI_GEE_STAGE,Acceleration: {g}G,가속: {g}G,加速: {g}G,加速：{g}G

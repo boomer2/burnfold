@@ -10,7 +10,29 @@
     "max": 100,
     "shutdown_at": 100,
     "idle_cool_per_sec": 1.0,
-    "radiator_deployed_cool_mult": 2.0
+    "radiator_deployed_cool_mult": 2.0,
+    "shutdown_order": [
+      "railgun_mount",
+      "torpedo_bay",
+      "pdc",
+      "ecm",
+      "brig",
+      "medbay",
+      "sensors",
+      "boarding_tube",
+      "grapple_harpoon",
+      "main_drive",
+      "fold_drive",
+      "life_support",
+      "radiators"
+    ],
+    "shutdown_interval_sec": 1.0,
+    "recover_below": 90,
+    "high_g_heat_per_sec": {
+      "g1": 0.2,
+      "g3": 0.8,
+      "g6": 2.0
+    }
   },
   "gee": {
     "stages": [
@@ -18,26 +40,38 @@
         "id": "g1",
         "g": 1,
         "work_speed_mult": 1.0,
-        "injury_every_sec": 0
+        "injury_every_sec": 0,
+        "accel_per_sec": 1.0,
+        "evasion_bonus_pct": 0,
+        "dv_spend_per_sec": 1.0
       },
       {
         "id": "g3",
         "g": 3,
         "work_speed_mult": 0.75,
-        "injury_every_sec": 0
+        "injury_every_sec": 0,
+        "accel_per_sec": 3.0,
+        "evasion_bonus_pct": 5,
+        "dv_spend_per_sec": 3.0
       },
       {
         "id": "g6",
         "g": 6,
         "work_speed_mult": 0.5,
-        "injury_every_sec": 10
+        "injury_every_sec": 10,
+        "accel_per_sec": 6.0,
+        "evasion_bonus_pct": 15,
+        "dv_spend_per_sec": 6.0
       }
-    ]
+    ],
+    "turgan_injury_mult": 2.0
   },
   "range": {
     "start": 40,
     "jump_limit": 0,
-    "dv_unit": 1
+    "dv_unit": 1,
+    "coast_on_no_drive": true,
+    "vector_toward_jump_limit": -1
   },
   "fire": {
     "spread_sec": 4.0,

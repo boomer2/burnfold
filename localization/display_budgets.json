@@ -116,6 +116,7 @@
     "game": "Burnfold",
     "map": "Three-room freighter",
     "list": "Captain · Right arm · Bleeding / Crew · Torso · Fracture",
-    "over": "Game over"
+    "over": "Game over",
+    "g": "6"
   }
 }
