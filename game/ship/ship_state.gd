@@ -98,6 +98,20 @@ func damage_room(room_id: String, amount: int) -> Dictionary:
 	return {"ok": true, "reason": ""}
 
 
+## Restore damaged system bars and HP, then refresh the power cap.
+func repair_room(room_id: String, amount: int = 1) -> Dictionary:
+	if not rooms.has(room_id):
+		return _refuse(R_UNKNOWN_ROOM)
+	if amount < 0:
+		return _refuse(R_BAD_AMOUNT)
+	var room: Dictionary = rooms[room_id]
+	var repaired: int = mini(amount, int(room["damaged"]))
+	room["damaged"] = int(room["damaged"]) - repaired
+	room["hp"] = mini(int(room["max_hp"]), int(room["hp"]) + repaired)
+	_refresh_cap(room)
+	return {"ok": true, "reason": ""}
+
+
 func damage_hull(amount: int) -> Dictionary:
 	if amount < 0:
 		return _refuse(R_BAD_AMOUNT)
