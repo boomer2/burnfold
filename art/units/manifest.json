@@ -77,6 +77,10 @@
         "art/source_ai/eva_idle_N.jpg",
         "art/source_ai/eva_walkE_contact.jpg",
         "art/source_ai/eva_walkE_passing.jpg",
+        "art/source_ai/eva_walkS_contact.jpg",
+        "art/source_ai/eva_walkS_passing.jpg",
+        "art/source_ai/eva_walkN_contact.jpg",
+        "art/source_ai/eva_walkN_passing.jpg",
         "art/source_ai/eva_act_fireE.jpg",
         "art/source_ai/eva_act_reloadE.jpg",
         "art/source_ai/eva_aim_S.jpg",
@@ -124,7 +128,7 @@
       },
       "design": "eva_assault_trooper",
       "distress_lamp": true,
-      "suit": "cool_white_a03d",
+      "suit": "cool_white_a03e",
       "backpack": "gunmetal"
     }
   }
