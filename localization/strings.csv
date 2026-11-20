@@ -191,3 +191,7 @@ UI_ROOM_POD_NAME,Escape pod,탈출 포드,脱出ポッド,逃生舱
 UI_HEAT_SHUTDOWN,Heat shutdown,열 과부하 정지,熱過負荷で停止,过热停机
 UI_RADIATORS_DEPLOYED,Radiators deployed,방열판 전개,放熱板を展開,散热板已展开
 UI_GEE_STAGE,Acceleration: {g}G,가속: {g}G,加速: {g}G,加速：{g}G
+UI_WPN_PREVIEW_HIT,Hit {pct}%,명중 {pct}%,命中 {pct}%,命中 {pct}%
+UI_WPN_PREVIEW_PDC,PDC intercepts left: {count},PDC 잔여 요격 {count},PDC残りの迎撃 {count},近防炮剩余拦截 {count}
+UI_WPN_PREVIEW_ARMOR,Room damage {damage} after armor,장갑 후 방 피해 {damage},装甲後の部屋ダメージ {damage},装甲后舱室伤害 {damage}
+UI_WPN_PREVIEW_ECM,ECM lock delay {seconds}s,ECM 조준 지연 {seconds}초,ECMロック遅延 {seconds}秒,电子对抗锁定延迟 {seconds}秒

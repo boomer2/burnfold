@@ -117,6 +117,7 @@
     "map": "Three-room freighter",
     "list": "Captain · Right arm · Bleeding / Crew · Torso · Fracture",
     "over": "Game over",
-    "g": "6"
+    "g": "6",
+    "room": "Port rail"
   }
 }
