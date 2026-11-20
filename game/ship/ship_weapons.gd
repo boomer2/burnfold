@@ -36,6 +36,7 @@ var _events: Array[Dictionary] = []
 var _next_shot: int = 1
 var force_hit: bool = false
 var _just_charged: Array[String] = []
+var intercepts: int = 0
 
 
 func setup(
@@ -63,6 +64,7 @@ func setup(
 	_shots.clear()
 	_events.clear()
 	_just_charged.clear()
+	intercepts = 0
 	_ionize_left.clear()
 	_next_shot = 1
 	_ammo = {"torpedo": int(_combat.get("starting_torpedo_ammo", 8))}
@@ -246,6 +248,7 @@ func pop_events() -> Array[Dictionary]:
 func pop_charged() -> Array[String]:
 	var out: Array[String] = _just_charged.duplicate()
 	_just_charged.clear()
+	intercepts = 0
 	return out
 
 
@@ -346,6 +349,7 @@ func _tick_shots() -> void:
 			kept.append(shot)
 			continue
 		if bool(shot["interceptable"]) and _try_intercept():
+			intercepts += 1
 			_events.append({"kind": "intercepted", "shot": int(shot["id"]), "weapon": str(shot["weapon"])})
 			continue
 		_resolve(shot)

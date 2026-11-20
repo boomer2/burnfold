@@ -1,11 +1,11 @@
 {
-  "_comment": "M0-13 golden: the short sim (seeds 1..5 x 50 contracts + 10-day economy + 100 CQB bot battles, M1-10) on the frozen data copy in data/ must give exactly this summary_hash on every machine (box, CI runner, Windows, macOS). Change it only on purpose (sim code or RNG changed): tools/sim.sh golden prints the new value.",
+  "_comment": "M0-13 golden: the short sim (seeds 1..5 x 50 contracts + 10-day economy + 100 CQB bot battles, M1-10, + 20 ship auto-battles, M2-10) on the frozen data copy in data/ must give exactly this summary_hash on every machine (box, CI runner, Windows, macOS). Change it only on purpose (sim code or RNG changed): tools/sim.sh golden prints the new value.",
   "options": {
     "mode": "short",
     "data": "res://tests/fixtures/sim_golden/data"
   },
   "data_sha256": "cf77f34fb06c0733bb440d720b3823325f4563bb6a85c14f9d66b3885da0e5f4",
-  "summary_hash": "5dec0dc1fa2cd90517a31dd9edf6f80bf4daf7fd99082df58508d81758dbef0e",
+  "summary_hash": "f2966eb8ba6314e04071f78f8c166a59d1ec11ada28af9c98a0ab8d4e59af2f7",
   "aggregate": {
     "economy_bankrupt_seeds": 0,
     "outcomes": {
@@ -29,5 +29,17 @@
     "2": 480,
     "3": 640,
     "4": 720
+  },
+  "ship": {
+    "matches": 20,
+    "outcomes": {
+      "destroyed": 0,
+      "disabled": 0,
+      "escaped": 0,
+      "player_defeated": 0,
+      "timeout": 20
+    },
+    "intercept_permille": 0,
+    "duration_ms_mean": 180000
   }
 }

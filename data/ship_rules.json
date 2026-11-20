@@ -125,6 +125,14 @@
       }
     }
   },
+  "bot_sim": {
+    "tuning": "TBD",
+    "player_id": "sparrow",
+    "enemy_id": "smuggler_runner",
+    "max_seconds": 180,
+    "player_gee": "g1",
+    "radiator_heat": 70
+  },
   "ai": {
     "tuning": "TBD",
     "flee_hull_pct": 50,

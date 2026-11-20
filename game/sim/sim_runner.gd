@@ -6,13 +6,14 @@ extends RefCounted
 
 const REPORT_VERSION: int = 1
 ## Presets (GDD M0-14): PR = 5 seeds x 50 contracts (+ 10-day economy), nightly = 20 seeds x 1000
-## contracts + 100-day economy. M1-10 adds the CQB bot battles: PR 100, nightly 10,000 (scenario "cqb").
+## contracts + 100-day economy. M1-10 adds CQB bot battles (PR 100, nightly 10,000). M2-10 adds ship
+## auto-battles (PR 20, nightly 100 — 100-battle / 15s target missed at 16s on the dev box; scenario "ship").
 ## Any value can be overridden on the command line.
 const MODES: Dictionary = {
-	"short": {"seeds": 5, "runs": 50, "days": 10, "matches": 100, "max_seconds": 30},
-	"long": {"seeds": 20, "runs": 1000, "days": 100, "matches": 10000, "max_seconds": 600},
+	"short": {"seeds": 5, "runs": 50, "days": 10, "matches": 100, "ship_matches": 20, "max_seconds": 30},
+	"long": {"seeds": 20, "runs": 1000, "days": 100, "matches": 10000, "ship_matches": 100, "max_seconds": 600},
 }
-const SCENARIOS: Array[String] = ["all", "contracts", "economy", "cqb"]
+const SCENARIOS: Array[String] = ["all", "contracts", "economy", "cqb", "ship"]
 const DATA_FILES: Array[String] = ["contracts", "cqb_enemies", "cqb_rules", "cqb_weapons", "crew_species", "crew_traits",
 	"factions", "notoriety", "ship_rules", "ship_systems", "weapons"]
 
@@ -45,6 +46,7 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 		"scenario": str(raw.get("scenario", "all")),
 		"seed": 1, "seeds": int(preset["seeds"]), "runs": int(preset["runs"]), "days": int(preset["days"]),
 		"matches": int(preset["matches"]),
+		"ship_matches": int(preset["ship_matches"]),
 		"max_seconds": int(preset["max_seconds"]),
 		"data": str(raw.get("data", "res://data")),
 		"out": str(raw.get("out", "res://reports/sim/%s.json" % mode)),
@@ -52,14 +54,14 @@ static func parse_args(args: PackedStringArray) -> Dictionary:
 	}
 	if not SCENARIOS.has(opts["scenario"]):
 		return {"ok": false, "error": "unknown scenario '%s' (known: %s)" % [opts["scenario"], ", ".join(SCENARIOS)], "options": {}}
-	for k: String in ["seed", "seeds", "runs", "days", "matches", "max-seconds"]:
+	for k: String in ["seed", "seeds", "runs", "days", "matches", "ship-matches", "max-seconds"]:
 		if raw.has(k):
 			var v: String = str(raw[k])
 			if not v.is_valid_int() or (k != "seed" and v.to_int() < 1) or v.to_int() < 0:
 				return {"ok": false, "error": "--%s must be a whole number%s, got '%s'" % [k, " >= 1" if k != "seed" else " >= 0", v], "options": {}}
 			opts[k.replace("-", "_")] = v.to_int()
 	for k: String in raw.keys():
-		if not ["mode", "scenario", "seed", "seeds", "runs", "days", "matches", "max-seconds", "data", "out", "check-determinism"].has(k):
+		if not ["mode", "scenario", "seed", "seeds", "runs", "days", "matches", "ship-matches", "max-seconds", "data", "out", "check-determinism"].has(k):
 			return {"ok": false, "error": "unknown option '--%s'" % k, "options": {}}
 	return {"ok": true, "error": "", "options": opts}
 
@@ -76,7 +78,7 @@ static func run(opts: Dictionary, errors: Array[String] = []) -> Dictionary:
 	var agg_outcomes: Dictionary = {}
 	var bankrupt: int = 0
 	var scen: String = str(opts["scenario"])
-	for n: int in (int(opts["seeds"]) if scen != "cqb" else 0):
+	for n: int in (int(opts["seeds"]) if scen != "cqb" and scen != "ship" else 0):
 		var seed_value: int = int(opts["seed"]) + n
 		var entry: Dictionary = {"seed": seed_value}
 		if scen == "all" or scen == "contracts":
@@ -108,6 +110,10 @@ static func run(opts: Dictionary, errors: Array[String] = []) -> Dictionary:
 	if scen == "all" or scen == "cqb":
 		# M1-10: bot crew vs enemy AI; battle i uses seed `seed` * 1000003 + i (CqbSim.battle_seed).
 		report["cqb"] = CqbSim.new(reg).run(int(opts["seed"]), int(opts["matches"]))
+	if scen == "all" or scen == "ship":
+		# M2-10: player bot vs ShipAI; battle i uses seed `seed` * 1000003 + i (ShipSim.battle_seed).
+		var ship_n: int = int(opts.get("ship_matches", opts["matches"]))
+		report["ship"] = ShipSim.new(reg).run(int(opts["seed"]), ship_n)
 	report["summary_hash"] = summary_hash(report)
 	return report
 
@@ -172,7 +178,13 @@ static func summary_line(report: Dictionary) -> String:
 			parts.append("%d:%d" % [s["size"], s["captain_survival_permille"]])
 		cqb = " | cqb %d battles, captain survival per mille by size %s, gap %d" % [report["cqb"]["matches"],
 			" ".join(parts), report["cqb"]["balance_check"]["overall_gap_permille"]]
-	return "[sim] mode=%s scenario=%s seeds=%d..%d runs=%d days=%d | mean payout per seed %s..%s | bankrupt seeds %d%s | hash %s" % [
+	var ship: String = ""
+	if report.has("ship"):
+		var s: Dictionary = report["ship"]
+		ship = " | ship %d battles, escaped/destroyed/disabled per mille %d/%d/%d, intercept %d, mean %d ms" % [
+			s["matches"], s["escaped_permille"], s["destroyed_permille"], s["disabled_permille"],
+			s["intercept_permille"], s["duration_ms_mean"]]
+	return "[sim] mode=%s scenario=%s seeds=%d..%d runs=%d days=%d | mean payout per seed %s..%s | bankrupt seeds %d%s%s | hash %s" % [
 		p["mode"], p["scenario"], p["seed"], int(p["seed"]) + int(p["seeds"]) - 1, p["runs"], p["days"],
-		a["seed_mean_payout"]["min"], a["seed_mean_payout"]["max"], a["economy_bankrupt_seeds"], cqb,
+		a["seed_mean_payout"]["min"], a["seed_mean_payout"]["max"], a["economy_bankrupt_seeds"], cqb, ship,
 		str(report["summary_hash"]).substr(0, 16)]
