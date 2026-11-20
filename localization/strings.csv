@@ -162,3 +162,16 @@ CQB_LOG_END_TURN,Turn ended.,턴 종료.,ターン終了。,回合结束。
 CQB_LOG_EXTRACT,{name} extracted.,{name} 철수.,{name}が撤退した。,{name}已撤离。
 CQB_LOG_REFUSED,{name}: {reason},{name}: {reason},{name}: {reason},{name}: {reason}
 CQB_SCREEN_TITLE,{game} · {map},{game} · {map},{game} · {map},{game} · {map}
+UI_DEBUG_CQB_TRIAL,CQB trial,CQB 시험,CQB試験,CQB试玩
+CQB_CONTRACT_DEAD_OR_ALIVE,Dead or alive,생사 불문,生死不問,生死不论
+CQB_CONTRACT_CAPTURE_ONLY,Capture only,생포 전용,捕獲のみ,仅捕获
+CQB_RESULT_TITLE,Match result,전투 결과,戦闘結果,战斗结果
+CQB_RESULT_TURNS,Turns {turns}  ·  seed {seed},턴 {turns}  ·  시드 {seed},ターン {turns}  ·  シード {seed},回合 {turns}  ·  种子 {seed}
+CQB_RESULT_INJURIES,Injuries: {list},부상: {list},負傷: {list},受伤：{list}
+CQB_RESULT_NO_INJURIES,No injuries,부상 없음,負傷なし,无受伤
+CQB_RESULT_DIRECT_ARREST,Direct arrest (captain restrained the target),직접 체포 (함장이 목표를 구속),直接逮捕（船長が目標を拘束）,直接逮捕（船长束缚了目标）
+CQB_RESULT_REPLAY,Replay same seed,같은 시드로 다시,同じシードでもう一度,用同一种子再战
+CQB_RESULT_NEW_SEED,New seed,새 시드,新しいシード,新种子
+CQB_RESULT_BACK,Back to boot,부트로 돌아가기,起動画面に戻る,返回启动画面
+CQB_GAME_OVER,Game over,게임 오버,ゲームオーバー,游戏结束
+CQB_GAME_OVER_LINE,{over}: {outcome},{over}: {outcome},{over}: {outcome},{over}: {outcome}

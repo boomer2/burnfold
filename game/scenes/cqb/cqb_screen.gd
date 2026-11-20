@@ -32,6 +32,7 @@ var log_lines: Array[String] = []
 var menu_index: int = 0
 var paused: bool = false
 var last_shot_preview: Dictionary = {}
+var auto_transition: bool = true
 
 var _reg: DataRegistry
 var _stick_held: Vector2i = Vector2i.ZERO
@@ -69,12 +70,11 @@ func _ready() -> void:
 		var data: Node = get_node_or_null("/root/Data")
 		if data != null:
 			var seed_arg: String = _arg("--seed=")
-			var seed_value: int = seed_arg.to_int() if seed_arg != "" else 5
+			var seed_value: int = seed_arg.to_int() if seed_arg != "" else CqbPlay.seed_value
 			var contract: String = _arg("--contract=")
-			var opts: Dictionary = {}
-			if contract != "":
-				opts["contract"] = contract
-			start_battle(data.registry, MAP_ID, seed_value, default_squad(), opts)
+			if contract == "":
+				contract = CqbPlay.contract
+			start_battle(data.registry, MAP_ID, seed_value, CqbPlay.default_squad(), {"contract": contract})
 			if _has_arg("--cqb-demo"):
 				_run_demo()
 	var l10n: Node = get_node_or_null("/root/L10n")
@@ -420,6 +420,7 @@ func _end_turn() -> void:
 	if not battle.over:
 		_select_next(0)
 	refresh()
+	_maybe_finish()
 
 
 func _apply(action: Dictionary) -> Dictionary:
@@ -430,6 +431,7 @@ func _apply(action: Dictionary) -> Dictionary:
 	if u != null:
 		cursor = u.cell
 	refresh()
+	_maybe_finish()
 	return res
 
 
@@ -615,6 +617,47 @@ func _take_screenshot(path: String, scale: int, whole_window: bool) -> void:
 	var err: Error = img.save_png(path)
 	print("[cqb] screenshot %s -> %s (%dx%d)" % [error_string(err), path, img.get_width(), img.get_height()])
 	get_tree().quit(0 if err == OK else 1)
+
+
+func play_bot_match(max_turns: int = 40) -> Dictionary:
+	if battle == null:
+		return {}
+	var bot: CqbBot = CqbBot.new(battle)
+	var ai: CqbAi = CqbAi.new(battle)
+	var n: int = 0
+	while not battle.over and n < max_turns:
+		var plog: Array[Dictionary] = bot.take_player_turn()
+		for e: Dictionary in plog:
+			_log_result(str(e["action"].get("unit", selected_id)), e["action"] as Dictionary, e["result"] as Dictionary)
+		_reveal()
+		if not battle.over:
+			var elog: Array[Dictionary] = ai.take_enemy_turn()
+			for e2: Dictionary in elog:
+				_log_result(str(e2["action"].get("unit", "")), e2["action"] as Dictionary, e2["result"] as Dictionary)
+			_reveal()
+		if not battle.over:
+			_select_next(0)
+		n += 1
+	refresh()
+	return CqbPlay.pack(battle)
+
+
+func present_result() -> Control:
+	if battle != null:
+		CqbPlay.pack(battle)
+	var r: Control = load(CqbPlay.RESULT).instantiate()
+	add_child(r)
+	return r
+
+
+func _maybe_finish() -> void:
+	if battle == null or not battle.over:
+		return
+	CqbPlay.pack(battle)
+	if not auto_transition or _arg("--screenshot=") != "":
+		return
+	if is_inside_tree() and get_tree().current_scene == self:
+		get_tree().change_scene_to_file(CqbPlay.RESULT)
 
 
 func _arg(prefix: String) -> String:
