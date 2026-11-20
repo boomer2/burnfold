@@ -1,6 +1,7 @@
 """A-07: enemy source paintings, sheets and sha256 stay in the repo."""
 import hashlib
 import json
+import struct
 import unittest
 from pathlib import Path
 
@@ -35,9 +36,7 @@ class TestEnemySprites(unittest.TestCase):
             meta = sheets[name]
             path = UNIT / meta["path"]
             self.assertTrue(path.is_file(), path)
-            from PIL import Image
-            im = Image.open(path)
-            self.assertEqual(im.size, (int(meta["frame_w"]) * 8, int(meta["frame_h"]) * 23))
+            self.assertEqual(png_size(path), (int(meta["frame_w"]) * 8, int(meta["frame_h"]) * 23))
             self.assertEqual(int(meta["animations"]["walk"]["frames"]), 6)
 
     def test_turgan_is_the_larger_frame(self) -> None:
@@ -57,6 +56,19 @@ class TestEnemySprites(unittest.TestCase):
         frozen = json.loads((ROOT / "tests/fixtures/sim_golden/data/cqb_enemies.json").read_text(encoding="utf-8"))
         for e in frozen["items"]:
             self.assertNotIn("sheet", e)
+
+
+def png_size(path: Path) -> tuple[int, int]:
+    """Width, height from the IHDR chunk (CI has no Pillow in the data-job venv)."""
+    with path.open("rb") as f:
+        sig = f.read(8)
+        if sig != b"\x89PNG\r\n\x1a\n":
+            raise AssertionError(f"{path} is not a PNG")
+        _length, typ = struct.unpack(">I4s", f.read(8))
+        if typ != b"IHDR":
+            raise AssertionError(f"{path} missing IHDR")
+        w, h = struct.unpack(">II", f.read(8))
+        return w, h
 
 
 if __name__ == "__main__":
