@@ -1,23 +1,11 @@
 extends Control
-## 16px placeholder tile map for the CQB screen (M1-09). Draws cells, fog, units, the cursor and a move path.
+## 16px placeholder tile map for the CQB screen (M1-09, art from M2-01). Draws cells, fog, units, the cursor and a move path.
 ## The screen owns all battle state; this node only paints and reports pointer cells.
 
 const TILE: int = 16
 
-const COL_WALL := Color("12121a")
-const COL_FLOOR := Color("3d3d4c")
-const COL_FLOOR_SEEN := Color("2a2a36")
-const COL_DOOR_SHUT := Color("6a3e22")
-const COL_DOOR_OPEN := Color("8a7450")
-const COL_COVER := Color("2e4a32")
-const COL_EXIT := Color("1e4a42")
-const COL_UNSEEN := Color("050508")
 const COL_PATH := Color(0.45, 0.7, 1.0, 0.4)
 const COL_CURSOR := Color("ffe060")
-const COL_PLAYER := Color("4a8aff")
-const COL_ENEMY := Color("c04040")
-const COL_TARGET := Color("d0a020")
-const COL_DOWN := Color("606060")
 
 var battle: CqbBattle
 var cursor: Vector2i = Vector2i.ZERO
@@ -30,6 +18,7 @@ var icon_for: Callable  # func(u: CqbUnit) -> String
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func sync_size() -> void:
@@ -81,41 +70,26 @@ func _draw() -> void:
 
 
 func _draw_cell(c: Vector2i) -> void:
-	var r: Rect2 = Rect2(c.x * TILE, c.y * TILE, TILE, TILE)
-	if not seen.get(c, false):
-		draw_rect(r, COL_UNSEEN)
-		return
-	var k: int = battle.grid.kind_at(c)
-	var col: Color = COL_FLOOR
-	match k:
-		CqbGrid.Kind.WALL:
-			col = COL_WALL
-		CqbGrid.Kind.DOOR:
-			col = COL_DOOR_OPEN if battle.grid.door_state(c) == CqbGrid.DoorState.OPEN else COL_DOOR_SHUT
-		CqbGrid.Kind.COVER:
-			col = COL_COVER
-		CqbGrid.Kind.EXIT:
-			col = COL_EXIT
-		_:
-			col = COL_FLOOR
-	if not visible_now.get(c, false):
-		col = col.lerp(COL_UNSEEN, 0.55) if k != CqbGrid.Kind.WALL else COL_WALL
-		if k == CqbGrid.Kind.FLOOR:
-			col = COL_FLOOR_SEEN
-	draw_rect(r, col)
+	var pos: Vector2 = Vector2(c.x * TILE, c.y * TILE)
+	var seen_here: bool = bool(seen.get(c, false))
+	var k: int = battle.grid.kind_at(c) if seen_here else CqbGrid.Kind.FLOOR
+	var door_open: bool = seen_here and k == CqbGrid.Kind.DOOR and battle.grid.door_state(c) == CqbGrid.DoorState.OPEN
+	var tex: Texture2D = ArtCatalog.texture(ArtCatalog.cell_id(k, door_open, seen_here))
+	if tex != null:
+		draw_texture(tex, pos)
+	if seen_here and not visible_now.get(c, false) and k != CqbGrid.Kind.WALL:
+		draw_rect(Rect2(pos, Vector2(TILE, TILE)), Color(0, 0, 0, 0.45))
 
 
 func _draw_unit(u: CqbUnit) -> void:
-	var r: Rect2 = Rect2(u.cell.x * TILE + 1, u.cell.y * TILE + 1, TILE - 2, TILE - 2)
-	var col: Color = COL_PLAYER
-	if u.side == CqbUnit.Side.ENEMY:
-		col = COL_TARGET if u.target else COL_ENEMY
-	if u.downed or u.knocked_out or u.surrendered:
-		col = col.lerp(COL_DOWN, 0.5)
-	draw_rect(r, col)
+	var pos: Vector2 = Vector2(u.cell.x * TILE, u.cell.y * TILE)
+	var down: bool = u.downed or u.knocked_out or u.surrendered
+	var tex: Texture2D = ArtCatalog.texture(ArtCatalog.unit_id(u.side == CqbUnit.Side.ENEMY, u.target, down))
+	if tex != null:
+		draw_texture(tex, pos)
 	if font == null or not icon_for.is_valid():
 		return
 	var glyph: String = str(icon_for.call(u))
 	var sz: Vector2 = font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, UiFonts.SIZE)
-	var pos: Vector2 = Vector2(u.cell.x * TILE + (TILE - sz.x) * 0.5, u.cell.y * TILE + TILE - 3)
-	draw_string(font, pos, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, UiFonts.SIZE, Color.WHITE)
+	var gpos: Vector2 = Vector2(u.cell.x * TILE + (TILE - sz.x) * 0.5, u.cell.y * TILE + TILE - 3)
+	draw_string(font, gpos, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, UiFonts.SIZE, Color.WHITE)
