@@ -122,7 +122,8 @@
   "noise": {
     "shot_rooms": 1,
     "explosion_rooms": 2,
-    "door_rooms": 0
+    "door_rooms": 0,
+    "closed_door_blocks": true
   },
   "accuracy": {
     "min_pct": 5,

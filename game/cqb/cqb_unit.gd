@@ -20,6 +20,7 @@ var target: bool = false        # the bounty target
 var downed: bool = false
 var restrained: bool = false
 var dead: bool = false
+var alerted: bool = false       # enemies: woken by noise or by seeing the crew (M1-04); the AI uses it in M1-08
 
 ## Species: cells per AP change in non-stealth stances (Turgan -1, confirmed v1.2.9).
 var move_cells_per_ap_delta: int = 0
@@ -41,7 +42,7 @@ func to_dict() -> Dictionary:
 	return {
 		"id": id, "side": side, "species": species, "weapon": weapon, "enemy_type": enemy_type,
 		"max_hp": max_hp, "hp": hp, "stance": stance, "ap": ap, "cell": [cell.x, cell.y],
-		"captain": captain, "target": target, "downed": downed, "restrained": restrained, "dead": dead,
+		"captain": captain, "target": target, "downed": downed, "restrained": restrained, "dead": dead, "alerted": alerted,
 		"move_cells_per_ap_delta": move_cells_per_ap_delta, "injury_ignores_left": injury_ignores_left,
 		"acted_this_turn": acted_this_turn, "move_left": move_left,
 	}

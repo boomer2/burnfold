@@ -154,7 +154,7 @@
 | unit | `base_hp` | TBD |
 | stances | `default`, `change_only_at_turn_start`, `items[]`: id, name_key, `ap_per_turn`, `cells_per_ap`, `detect_mult_pct`, `accuracy_pct`, `allows_interact`, `interact_ap_free` | AP·칸 확정 v1.2.9 (Q1: 은밀 2/1, 보통 3/2, 질주 4/3) |
 | action_costs | `reload`, `first_aid`, `restrain`, `interact`, `door_toggle`, `hack`, `wait` (사격은 무기 `ap_cost`) | TBD |
-| vision · noise | `range_cells`, `blackout_range_cells` · `shot_rooms`, `explosion_rooms`, `door_rooms` | TBD |
+| vision · noise | `range_cells`, `blackout_range_cells` · `shot_rooms`, `explosion_rooms`, `door_rooms`(방 단위 반경, 0 = 소리 난 방만, 문 칸은 양쪽 방), `closed_door_blocks` true(닫힌 문은 소음을 막음, M1-04) | TBD |
 | accuracy | `min_pct` 5, `max_pct` 95, `low_cover_pct`, `range_penalty_pct_per_cell` | TBD |
 | body_parts | 6개(head, torso, left/right_arm, left/right_leg): `hit_weight`, `injury` 효과 | 부위 6개 확정(9장), 수치 TBD |
 | injuries | `types` [bleed, fracture], `chance_pct_per_damage`, `bleed_hp_per_turn` | M1 범위 2종 |

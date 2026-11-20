@@ -20,6 +20,7 @@ var side_to_act: int = CqbUnit.Side.PLAYER
 var over: bool = false              # set by the win/lose rules in M1-07
 var action_log: Array[Dictionary] = []
 var field_command_uses_left: int = 0
+var blackout: bool = false          # power out: vision drops to vision.blackout_range_cells (M3 links it to the ship)
 
 var _by_id: Dictionary = {}          # id -> CqbUnit
 var _stances: Dictionary = {}        # stance id -> stance dictionary from cqb_rules
@@ -313,7 +314,7 @@ func _do_door(u: CqbUnit, at: Vector2i, open: bool) -> Dictionary:
 	grid.set_door_open(at, open)
 	u.ap -= cost
 	u.acted_this_turn = true
-	return {"ok": true, "reason": "", "ap_spent": cost}
+	return {"ok": true, "reason": "", "ap_spent": cost, "alerted": _emit_noise(at, "door")}
 
 
 func _do_field_command(u: CqbUnit) -> Dictionary:
@@ -352,6 +353,76 @@ func _begin_side(side: int) -> void:
 		u.ap = turn_ap(u) if u.side == side and u.can_act() else 0
 
 
+## --- Vision and noise (M1-04) ---
+
+## Vision range in cells: data range (or the blackout range), never below 1.
+func vision_range(u: CqbUnit) -> int:
+	var v: Dictionary = rules["vision"]
+	var r: int = int(v["blackout_range_cells"]) if blackout else int(v["range_cells"])
+	return maxi(1, r)
+
+
+func has_los(a: Vector2i, b: Vector2i) -> bool:
+	return CqbVision.has_los(grid, a, b)
+
+
+func visible_cells(unit_id: String) -> Array[Vector2i]:
+	var u: CqbUnit = unit(unit_id)
+	if u == null or u.dead:
+		return []
+	return CqbVision.visible_cells(grid, u.cell, vision_range(u))
+
+
+## Plain sight: target cell within the watcher's vision range and in line of sight.
+func can_see(watcher_id: String, target_id: String) -> bool:
+	var w: CqbUnit = unit(watcher_id)
+	var t: CqbUnit = unit(target_id)
+	if w == null or t == null or w.dead or t.dead:
+		return false
+	return CqbVision.can_see(grid, w.cell, t.cell, vision_range(w))
+
+
+## Detection: like can_see, but the range shrinks with the target's stance (stealth detect_mult_pct 50 = half).
+func can_detect(watcher_id: String, target_id: String) -> bool:
+	var w: CqbUnit = unit(watcher_id)
+	var t: CqbUnit = unit(target_id)
+	if w == null or t == null or w.dead or t.dead:
+		return false
+	var r: int = CqbVision.detect_range(vision_range(w), int(stance_def(t.stance)["detect_mult_pct"]))
+	return CqbVision.can_see(grid, w.cell, t.cell, r)
+
+
+## Rooms a noise of `kind` (shot, explosion, door) at `at` reaches, from data noise.<kind>_rooms.
+func noise_rooms(at: Vector2i, kind: String) -> Array[String]:
+	var n: Dictionary = rules["noise"]
+	return CqbVision.noise_rooms(grid, at, int(n[kind + "_rooms"]), bool(n["closed_door_blocks"]))
+
+
+## Read-only: ids of living, not yet alerted enemies a noise would wake (map spawn order).
+func noise_targets(at: Vector2i, kind: String) -> Array[String]:
+	var rooms: Array[String] = noise_rooms(at, kind)
+	var out: Array[String] = []
+	for u: CqbUnit in units:
+		if u.side != CqbUnit.Side.ENEMY or u.dead or u.downed or u.alerted:
+			continue
+		var here: Array[String] = [grid.room_of(u.cell)]
+		if grid.kind_at(u.cell) == CqbGrid.Kind.DOOR:
+			here = grid.rooms_by_door(u.cell)
+		for r: String in here:
+			if rooms.has(r):
+				out.append(u.id)
+				break
+	return out
+
+
+## Called from inside apply() only (T2): wakes the enemies a noise reaches and returns their ids.
+func _emit_noise(at: Vector2i, kind: String) -> Array[String]:
+	var ids: Array[String] = noise_targets(at, kind)
+	for id: String in ids:
+		unit(id).alerted = true
+	return ids
+
+
 ## Full state snapshot for replay checks and (later) saves.
 func state_dict() -> Dictionary:
 	var doors: Array = []
@@ -363,6 +434,6 @@ func state_dict() -> Dictionary:
 	return {
 		"map": grid.map_id, "turn": turn, "side_to_act": side_to_act, "over": over,
 		"ship_time_sec": time.ship_time_sec, "cqb_turns": time.cqb_turns,
-		"field_command_uses_left": field_command_uses_left, "field_command_turn": _field_command_turn,
+		"field_command_uses_left": field_command_uses_left, "blackout": blackout, "field_command_turn": _field_command_turn,
 		"doors": doors, "units": us, "rng": rng.get_state(),
 	}
