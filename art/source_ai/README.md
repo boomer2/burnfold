@@ -128,4 +128,13 @@ the current Steam rules before shipment.
 | `eva_walkNE_contact.jpg` | 199415 | `260182d633f8d9e266c11ed0ca5734de1eece8373ee46e381d069133240457dd` |
 | `eva_walkNE_passing.jpg` | 185639 | `1bbfa0a306378d4bfbadfcf8b05fa53a6c7d4e4fac469fd036df6cfa5b445beb` |
 
+| `enemy_station_guard_S.jpg` | 183415 | `71bd78c8981304e2797e4e30b5ea4084702082d7d88b7135c93e0df50e38bb53` |
+| `enemy_syndicate_thug_S.jpg` | 207174 | `8c333dc9b0cafc6335be1ff32cebb87a8821181a51bd2e4557ef4a7817d3bc33` |
+| `enemy_bounty_target_S.jpg` | 195239 | `29274473e2b0f43a04e133acb93981f55cc6c176272053fbf9f85bd3f38289eb` |
+| `turgan_option_A.jpg` | 259831 | `2c09dc012a0e3be89121a84fac3321aaf28cee60c3542aa0a32acc26217eb137` |
+| `turgan_option_B.jpg` | 205411 | `969f5c0cd53b676db625040fd9d96fa41a51b07441ecda1da082f3fc97914369` |
+| `turgan_option_C.jpg` | 227470 | `c4306ceced2f8b3db8b38f93a99c8c3af66c477e194da5985ce6a219b6fe5fbb` |
+
+A-07 used `/workspace/art-dir/concept/enemy-station-guard-S.jpg`, `enemy-syndicate-thug-S.jpg`, `enemy-bounty-target-S.jpg`, and `turgan-option-{A,B,C}.jpg` (copied here with underscores). The station-guard painting's '04' stencil is not reproduced in the sprite. Option A is the interim Turgan bruiser; B and C are provenance only.
+
 Source paths on the build box (2026-11-20): `/workspace/art-dir/concept/soldier.jpg`, `/workspace/art-dir/concept/props.jpg`, `/workspace/art-dir/concept/soldier-diag-SE-NE.jpg`, `/workspace/art-dir/concept/soldier-east-walk.jpg`, `/workspace/art-dir/concept/soldier-8dir-failed.jpg` (failed attempt, provenance only). A-03 also used `/workspace/art-dir/concept/soldier-actions-E.jpg` and `/workspace/art-dir/concept/soldier-reload-E.jpg`. A-03b used `/workspace/art-dir/concept/` files with hyphens instead of underscores (e.g. `eva-dir-S.jpg`, `soldier-v4-d-eva.jpg`, `env-v3-warship.jpg`). A-03d used `/workspace/art-dir/concept/eva-idle-{S,SE,E,NE,N}.jpg` and `eva-walkE-{contact,passing}.jpg`. A-03e used `/workspace/art-dir/concept/eva-walk{S,N}-{contact,passing}.jpg`. A-03f used `/workspace/art-dir/concept/eva-walk{SE,NE}-{contact,passing}.jpg`.

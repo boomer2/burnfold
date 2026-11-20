@@ -1,9 +1,58 @@
 {
-  "_meta": {"schema": "cqb_enemy", "schema_version": 1, "tuning": "TBD", "note": "CQB enemy archetypes (M1-01). species -> crew_species.id, weapon -> cqb_weapons.id."},
+  "_meta": {
+    "schema": "cqb_enemy",
+    "schema_version": 1,
+    "tuning": "TBD",
+    "note": "CQB enemy archetypes (M1-01). species -> crew_species.id, weapon -> cqb_weapons.id. A-07: optional visual `sheet` is an art/units manifest id (sim ignores it)."
+  },
   "items": [
-    {"id": "syndicate_thug", "name_key": "CQB_ENEMY_THUG_NAME", "species": "human", "weapon": "pistol", "max_hp": 8, "threat_cost": 10, "ai_profile": "aggressive", "is_target": false, "mvp": true},
-    {"id": "station_guard", "name_key": "CQB_ENEMY_GUARD_NAME", "species": "human", "weapon": "carbine", "max_hp": 10, "threat_cost": 15, "ai_profile": "cautious", "is_target": false, "mvp": true},
-    {"id": "turgan_bruiser", "name_key": "CQB_ENEMY_TURGAN_BRUISER_NAME", "species": "turgan", "weapon": "shotgun", "max_hp": 12, "threat_cost": 20, "ai_profile": "aggressive", "is_target": false, "mvp": true},
-    {"id": "bounty_target_c", "name_key": "CQB_ENEMY_TARGET_C_NAME", "species": "human", "weapon": "pistol", "max_hp": 9, "threat_cost": 0, "ai_profile": "target", "is_target": true, "mvp": true}
+    {
+      "id": "syndicate_thug",
+      "sheet": "syndicate_thug",
+      "name_key": "CQB_ENEMY_THUG_NAME",
+      "species": "human",
+      "weapon": "pistol",
+      "max_hp": 8,
+      "threat_cost": 10,
+      "ai_profile": "aggressive",
+      "is_target": false,
+      "mvp": true
+    },
+    {
+      "id": "station_guard",
+      "sheet": "station_guard",
+      "name_key": "CQB_ENEMY_GUARD_NAME",
+      "species": "human",
+      "weapon": "carbine",
+      "max_hp": 10,
+      "threat_cost": 15,
+      "ai_profile": "cautious",
+      "is_target": false,
+      "mvp": true
+    },
+    {
+      "id": "turgan_bruiser",
+      "sheet": "turgan_bruiser",
+      "name_key": "CQB_ENEMY_TURGAN_BRUISER_NAME",
+      "species": "turgan",
+      "weapon": "shotgun",
+      "max_hp": 12,
+      "threat_cost": 20,
+      "ai_profile": "aggressive",
+      "is_target": false,
+      "mvp": true
+    },
+    {
+      "id": "bounty_target_c",
+      "sheet": "bounty_target_c",
+      "name_key": "CQB_ENEMY_TARGET_C_NAME",
+      "species": "human",
+      "weapon": "pistol",
+      "max_hp": 9,
+      "threat_cost": 0,
+      "ai_profile": "target",
+      "is_target": true,
+      "mvp": true
+    }
   ]
 }

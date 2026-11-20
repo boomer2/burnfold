@@ -257,6 +257,7 @@ CQB_HUD_CAPTURE_RISK,Lethal risk,사살 위험,殺害リスク,致死风险
 UI_A04_TITLE,CQB HUD - first slice,CQB 화면 UI - 첫 조각,CQB HUD - 第1弾,CQB 界面 - 第一部分
 UI_A04_HINT,Mouse  Arrows  1-5  Tab wheel  Q/E unit,마우스  방향키  1-5  Tab 휠  Q/E 대원,マウス  矢印  1-5  Tab ホイール  Q/E 隊員,鼠标  方向键  1-5  Tab 轮盘  Q/E 队员
 UI_A04B_TITLE,CQB HUD - second slice,CQB 화면 UI - 두 번째 조각,CQB HUD - 第2弾,CQB 界面 - 第二部分
+UI_A07_TITLE,A-07 enemy sprites,A-07 적 스프라이트,A-07 敵スプライト,A-07 敌人精灵
 CQB_HUD_LOG,Log,기록,ログ,日志
 CQB_HUD_INVENTORY,Kit,장비,装備,装备
 CQB_HUD_EMPTY_SLOT,Empty,비어 있음,空き,空

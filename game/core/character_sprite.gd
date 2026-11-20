@@ -54,6 +54,20 @@ static func sheet_meta(id: String) -> Dictionary:
 	return _sheets[id] as Dictionary
 
 
+## A-07: enemy type id (cqb_enemies.id) -> unit sheet id. The sheet id matches the
+## enemy id when a sheet exists; otherwise the EVA trooper is the fallback.
+static func sheet_id_for_enemy(enemy_type: String) -> String:
+	load_sheets()
+	if _sheets.has(enemy_type):
+		return enemy_type
+	return "soldier"
+
+
+static func has_sheet(id: String) -> bool:
+	load_sheets()
+	return _sheets.has(id)
+
+
 static func yaw_to_facing(deg: float) -> int:
 	var wrapped: float = fposmod(deg, 360.0)
 	return int(round(wrapped / 45.0)) % DIR_COUNT

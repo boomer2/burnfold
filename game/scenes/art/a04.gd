@@ -72,7 +72,11 @@ func _build_diorama() -> void:
 	_snap_units_to_cells()
 	hud_mode = _arg("--hud=") if _arg("--hud=") != "" else "attack"
 	# Crew: the two firers' west one, the reloader, the sentry and the hidden one.
-	# Hostiles (markers only; enemy sprites come later): the east firer and the walker.
+	# A-07: hostiles use their own sheets instead of the EVA trooper + amber marker only.
+	_rebind_hostile(_firers[1], "station_guard", 270.0, "fire")
+	_rebind_hostile(_walker, "bounty_target_c", 0.0, "walk")
+	if _flashes.size() >= 2:
+		_flashes[1].position = _firers[1].position + _firers[1].muzzle_offset()
 	var crew_nodes: Array[CharacterSprite] = [_firers[0], _reloader, _hidden]
 	for n: CharacterSprite in _units:
 		if not (n in crew_nodes) and n != _firers[1] and n != _walker and n != _downed:
@@ -197,6 +201,13 @@ func cell_of(world_pos: Vector2) -> Vector2i:
 
 func cell_center(c: Vector2i) -> Vector2:
 	return ROOM_ORIGIN + (Vector2(c) + Vector2(0.5, 0.5)) * float(TILE)
+
+
+func _rebind_hostile(spr: CharacterSprite, sheet: String, yaw: float, anim: String) -> void:
+	spr.setup(sheet, true)
+	spr.light_mask = UNIT_LIGHT_LAYER
+	spr.set_facing_yaw(yaw)
+	spr.play(anim, true)
 
 
 func _marker(spr: CharacterSprite, kind: int) -> CqbUnitMarker:
