@@ -24,9 +24,9 @@ from gen_concept_stacks import Volume, composite_stack, merge_manifest, slice_sh
 import gen_a02_tileset as a02  # noqa: E402
 
 OUT = ROOT / "art/stack"
-PREVIEW = Path("/tmp/a03b-tiles")
-BOX = Path("/workspace/art-dir/a03b")
-REPO = ROOT / "docs/art-direction/a03b"
+PREVIEW = Path("/tmp/a03c-tiles")
+BOX = Path("/workspace/art-dir/a03c")
+REPO = ROOT / "docs/art-direction/a03c"
 SRC = "art/source_ai/env_v3_warship.jpg"
 
 WALL_SLICES = 48
@@ -150,22 +150,25 @@ def make_wall_end() -> Volume:
 
 
 def make_wall_corner() -> Volume:
+    """L corner: E-W run on the south half, N-S arm going north on the east half.
+
+    A-03c: no full-height highlight post at the joint any more (it read as a pillar);
+    the arm shares the run's cap, so the corner reads as one bent bulkhead.
+    """
     W, D, H = 32, 32, WALL_SLICES
     v = Volume(W, D, H)
-    bulkhead_run(v, 0, W, 18, 30, H, 29)
-    # east arm north-south, its face to the camera is the cap/top; side face x=29
+    bulkhead_run(v, 0, W - 2, 18, 30, H, 29)
     v.box(18, 0, 0, 30, 18, H - 1, GUN)
     for y in range(0, 18):
-        for z in range(1, 6):
-            v.set(29, y, z, stripe(y, z))
-        for z in range(7, 15):
-            v.set(29, y, z, PAD if (z % 3) else PAD_LO)
         for x in range(18, 30):
             v.set(x, y, H - 1, OLIVE_LO)
             v.set(x, y, H - 2, GUN_LO)
+        v.set(18, y, H - 1, GUN_HI)  # lit west edge of the arm cap
         if y % 4 == 2:
             v.set(24, y, H - 1, RIVET)
-    v.box(17, 17, 0, 31, 31, H, GUN_HI, bevel_top=1)
+    # the run's lit cap edge stops where the arm joins, so the cap reads continuous
+    for x in range(18, 30):
+        v.set(x, 18, H - 1, OLIVE_LO)
     return v
 
 
@@ -253,7 +256,7 @@ def make_floor_base() -> Volume:
         v.set(0, i, 2, DECK_LO)
         v.set(i, 16, 2, DECK_LO)
         v.set(16, i, 2, DECK_LO)
-    v.fill(17, 17, 2, 32, 32, 3, DECK_HI)
+    v.fill(17, 17, 2, 32, 32, 3, mix(DECK, DECK_HI, 0.45))
     for x, y in ((2, 2), (14, 2), (2, 14), (14, 14), (18, 18), (30, 18), (18, 30), (30, 30),
                  (18, 2), (30, 2), (2, 18), (2, 30)):
         v.set(x, y, 2, (70, 72, 72))
@@ -270,6 +273,22 @@ def make_floor_wear() -> Volume:
         v.set(x, y, 2, (62, 58, 50))
     for x, y in ((11, 4), (28, 21), (4, 27)):
         v.set(x, y, 2, (70, 50, 40))
+    return v
+
+
+def make_floor_plate() -> Volume:
+    """A-03c: one big plate with a single seam, to break the 16px checker repetition."""
+    v = Volume(32, 32, 3)
+    v.fill(0, 0, 0, 32, 32, 2, DECK_LO)
+    v.fill(0, 0, 2, 32, 32, 3, mix(DECK, DECK_LO, 0.25))
+    for i in range(32):
+        v.set(i, 0, 2, DECK_LO)
+        v.set(0, i, 2, DECK_LO)
+    for x in range(3, 29, 6):
+        v.set(x, 3, 2, (70, 72, 72))
+        v.set(x, 28, 2, (70, 72, 72))
+    for x in range(6, 26):
+        v.set(x, 15, 2, mix(DECK, DECK_HI, 0.3))
     return v
 
 
@@ -355,6 +374,7 @@ def make_console_crt() -> Volume:
 MODELS = [
     ("floor_base", make_floor_base, PROP_SQUASH),
     ("floor_wear", make_floor_wear, PROP_SQUASH),
+    ("floor_plate", make_floor_plate, PROP_SQUASH),
     ("floor_hazard", make_floor_hazard, PROP_SQUASH),
     ("wall_straight", make_wall_straight, WALL_SQUASH),
     ("wall_end", make_wall_end, WALL_SQUASH),
@@ -389,7 +409,7 @@ def main() -> None:
     bg = (12, 13, 15, 255)
     sheet = Image.new("RGBA", (640, 360), bg)
     d = ImageDraw.Draw(sheet)
-    a02._label(d, (8, 4), "A-03b warship tileset  (wall run = 5 x wall_straight + 2 ends)")
+    a02._label(d, (8, 4), "A-03c warship tileset  (wall run = 5 x wall_straight + 2 ends)")
     def st(name: str) -> Image.Image:
         img, m = packed[name]
         return composite_stack(img, m["slice_w"], m["slice_h"], m["slices"], 0, squash=m["squash"], pad=0)
@@ -409,7 +429,7 @@ def main() -> None:
         a02._label(d, (x, y + im.height + 2), name.replace("_", " "))
         x += im.width + 14
     x, y = 20, 300
-    for name in ("floor_base", "floor_wear", "floor_hazard"):
+    for name in ("floor_base", "floor_wear", "floor_plate", "floor_hazard"):
         im = st(name)
         sheet.alpha_composite(im, (x, y))
         x += im.width + 10

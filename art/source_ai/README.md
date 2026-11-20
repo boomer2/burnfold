@@ -1,4 +1,4 @@
-# AI concept sources (Art-01 / Art-02 / Art-03 / Art-03b)
+# AI concept sources (Art-01 / Art-02 / Art-03 / Art-03b / Art-03c)
 
 These files are **pre-generated** concept paintings. They are not in-game
 sprites. Environment and prop stacks in `art/stack/` and the 8-direction
@@ -29,6 +29,17 @@ quantize, silhouette cleanup). Nothing is generated at runtime.
 | `eva_act_reloadE.jpg` | EVA trooper, east reload pose. Reload source for E/W. | 2026-11-20, for the Burnfold A-03b warship pass |
 | `eva_act_downed.jpg` | EVA trooper lying wounded with a lit red distress lamp. Downed source; rotated per facing. | 2026-11-20, for the Burnfold A-03b warship pass |
 | `env_v3_warship.jpg` | Warship interior mood: riveted gunmetal/olive bulkheads, yellow/black wheel-lock hatch, padded wall band, handholds, green CRT consoles, red battle-stations light. Colour and motif reference for the A-03b stack tiles (the stacks are rebuilt voxel by voxel, not cut from the painting). | 2026-11-20, for the Burnfold A-03b warship pass |
+
+| `eva_aim_S.jpg` | EVA trooper aiming, facing S (rifle toward camera). Cool-white suit, blue-grey panel shading, gunmetal joints. Aim/fire source for S. | 2026-11-20, for the Burnfold A-03c pass |
+| `eva_aim_SE.jpg` | EVA trooper firing, facing SE (painted flash stripped). Aim/fire source for SE, mirrored for SW. | 2026-11-20, for the Burnfold A-03c pass |
+| `eva_aim_NE.jpg` | EVA trooper aiming, facing NE (3/4 back, rifle beside the helmet). Aim/fire source for NE, mirrored for NW. | 2026-11-20, for the Burnfold A-03c pass |
+| `eva_aim_N.jpg` | EVA trooper aiming, facing N (back, rifle up beside the helmet). Aim/fire source for N. | 2026-11-20, for the Burnfold A-03c pass |
+| `eva_downed_headS.jpg` | EVA trooper lying on his back, head toward the camera (down), lamp lit. Downed source for S. | 2026-11-20, for the Burnfold A-03c pass |
+| `eva_downed_headN.jpg` | EVA trooper face down, head away (up), backpack distress lamp visible. Downed source for N. | 2026-11-20, for the Burnfold A-03c pass |
+| `eva_downed_headE.jpg` | EVA trooper lying on his side, head right. Downed source for E (W mirrors; SE/SW = turned 45 deg). | 2026-11-20, for the Burnfold A-03c pass |
+| `eva_downed_headNE.jpg` | EVA trooper face down, head upper-right. Downed source for NE (NW mirrors). | 2026-11-20, for the Burnfold A-03c pass |
+
+`eva_act_downed.jpg` is superseded by the four `eva_downed_head*` paintings (A-03c) and kept for provenance.
 
 **Superseded (A-03b, 2026-11-20):** the A-01..A-03 soldier sources above
 (`soldier_turnaround`, `soldier_diag_SE_NE`, `soldier_east_walk`,
@@ -75,5 +86,13 @@ the current Steam rules before shipment.
 | `soldier_v4_b_damagecontrol.jpg` | 226547 | `210e17b4e0722483e3bda8917a85b057061b5ece19e0a4e217e79acd61299027` |
 | `soldier_v4_a_heavy.jpg` | 229307 | `ab597bc474ca3061ca4ede3140abb4237b096fb0c2b5503442765d95b8be7375` |
 | `env_v3_warship.jpg` | 410880 | `806c84dc7ae5d05cd061709d6f46bf80918c1014bb69629b9e042db1349c404d` |
+| `eva_aim_S.jpg` | 222819 | `c043b445ed859a3667b24a94b3df331a999d3b60e7dac31baee25c40d955d679` |
+| `eva_aim_SE.jpg` | 218218 | `c1da084fe487d87c2dfd412f911de2ffb71a078a726a5d54fc6f7822148c9ae0` |
+| `eva_aim_NE.jpg` | 201831 | `7579d5696c14f337627b65c5eee1153fc90c7f38872a1d947da6c9818175cd6d` |
+| `eva_aim_N.jpg` | 207601 | `2f6ccaab796825b4ccd866f94700d9a05ca444283485f6addbdfae162837d012` |
+| `eva_downed_headS.jpg` | 253212 | `83d3210fb14fb22f73b06ac5ef72c97caea168b427521e6c73a73bbb6092084e` |
+| `eva_downed_headN.jpg` | 230418 | `bd61d383cdc8fa14d36b5d24e4be245ec63d72ff995f20a7ca98a8e466c242c4` |
+| `eva_downed_headE.jpg` | 249396 | `42b5c80376dc659fcb16dd1bf81edfb1ee46a0bbe114c033cd4ae6f613ff5bd3` |
+| `eva_downed_headNE.jpg` | 227950 | `391be76f18cb8782d19db94b01674fca6e90eacddf6c3ed1480d959415165526` |
 
 Source paths on the build box (2026-11-20): `/workspace/art-dir/concept/soldier.jpg`, `/workspace/art-dir/concept/props.jpg`, `/workspace/art-dir/concept/soldier-diag-SE-NE.jpg`, `/workspace/art-dir/concept/soldier-east-walk.jpg`, `/workspace/art-dir/concept/soldier-8dir-failed.jpg` (failed attempt, provenance only). A-03 also used `/workspace/art-dir/concept/soldier-actions-E.jpg` and `/workspace/art-dir/concept/soldier-reload-E.jpg`. A-03b used `/workspace/art-dir/concept/` files with hyphens instead of underscores (e.g. `eva-dir-S.jpg`, `soldier-v4-d-eva.jpg`, `env-v3-warship.jpg`).

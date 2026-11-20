@@ -79,31 +79,38 @@
         "art/source_ai/eva_act_walkE.jpg",
         "art/source_ai/eva_act_fireE.jpg",
         "art/source_ai/eva_act_reloadE.jpg",
-        "art/source_ai/eva_act_downed.jpg"
+        "art/source_ai/eva_aim_S.jpg",
+        "art/source_ai/eva_aim_SE.jpg",
+        "art/source_ai/eva_aim_NE.jpg",
+        "art/source_ai/eva_aim_N.jpg",
+        "art/source_ai/eva_downed_headS.jpg",
+        "art/source_ai/eva_downed_headN.jpg",
+        "art/source_ai/eva_downed_headE.jpg",
+        "art/source_ai/eva_downed_headNE.jpg"
       ],
       "muzzle": {
         "S": [
-          -6,
+          -11,
           -9
         ],
         "SE": [
-          7,
-          -11
+          6,
+          -9
         ],
         "E": [
           14,
           -22
         ],
         "NE": [
-          -2,
-          -39
+          10,
+          -38
         ],
         "N": [
-          -1,
-          -39
+          3,
+          -38
         ],
         "NW": [
-          -2,
+          -11,
           -38
         ],
         "W": [
@@ -111,12 +118,13 @@
           -22
         ],
         "SW": [
-          -8,
-          -11
+          -7,
+          -9
         ]
       },
       "design": "eva_assault_trooper",
-      "distress_lamp": true
+      "distress_lamp": true,
+      "suit": "cool_white_a03c"
     }
   }
 }
