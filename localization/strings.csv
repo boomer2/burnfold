@@ -207,3 +207,19 @@ UI_AUTO_PAUSE_OFF,Auto-pause off,자동 일시정지 꺼짐,自動一時停止�
 UI_PAUSE_WEAPON_CHARGED,Weapon charged,무기 충전 완료,武器チャージ完了,武器充能完成
 UI_PAUSE_FIRE_STARTED,Fire started,화재 발생,火災発生,起火
 UI_PAUSE_TORPEDO_INCOMING,Torpedo incoming,어뢰 접근,魚雷接近,鱼雷接近
+UI_SHIP_PLAYER,Sparrow,스패로,スパロー,麻雀
+UI_SHIP_ENEMY,Smuggler,밀수선,密輸船,走私船
+UI_SHIP_RANGE,Range,거리,距離,距离
+UI_SHIP_DV,Delta-v,속도 차,速度差,速度差
+UI_SHIP_HEAT,Heat,열,熱,热量
+UI_SHIP_FOLD,Fold,점프,フォールド,折跃
+UI_SHIP_PROMPT,WASD ± Enter Space,WASD ± Enter Space,WASD ± Enter Space,WASD ± Enter Space
+UI_SHIP_HUD_HULL,Hull {hp} / foe {max_hp},선체 {hp} / 적 {max_hp},船体 {hp} / 敵 {max_hp},船体 {hp} / 敌 {max_hp}
+UI_SHIP_HUD_RANGE_HEAT,Range {delta}  Heat {pct}%,거리 {delta}  열 {pct}%,距離 {delta}  熱 {pct}%,距离 {delta}  热量 {pct}%
+UI_SHIP_LOG_PAUSE,Paused.,일시 정지.,一時停止。,已暂停。
+UI_SHIP_LOG_RESUME,Resumed.,재생.,再開。,已继续。
+UI_SHIP_LOG_POWER,Power changed.,전력을 바꿨어요.,電力を変更。,已调整电力。
+UI_SHIP_LOG_AIM,Weapon aimed.,무기를 조준했어요.,武装を照準。,已瞄准武器。
+UI_SHIP_LOG_FIRE,Weapon fired.,무기를 발사했어요.,武装を発射。,已开火。
+UI_SHIP_LOG_RADIATORS,Radiators toggled.,방열판을 전환했어요.,放熱板を切替。,已切换散热板。
+UI_SHIP_LOG_CREW,Crew assigned.,승무원을 배치했어요.,乗組員を配置。,已指派乘员。

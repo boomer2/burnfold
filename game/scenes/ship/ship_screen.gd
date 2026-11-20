@@ -1,0 +1,476 @@
+extends Control
+## M2-09 ship-combat screen. Mutates combat only through ShipCombat.apply (T1).
+##   --seed=N  --locale=ko  --screenshot=/abs/path.png  --screenshot-scale=N --screenshot-window
+
+const ACTIONS: Array[String] = [
+	"ship_cursor_up", "ship_cursor_down", "ship_cursor_left", "ship_cursor_right",
+	"ship_power_up", "ship_power_down", "ship_next_system", "ship_prev_system",
+	"ship_focus", "ship_fire", "ship_pause", "ship_radiators", "ship_crew", "ship_cancel",
+	"pause",
+]
+
+var combat: ShipCombat
+var player_cursor: String = "bridge"
+var aim_cursor: String = "fold"
+var focus_enemy: bool = false
+var live: bool = true
+var last_apply: Dictionary = {}
+var log_lines: Array[String] = []
+
+var _accum: float = 0.0
+var _stick_cool: float = 0.0
+var _map: ShipMapView
+var _hud: Label
+var _log: Label
+var _prompt: Label
+var _paused_badge: Label
+
+
+func _ready() -> void:
+	_build()
+	var locale_arg: String = _arg("--locale=")
+	if locale_arg != "" and get_node_or_null("/root/L10n") != null:
+		get_node("/root/L10n").set_locale(locale_arg, false)
+	var l10n: Node = get_node_or_null("/root/L10n")
+	if l10n != null and l10n.has_signal("locale_changed"):
+		l10n.locale_changed.connect(func(_l: String) -> void: refresh())
+	if combat == null:
+		var reg: DataRegistry = _registry()
+		if reg != null:
+			start_combat(reg, "sparrow", "smuggler_runner", _arg("--seed=").to_int() if _arg("--seed=") != "" else 5)
+	var shot: String = _arg("--screenshot=")
+	if shot != "":
+		live = false
+		_take_screenshot(shot, maxi(1, _arg("--screenshot-scale=").to_int()), _has_arg("--screenshot-window"))
+
+
+func start_combat(reg: DataRegistry, player_id: String = "sparrow", enemy_id: String = "smuggler_runner", seed_value: int = 5) -> void:
+	combat = ShipCombat.create(reg, player_id, enemy_id, seed_value)
+	if combat == null:
+		return
+	combat.apply({"op": "pause"})
+	player_cursor = _first_room(combat.player, "bridge")
+	aim_cursor = _first_room(combat.enemy, "fold")
+	focus_enemy = false
+	log_lines.clear()
+	last_apply = {}
+	_accum = 0.0
+	refresh()
+
+
+func _registry() -> DataRegistry:
+	var node: Node = get_node_or_null("/root/Data")
+	if node != null and node.get("registry") != null:
+		return node.registry as DataRegistry
+	var reg: DataRegistry = DataRegistry.new()
+	reg.load_dir("res://data")
+	return reg
+
+
+func _build() -> void:
+	set_anchors_preset(PRESET_FULL_RECT)
+	var bg: ColorRect = ColorRect.new()
+	bg.set_anchors_preset(PRESET_FULL_RECT)
+	bg.color = Color(0.04, 0.05, 0.07)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	_map = ShipMapView.new()
+	_map.set_anchors_preset(PRESET_FULL_RECT)
+	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_map)
+	_paused_badge = _make_label(Vector2(8, 4), Vector2(200, 16))
+	_hud = _make_label(Vector2(168, 4), Vector2(280, 16))
+	_log = _make_label(Vector2(8, 292), Vector2(400, 44))
+	_prompt = _make_label(Vector2(412, 292), Vector2(220, 44))
+
+
+func _make_label(pos: Vector2, size: Vector2) -> Label:
+	var l: Label = Label.new()
+	l.position = pos
+	l.size = size
+	l.add_theme_font_size_override("font_size", 12)
+	var loc: String = "en"
+	if get_node_or_null("/root/L10n") != null:
+		loc = Localization.match_supported(TranslationServer.get_locale())
+	var font: FontFile = UiFonts.load_font(loc)
+	if font != null:
+		l.add_theme_font_override("font", font)
+		if _map != null:
+			_map.font = font
+	add_child(l)
+	return l
+
+
+func _process(delta: float) -> void:
+	if _stick_cool > 0.0:
+		_stick_cool = maxf(0.0, _stick_cool - delta)
+	if not live or combat == null or combat.paused or combat.is_resolved():
+		return
+	_accum += delta
+	var step_s: float = 1.0 / float(maxi(1, combat.tick_hz))
+	var stepped: bool = false
+	while _accum >= step_s and not combat.paused and not combat.is_resolved():
+		_accum -= step_s
+		combat.step(1)
+		stepped = true
+	if stepped:
+		refresh()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if handle_event(event):
+		get_viewport().set_input_as_handled()
+
+
+func handle_event(event: InputEvent) -> bool:
+	if combat == null:
+		return false
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		return _click((event as InputEventMouseButton).position)
+	if event is InputEventJoypadMotion:
+		return _stick(event as InputEventJoypadMotion)
+	if not event.is_pressed() or event.is_echo():
+		return false
+	if event.is_action("ship_pause") or event.is_action("pause"):
+		return _toggle_pause()
+	if event.is_action("ship_cursor_up"):
+		return _move_cursor(Vector2i(0, -1))
+	if event.is_action("ship_cursor_down"):
+		return _move_cursor(Vector2i(0, 1))
+	if event.is_action("ship_cursor_left"):
+		return _move_cursor(Vector2i(-1, 0))
+	if event.is_action("ship_cursor_right"):
+		return _move_cursor(Vector2i(1, 0))
+	if event.is_action("ship_power_up"):
+		return _nudge_power(1)
+	if event.is_action("ship_power_down"):
+		return _nudge_power(-1)
+	if event.is_action("ship_next_system"):
+		return _cycle_system(1)
+	if event.is_action("ship_prev_system"):
+		return _cycle_system(-1)
+	if event.is_action("ship_focus"):
+		focus_enemy = not focus_enemy
+		refresh()
+		return true
+	if event.is_action("ship_fire"):
+		return _fire_or_charge()
+	if event.is_action("ship_radiators"):
+		return _toggle_radiators()
+	if event.is_action("ship_crew"):
+		return _assign_crew()
+	if event.is_action("ship_cancel"):
+		focus_enemy = false
+		refresh()
+		return true
+	return false
+
+
+func _toggle_pause() -> bool:
+	if combat.paused:
+		last_apply = combat.apply({"op": "resume"})
+	else:
+		last_apply = combat.apply({"op": "pause"})
+	_note("UI_SHIP_LOG_PAUSE" if combat.paused else "UI_SHIP_LOG_RESUME")
+	refresh()
+	return true
+
+
+func _nudge_power(delta_power: int) -> bool:
+	if focus_enemy:
+		return false
+	var ship: ShipState = combat.player
+	if ship == null or not ship.rooms.has(player_cursor):
+		return false
+	var room: Dictionary = ship.rooms[player_cursor]
+	var want: int = clampi(int(room["power"]) + delta_power, 0, int(room["power_cap"]))
+	last_apply = combat.apply({"op": "set_power", "ship": "player", "room": player_cursor, "amount": want})
+	_note("UI_SHIP_LOG_POWER")
+	refresh()
+	return bool(last_apply.get("ok", false))
+
+
+func _fire_or_charge() -> bool:
+	var guns: ShipWeapons = combat.player_weapons
+	if guns == null:
+		return false
+	var mount: String = _selected_mount()
+	if mount == "":
+		return false
+	if guns.is_charged(mount):
+		last_apply = combat.apply({"op": "fire", "ship": "player", "room": mount})
+		_note("UI_SHIP_LOG_FIRE")
+	elif not guns.is_charging(mount):
+		last_apply = combat.apply({
+			"op": "begin_charge", "ship": "player", "room": mount, "target": aim_cursor
+		})
+		_note("UI_SHIP_LOG_AIM")
+	else:
+		return false
+	refresh()
+	return bool(last_apply.get("ok", false))
+
+
+func _toggle_radiators() -> bool:
+	if combat.player_heat == null:
+		return false
+	var want: bool = not combat.player_heat.radiators_deployed
+	last_apply = combat.apply({"op": "set_radiators", "ship": "player", "deployed": want})
+	_note("UI_SHIP_LOG_RADIATORS")
+	refresh()
+	return bool(last_apply.get("ok", false))
+
+
+func _assign_crew() -> bool:
+	if combat.player_crew == null:
+		return false
+	var crew_id: String = _idle_crew()
+	if crew_id == "":
+		return false
+	last_apply = combat.apply({
+		"op": "assign_crew", "ship": "player", "crew": crew_id, "task": "repair", "room": player_cursor
+	})
+	_note("UI_SHIP_LOG_CREW")
+	refresh()
+	return bool(last_apply.get("ok", false))
+
+
+func _idle_crew() -> String:
+	var st: Dictionary = combat.player_crew.state_dict()
+	var members: Array = st.get("members", [])
+	for m_v: Variant in members:
+		var m: Dictionary = m_v
+		if bool(m.get("alive", true)) and str(m.get("task", "idle")) == "idle":
+			return str(m.get("id", ""))
+	return ""
+
+
+func _selected_mount() -> String:
+	var guns: ShipWeapons = combat.player_weapons
+	if guns == null:
+		return ""
+	if guns.mount_ids().has(player_cursor):
+		return player_cursor
+	for rid: String in guns.mount_ids():
+		return rid
+	return ""
+
+
+func _move_cursor(dir: Vector2i) -> bool:
+	var ship: ShipState = combat.enemy if focus_enemy else combat.player
+	if ship == null:
+		return false
+	var cur: String = aim_cursor if focus_enemy else player_cursor
+	var nxt: String = _neighbor(ship, cur, dir)
+	if nxt == "":
+		return false
+	if focus_enemy:
+		aim_cursor = nxt
+	else:
+		player_cursor = nxt
+	refresh()
+	return true
+
+
+func _cycle_system(step: int) -> bool:
+	var ship: ShipState = combat.enemy if focus_enemy else combat.player
+	if ship == null:
+		return false
+	var ids: Array[String] = []
+	for rid: String in ship.rooms.keys():
+		ids.append(rid)
+	ids.sort()
+	var cur: String = aim_cursor if focus_enemy else player_cursor
+	var idx: int = ids.find(cur)
+	if idx < 0:
+		idx = 0
+	var nxt: String = ids[(idx + step + ids.size()) % ids.size()]
+	if focus_enemy:
+		aim_cursor = nxt
+	else:
+		player_cursor = nxt
+	refresh()
+	return true
+
+
+func _neighbor(ship: ShipState, room_id: String, dir: Vector2i) -> String:
+	if not ship.rooms.has(room_id):
+		return ""
+	var area: Rect2 = Rect2(8, 28, 232, 260) if ship == combat.player else Rect2(400, 28, 232, 260)
+	var layout: Dictionary = _map._layout(ship, area)
+	var here: Rect2 = layout.get(room_id, Rect2())
+	var best: String = ""
+	var best_score: int = 1_000_000
+	for rid: String in ship.rooms[room_id].get("links", []):
+		if not layout.has(rid):
+			continue
+		var there: Rect2 = layout[rid]
+		var delta: Vector2 = there.position - here.position
+		var aligned: bool = false
+		if dir.x < 0 and delta.x < -2.0:
+			aligned = true
+		elif dir.x > 0 and delta.x > 2.0:
+			aligned = true
+		elif dir.y < 0 and delta.y < -2.0:
+			aligned = true
+		elif dir.y > 0 and delta.y > 2.0:
+			aligned = true
+		if not aligned:
+			continue
+		var score: int = int(absf(delta.x) + absf(delta.y))
+		if score < best_score or (score == best_score and rid < best):
+			best_score = score
+			best = rid
+	if best != "":
+		return best
+	# Fall back to the next room on the same or adjacent deck.
+	return _deck_fallback(ship, room_id, dir)
+
+
+func _deck_fallback(ship: ShipState, room_id: String, dir: Vector2i) -> String:
+	var deck: int = int(ship.rooms[room_id].get("deck", 0))
+	var want: int = deck
+	if dir.y < 0:
+		want = deck + 1
+	elif dir.y > 0:
+		want = deck - 1
+	var ids: Array[String] = []
+	for rid: String in ship.rooms.keys():
+		if int(ship.rooms[rid].get("deck", 0)) == want or (dir.x != 0 and int(ship.rooms[rid].get("deck", 0)) == deck):
+			ids.append(rid)
+	ids.sort()
+	if ids.is_empty():
+		return ""
+	var idx: int = ids.find(room_id)
+	if dir.x > 0 or dir.y != 0:
+		return ids[(idx + 1 + ids.size()) % ids.size()] if idx >= 0 else ids[0]
+	if dir.x < 0:
+		return ids[(idx - 1 + ids.size()) % ids.size()] if idx >= 0 else ids[0]
+	return ids[0]
+
+
+func _click(pos: Vector2) -> bool:
+	if _map == null:
+		return false
+	var hit: Dictionary = _map.room_at(pos)
+	if hit.is_empty():
+		return false
+	if str(hit["ship"]) == "enemy":
+		aim_cursor = str(hit["room"])
+		focus_enemy = true
+	else:
+		player_cursor = str(hit["room"])
+		focus_enemy = false
+	refresh()
+	return true
+
+
+func _stick(ev: InputEventJoypadMotion) -> bool:
+	if _stick_cool > 0.0:
+		return false
+	if ev.axis == 0 and ev.axis_value <= -0.5:
+		_stick_cool = 0.18
+		return _move_cursor(Vector2i(-1, 0))
+	if ev.axis == 0 and ev.axis_value >= 0.5:
+		_stick_cool = 0.18
+		return _move_cursor(Vector2i(1, 0))
+	if ev.axis == 1 and ev.axis_value <= -0.5:
+		_stick_cool = 0.18
+		return _move_cursor(Vector2i(0, -1))
+	if ev.axis == 1 and ev.axis_value >= 0.5:
+		_stick_cool = 0.18
+		return _move_cursor(Vector2i(0, 1))
+	return false
+
+
+func aim_preview() -> Dictionary:
+	var guns: ShipWeapons = combat.player_weapons if combat != null else null
+	if guns == null:
+		return {}
+	var mount: String = _selected_mount()
+	if mount == "":
+		return {}
+	return guns.preview(mount, aim_cursor)
+
+
+func refresh() -> void:
+	if _map != null:
+		_map.combat = combat
+		_map.player_cursor = player_cursor
+		_map.aim_cursor = aim_cursor
+		_map.focus_enemy = focus_enemy
+		_map.queue_redraw()
+	if combat == null:
+		return
+	if _paused_badge != null:
+		_paused_badge.text = tr("UI_PAUSE") if combat.paused else ""
+	if _hud != null:
+		_hud.text = _hud_line()
+	if _log != null:
+		_log.text = "\n".join(log_lines)
+	if _prompt != null:
+		_prompt.text = tr("UI_SHIP_PROMPT")
+	var loc: String = Localization.match_supported(TranslationServer.get_locale())
+	var font: FontFile = UiFonts.load_font(loc)
+	if font != null and _map != null:
+		_map.font = font
+
+
+func _hud_line() -> String:
+	var hull: int = combat.player.hull if combat.player != null else 0
+	var ehull: int = combat.enemy.hull if combat.enemy != null else 0
+	var heat: int = combat.player_heat.heat_points() if combat.player_heat != null else 0
+	var range_u: int = int(combat.pursuit.range_milli / 1000) if combat.pursuit != null else 0
+	return "%s  %s" % [
+		tr("UI_SHIP_HUD_HULL").format({"hp": str(hull), "max_hp": str(ehull)}),
+		tr("UI_SHIP_HUD_RANGE_HEAT").format({"delta": str(range_u), "pct": str(heat)}),
+	]
+
+
+func _note(key: String) -> void:
+	log_lines.append(tr(key))
+	if log_lines.size() > 3:
+		log_lines.pop_front()
+
+
+func _first_room(ship: ShipState, preferred: String) -> String:
+	if ship == null:
+		return ""
+	if ship.rooms.has(preferred):
+		return preferred
+	var ids: Array = ship.rooms.keys()
+	ids.sort()
+	return str(ids[0]) if not ids.is_empty() else ""
+
+
+func _take_screenshot(path: String, scale: int, whole_window: bool) -> void:
+	for _i: int in 3:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img: Image = null
+	if whole_window:
+		var screen: Image = DisplayServer.screen_get_image(DisplayServer.window_get_current_screen())
+		if screen != null and not screen.is_empty():
+			img = screen.get_region(Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size()))
+	else:
+		img = get_viewport().get_texture().get_image()
+	if img == null or img.is_empty():
+		push_error("[ship] screenshot needs a display (try xvfb-run); headless has no image")
+		get_tree().quit(1)
+		return
+	if scale > 1:
+		img.resize(img.get_width() * scale, img.get_height() * scale, Image.INTERPOLATE_NEAREST)
+	var err: Error = img.save_png(path)
+	print("[ship] screenshot %s -> %s (%dx%d)" % [error_string(err), path, img.get_width(), img.get_height()])
+	get_tree().quit(0 if err == OK else 1)
+
+
+func _arg(prefix: String) -> String:
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with(prefix):
+			return a.substr(prefix.length())
+	return ""
+
+
+func _has_arg(flag: String) -> bool:
+	return flag in OS.get_cmdline_user_args()
