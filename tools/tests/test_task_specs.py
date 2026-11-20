@@ -1,4 +1,4 @@
-"""M1-00 guards for per-task specs in docs/tasks/: every milestone task listed in docs/M<N>_spec.md has a spec file,
+"""Guards for per-task specs in docs/tasks/: every milestone task listed in docs/M<N>_spec.md has a spec file,
 and each spec names a branch and PR title that follow CONTRIBUTING. Run: python3 -m unittest discover -s tools/tests"""
 import re
 import unittest
@@ -18,13 +18,16 @@ def field(text, name):
 
 
 class TaskSpecTests(unittest.TestCase):
-    def test_every_m1_task_in_the_spec_has_a_file(self):
-        spec = (ROOT / "docs/M1_spec.md").read_text(encoding="utf-8")
-        ids = sorted(set(re.findall(r"^\| (M1-\d{2}) \|", spec, re.M)))
-        self.assertGreaterEqual(len(ids), 10)
-        for tid in ids:
-            self.assertTrue((TASKS / f"{tid}.md").is_file(), tid)
-        self.assertEqual(sorted(p.stem for p in SPECS if p.stem.startswith("M1-")), ids)
+    def test_every_milestone_task_in_the_spec_has_a_file(self):
+        for n, minimum in ((1, 10), (2, 10)):
+            path = ROOT / f"docs/M{n}_spec.md"
+            spec = path.read_text(encoding="utf-8")
+            ids = sorted(set(re.findall(rf"^\| (M{n}-\d{{2}}) \|", spec, re.M)))
+            with self.subTest(milestone=n):
+                self.assertGreaterEqual(len(ids), minimum, ids)
+                for tid in ids:
+                    self.assertTrue((TASKS / f"{tid}.md").is_file(), tid)
+                self.assertEqual(sorted(p.stem for p in SPECS if p.stem.startswith(f"M{n}-")), ids)
 
     def test_spec_fields_follow_the_conventions(self):
         self.assertTrue(SPECS)
