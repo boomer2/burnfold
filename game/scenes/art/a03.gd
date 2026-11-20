@@ -1,7 +1,7 @@
 extends Control
 ## Art-03 diorama: soldiers firing across cover, one reloading, one downed.
 ##   godot --path . res://game/scenes/art/a03.tscn -- --screenshot=/abs/path.png
-##   --screenshot-scale=N  --cycle-frames=N --screenshot-dir=/abs/dir
+##   --screenshot-scale=N  --zoom=1|0.5  --cycle-frames=N --screenshot-dir=/abs/dir
 
 const TILE: int = 32
 const DEFAULT_SQUASH: float = 0.5
@@ -14,6 +14,10 @@ var _firers: Array[CharacterSprite] = []
 var _reloader: CharacterSprite
 var _downed: CharacterSprite
 var _hidden: CharacterSprite
+var _walker: CharacterSprite
+var _distress: PointLight2D
+var _ring: Line2D
+var _time: float = 0.0
 var _aim_hold: Dictionary = {}  # unit instance_id -> remaining aim-hold seconds
 
 
@@ -26,6 +30,7 @@ func _ready() -> void:
 	add_child(_world)
 	_build_ui()
 	_build_diorama()
+	_apply_zoom(_arg("--zoom=").to_float())
 	_update_occlusion()
 	var shot: String = _arg("--screenshot=")
 	var cycle: int = _arg("--cycle-frames=").to_int()
@@ -42,7 +47,18 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_tick_cycles(delta)
+	_pulse(delta)
 	_update_occlusion()
+
+
+func _pulse(delta: float) -> void:
+	## Distress lamp: 2 Hz pulse between dim and bright (A-03b rule).
+	_time += delta
+	if _distress == null:
+		return
+	var s: float = 0.5 + 0.5 * sin(_time * TAU * 2.0)
+	_distress.energy = 0.35 + 0.9 * s
+	_ring.default_color = Color(1.0, 0.25, 0.2, 0.35 + 0.6 * s)
 
 
 func _tick_cycles(delta: float) -> void:
@@ -85,6 +101,7 @@ func _freeze_auto() -> void:
 
 func _step(dt: float) -> void:
 	_tick_cycles(dt)
+	_pulse(dt)
 	for unit: CharacterSprite in _units:
 		unit.playing = true
 		unit._process(dt)
@@ -196,15 +213,25 @@ func _build_diorama() -> void:
 			if y == 3 and (x == 4 or x == 9):
 				id = "floor_hazard"
 			_stack(id, origin + Vector2((float(x) + 0.5) * TILE, (float(y) + 0.5) * TILE), false)
-	# North and side walls.
+	# North wall: an east-west run (yaw 0) with a wheel-lock hatch, then side walls (yaw 90).
+	# A-03b seam fix: A-03 had these yaws swapped, so the north run showed 14 edge-on
+	# segments that read as a row of pillars.
 	for i: int in cols:
-		var n: StackSprite = _stack("wall_straight", origin + Vector2((float(i) + 0.5) * TILE, 10.0), false, true)
-		n.set_yaw(90.0)
+		if i == 6 or i == 7:
+			continue
+		var n: StackSprite = _stack("wall_straight", origin + Vector2((float(i) + 0.5) * TILE, 8.0), false, true)
+		n.set_yaw(0.0)
+	var hatch: StackSprite = _stack("door_closed", origin + Vector2(7.0 * TILE, 8.0), false, true)
+	hatch.set_yaw(0.0)
 	for i: int in range(1, rows):
 		var west: StackSprite = _stack("wall_straight", origin + Vector2(8.0, (float(i) + 0.5) * TILE), false, true)
-		west.set_yaw(0.0)
+		west.set_yaw(90.0)
 		var east: StackSprite = _stack("wall_straight", origin + Vector2(float(cols) * TILE - 8.0, (float(i) + 0.5) * TILE), false, true)
-		east.set_yaw(0.0)
+		east.set_yaw(90.0)
+	# CRT consoles against the north wall.
+	_stack("console_crt", origin + Vector2(2.0 * TILE, 1.0 * TILE))
+	_stack("console_crt", origin + Vector2(3.1 * TILE, 1.0 * TILE))
+	_stack("console_crt", origin + Vector2(11.0 * TILE, 1.0 * TILE))
 	# Mid-room cover the two firers shoot across.
 	_stack("cover_crate", origin + Vector2(5.2 * TILE, 3.2 * TILE))
 	_stack("cover_barrier", origin + Vector2(8.6 * TILE, 3.15 * TILE))
@@ -213,7 +240,7 @@ func _build_diorama() -> void:
 	locker.set_yaw(0.0)
 	# A short mid wall used to demo occlusion on the hidden soldier.
 	var mid: StackSprite = _stack("wall_straight", origin + Vector2(3.6 * TILE, 5.55 * TILE), false, true)
-	mid.set_yaw(90.0)
+	mid.set_yaw(0.0)
 
 	var firer_a: CharacterSprite = _unit("soldier", origin + Vector2(4.2 * TILE, 3.85 * TILE))
 	firer_a.set_facing_yaw(90.0)  # E
@@ -238,15 +265,57 @@ func _build_diorama() -> void:
 	_hidden.set_facing_yaw(0.0)
 	_hidden.play("aim")
 
-	_light(origin + Vector2(4.0 * TILE, 2.2 * TILE), Color(0.45, 0.9, 1.0), 0.50, 1.6)
-	_light(origin + Vector2(10.5 * TILE, 2.4 * TILE), Color(0.4, 0.95, 1.0), 0.40, 1.4)
-	_light(origin + Vector2(7.0 * TILE, 5.0 * TILE), Color(0.95, 0.78, 0.45), 0.28, 1.2)
+	# Extra actors so every action is on screen: a walker and an idle sentry.
+	_walker = _unit("soldier", origin + Vector2(12.2 * TILE, 5.6 * TILE))
+	_walker.set_facing_yaw(0.0)
+	_walker.play("walk", true)
+	var sentry: CharacterSprite = _unit("soldier", origin + Vector2(1.6 * TILE, 3.4 * TILE))
+	sentry.set_facing_yaw(135.0)
+	sentry.play("idle")
+
+	# Battle-stations lighting: red pools, green CRT glow, one cold work light.
+	_light(origin + Vector2(2.0 * TILE, 2.0 * TILE), Color(1.0, 0.16, 0.12), 1.1, 1.8)
+	_light(origin + Vector2(12.0 * TILE, 2.4 * TILE), Color(1.0, 0.16, 0.12), 1.0, 1.7)
+	_light(origin + Vector2(7.0 * TILE, 5.6 * TILE), Color(1.0, 0.2, 0.14), 0.7, 2.0)
+	_light(origin + Vector2(2.6 * TILE, 1.3 * TILE), Color(0.35, 1.0, 0.35), 0.45, 0.6)
+	_light(origin + Vector2(11.0 * TILE, 1.3 * TILE), Color(0.35, 1.0, 0.35), 0.40, 0.5)
+	_light(origin + Vector2(7.0 * TILE, 3.0 * TILE), Color(0.75, 0.85, 0.95), 0.30, 1.3)
+
+	# Downed readability: pulsing red distress light + ground ring under the downed trooper.
+	_distress = PointLight2D.new()
+	_distress.texture = load("res://art/stack/light_falloff.png") as Texture2D
+	_distress.color = Color(1.0, 0.2, 0.15)
+	_distress.texture_scale = 0.45
+	_distress.position = _downed.position + Vector2(0.0, -6.0)
+	_world.add_child(_distress)
+	_ring = Line2D.new()
+	_ring.width = 1.0
+	_ring.default_color = Color(1.0, 0.25, 0.2, 0.9)
+	_ring.closed = true
+	var pts: PackedVector2Array = PackedVector2Array()
+	for k: int in 20:
+		var a: float = float(k) * TAU / 20.0
+		pts.append(Vector2(cos(a) * 20.0, sin(a) * 9.0))
+	_ring.points = pts
+	_ring.position = _downed.position + Vector2(0.0, -6.0)
+	_ring.z_index = 0
+	_world.add_child(_ring)
+	_pulse(0.0)
 
 	_start_fire(firer_a)
 	_start_fire(firer_b)
 	# Keep flash nodes parented under world, positions already set; refresh after kick.
 	flash_a.position = firer_a.position + firer_a.muzzle_offset()
 	flash_b.position = firer_b.position + firer_b.muzzle_offset()
+
+
+func _apply_zoom(z: float) -> void:
+	## 0.5 = tactical overview. Keeps the room centred on the 640x360 screen.
+	if z <= 0.0 or is_equal_approx(z, 1.0):
+		return
+	var center: Vector2 = Vector2(48.0 + 7.0 * TILE, 120.0 + 3.5 * TILE)
+	_world.scale = Vector2(z, z)
+	_world.position = Vector2(320.0, 196.0) - center * z
 
 
 func _update_occlusion() -> void:

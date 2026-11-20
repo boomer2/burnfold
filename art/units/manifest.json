@@ -70,46 +70,53 @@
       "anchor": "feet",
       "source": "art/source_ai/soldier_turnaround.jpg",
       "sources": [
-        "art/source_ai/soldier_turnaround.jpg",
-        "art/source_ai/soldier_diag_SE_NE.jpg",
-        "art/source_ai/soldier_east_walk.jpg",
-        "art/source_ai/soldier_actions_E.jpg",
-        "art/source_ai/soldier_reload_E.jpg"
+        "art/source_ai/eva_dir_S.jpg",
+        "art/source_ai/eva_dir_SE.jpg",
+        "art/source_ai/eva_dir_E.jpg",
+        "art/source_ai/eva_dir_NE.jpg",
+        "art/source_ai/eva_dir_N.jpg",
+        "art/source_ai/eva_dir_NW.jpg",
+        "art/source_ai/eva_act_walkE.jpg",
+        "art/source_ai/eva_act_fireE.jpg",
+        "art/source_ai/eva_act_reloadE.jpg",
+        "art/source_ai/eva_act_downed.jpg"
       ],
       "muzzle": {
         "S": [
-          -7,
-          -8
+          -6,
+          -9
         ],
         "SE": [
-          0,
-          -8
+          7,
+          -11
         ],
         "E": [
-          11,
-          -30
+          14,
+          -22
         ],
         "NE": [
-          7,
-          -32
+          -2,
+          -39
         ],
         "N": [
-          -5,
-          -37
+          -1,
+          -39
         ],
         "NW": [
-          -8,
-          -32
+          -2,
+          -38
         ],
         "W": [
-          -12,
-          -30
+          -15,
+          -22
         ],
         "SW": [
-          -2,
-          -8
+          -8,
+          -11
         ]
-      }
+      },
+      "design": "eva_assault_trooper",
+      "distress_lamp": true
     }
   }
 }

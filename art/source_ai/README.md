@@ -1,4 +1,4 @@
-# AI concept sources (Art-01 / Art-02 / Art-03)
+# AI concept sources (Art-01 / Art-02 / Art-03 / Art-03b)
 
 These files are **pre-generated** concept paintings. They are not in-game
 sprites. Environment and prop stacks in `art/stack/` and the 8-direction
@@ -15,7 +15,30 @@ quantize, silhouette cleanup). Nothing is generated at runtime.
 | `soldier_actions_E.jpg` | Hard-SF soldier, east side-profile row: aim, fire with muzzle flash and recoil, two weak mid poses (ignored), wounded kneeling, collapsed on the ground. 1280×720 JPEG. | 2026-11-20, for the Burnfold A-03 action set |
 | `soldier_reload_E.jpg` | Hard-SF soldier, east side-profile reload: grab mag, mag dropping with hand at pouch, fresh mag up, charge handle. Rifle vanishes in poses 2–3 in the painting; those frames use only body/hand/magazine motion. 1280×720 JPEG. | 2026-11-20, for the Burnfold A-03 reload |
 
-Brief: original hard-SF mood for Burnfold. Technique references
+| `soldier_v4_d_eva.jpg` | **Current default soldier (A-03b).** Option 5, EVA assault trooper: bone-white segmented hardsuit, red arm bands, stencil 04, boxy backpack with handholds and three thruster nozzles, ballistic marksman rifle. Grounded used-future navy look (Expanse / BSG direction, original design). | 2026-11-20, for the Burnfold A-03b warship pass |
+| `soldier_v4_b_damagecontrol.jpg` | Option 3, damage-control engineer variant (later). Not used for pixels yet. | 2026-11-20, for the Burnfold A-03b warship pass |
+| `soldier_v4_a_heavy.jpg` | Option 2, heavy-armour variant (later). Not used for pixels yet. | 2026-11-20, for the Burnfold A-03b warship pass |
+| `eva_dir_S.jpg` | EVA trooper, facing S (front). Idle source for S. | 2026-11-20, for the Burnfold A-03b warship pass |
+| `eva_dir_SE.jpg` | EVA trooper, facing SE. Idle source for SE (mirrored for SW). | 2026-11-20, for the Burnfold A-03b warship pass |
+| `eva_dir_E.jpg` | EVA trooper, facing E (side). Idle source for E (mirrored for W). | 2026-11-20, for the Burnfold A-03b warship pass |
+| `eva_dir_NE.jpg` | EVA trooper, facing NE (3/4 back). | 2026-11-20, for the Burnfold A-03b warship pass |
+| `eva_dir_N.jpg` | EVA trooper, facing N (back). | 2026-11-20, for the Burnfold A-03b warship pass |
+| `eva_dir_NW.jpg` | EVA trooper, facing NW (3/4 back). | 2026-11-20, for the Burnfold A-03b warship pass |
+| `eva_act_walkE.jpg` | EVA trooper, east walk stride. Walk source for E/W. | 2026-11-20, for the Burnfold A-03b warship pass |
+| `eva_act_fireE.jpg` | EVA trooper, east firing pose with muzzle flash. Aim/fire source for E/W (the painted flash is stripped; the game draws its own flash). | 2026-11-20, for the Burnfold A-03b warship pass |
+| `eva_act_reloadE.jpg` | EVA trooper, east reload pose. Reload source for E/W. | 2026-11-20, for the Burnfold A-03b warship pass |
+| `eva_act_downed.jpg` | EVA trooper lying wounded with a lit red distress lamp. Downed source; rotated per facing. | 2026-11-20, for the Burnfold A-03b warship pass |
+| `env_v3_warship.jpg` | Warship interior mood: riveted gunmetal/olive bulkheads, yellow/black wheel-lock hatch, padded wall band, handholds, green CRT consoles, red battle-stations light. Colour and motif reference for the A-03b stack tiles (the stacks are rebuilt voxel by voxel, not cut from the painting). | 2026-11-20, for the Burnfold A-03b warship pass |
+
+**Superseded (A-03b, 2026-11-20):** the A-01..A-03 soldier sources above
+(`soldier_turnaround`, `soldier_diag_SE_NE`, `soldier_east_walk`,
+`soldier_actions_E`, `soldier_reload_E`) no longer feed `art/units/soldier.png`.
+They stay for provenance. `props_crate_door.jpg` is likewise replaced by
+`env_v3_warship.jpg` as the environment reference.
+
+Brief: original hard-SF mood for Burnfold. A-03b direction: grounded
+used-future space navy in the spirit of *The Expanse* and *Battlestar
+Galactica* (mood only; no copied ships, uniforms, insignia or scenes). Technique references
 (sprite stacking) were used for method only; these paintings do not copy
 another game's assets. The images are high-resolution fake-pixel
 illustrations and are not grid-aligned.
@@ -38,5 +61,19 @@ the current Steam rules before shipment.
 | `soldier_8dir_failed.jpg` | 211435 | `0c7d27b552951ae124bbff6c6e451e1bf384c06b608fbe556820c1a8c870a5b5` |
 | `soldier_actions_E.jpg` | 164317 | `1d88225a186e29342db7b4d41d1f836034603063ef208a8e62b65933fc0baef7` |
 | `soldier_reload_E.jpg` | 219994 | `75b0bd20471b5befe7b788123e1439b9cff95714a2fb79281419d9a383e9bd55` |
+| `eva_dir_S.jpg` | 227723 | `1bdbe8e9b5baa86b13e869e8def4cb814a9e0e7843559b36b77062ab5342dbfa` |
+| `eva_dir_SE.jpg` | 220802 | `348343096a5b417b15de72c596731ee31efb618a26a4c6c2e6aa2a0dac68bfba` |
+| `eva_dir_E.jpg` | 197870 | `db87789968ac51547073930edbf3e01f906974ad3a4acc8b449ea1a04870d2c1` |
+| `eva_dir_NE.jpg` | 205559 | `36f423b5f6d8e43e1dd00c2bc0c4a1d0a0b74c5523cfaba7219efec4d8e693be` |
+| `eva_dir_N.jpg` | 184437 | `1a504cd491064887e8b711f8dc28f6940fef305f6c9675e3e8a8cc04bb4cd815` |
+| `eva_dir_NW.jpg` | 202265 | `d93a31885f173167a6471505855f264376eb8820e9c8bf18aa3fe326c9c8c3b6` |
+| `eva_act_walkE.jpg` | 188857 | `d6406c1c5a2e0dbf7b555880d82d6b27afb797a3011c141c448c4b240554f488` |
+| `eva_act_fireE.jpg` | 201280 | `6e94d25d802240a99e7701abd8d2971cb100e2b51e20a27a4a9cb2080d193ac6` |
+| `eva_act_reloadE.jpg` | 205565 | `876c9217ae1aa745a570312a705a29272165ac133d3f710ee1e3df26864d33df` |
+| `eva_act_downed.jpg` | 255605 | `6cb3013b09346ba1d76ec43cf25194112204d6442a5a2a3aadcc64e3e7685844` |
+| `soldier_v4_d_eva.jpg` | 233182 | `9b01e60e058630a9956061b1bde7b12831aafaa33979382678ca36d9a6ab756f` |
+| `soldier_v4_b_damagecontrol.jpg` | 226547 | `210e17b4e0722483e3bda8917a85b057061b5ece19e0a4e217e79acd61299027` |
+| `soldier_v4_a_heavy.jpg` | 229307 | `ab597bc474ca3061ca4ede3140abb4237b096fb0c2b5503442765d95b8be7375` |
+| `env_v3_warship.jpg` | 410880 | `806c84dc7ae5d05cd061709d6f46bf80918c1014bb69629b9e042db1349c404d` |
 
-Source paths on the build box (2026-11-20): `/workspace/art-dir/concept/soldier.jpg`, `/workspace/art-dir/concept/props.jpg`, `/workspace/art-dir/concept/soldier-diag-SE-NE.jpg`, `/workspace/art-dir/concept/soldier-east-walk.jpg`, `/workspace/art-dir/concept/soldier-8dir-failed.jpg` (failed attempt, provenance only). A-03 also used `/workspace/art-dir/concept/soldier-actions-E.jpg` and `/workspace/art-dir/concept/soldier-reload-E.jpg`.
+Source paths on the build box (2026-11-20): `/workspace/art-dir/concept/soldier.jpg`, `/workspace/art-dir/concept/props.jpg`, `/workspace/art-dir/concept/soldier-diag-SE-NE.jpg`, `/workspace/art-dir/concept/soldier-east-walk.jpg`, `/workspace/art-dir/concept/soldier-8dir-failed.jpg` (failed attempt, provenance only). A-03 also used `/workspace/art-dir/concept/soldier-actions-E.jpg` and `/workspace/art-dir/concept/soldier-reload-E.jpg`. A-03b used `/workspace/art-dir/concept/` files with hyphens instead of underscores (e.g. `eva-dir-S.jpg`, `soldier-v4-d-eva.jpg`, `env-v3-warship.jpg`).

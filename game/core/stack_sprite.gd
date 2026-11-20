@@ -43,6 +43,10 @@ static func load_sheets() -> void:
 			"slice_h": int(meta["slice_h"]),
 			"slices": int(meta["slices"]),
 		}
+		# A-03b: keep the per-sheet squash (walls 0.85, props 0.5) so scenes that ask
+		# sheet_meta() for it stop silently falling back to their default.
+		if meta.has("squash"):
+			(_sheets[str(id)] as Dictionary)["squash"] = float(meta["squash"])
 	_loaded = true
 
 
