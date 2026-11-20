@@ -107,6 +107,9 @@ def check_loc(d):
             for f in ("name_key", "desc_key"):
                 if isinstance(it, dict) and it.get(f) and it[f] not in keys:
                     err(f"strings.csv: data key '{it[f]}' ({name}.{it.get('id')}.{f}) is missing")
+    for label, k in data_rules.extra_keys(d):
+        if k not in keys:
+            err(f"strings.csv: data key '{k}' ({label}) is missing")
     return strings
 
 

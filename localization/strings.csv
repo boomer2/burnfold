@@ -85,3 +85,15 @@ UI_DEBUG_SAVE_OK,Saved.,저장했어요.,セーブしました。,已存档。
 UI_DEBUG_LOAD_OK,Loaded. Seed restored.,불러왔어요. 시드 복원됨.,ロードしました。シード復元。,已读档，种子已恢复。
 UI_DEBUG_FAILED,Failed: {error},실패: {error},失敗: {error},失败：{error}
 UI_DEBUG_FONT_PREVIEW,Font preview (Fusion Pixel 12px),폰트 미리보기 (Fusion Pixel 12px),フォントプレビュー（Fusion Pixel 12px）,字体预览（Fusion Pixel 12px）
+CQB_STANCE_STEALTH,Stealth,은밀,隠密,潜行
+CQB_STANCE_NORMAL,Normal,보통,通常,常规
+CQB_STANCE_SPRINT,Sprint,질주,疾走,疾跑
+CQB_WPN_PISTOL_NAME,Pistol,권총,拳銃,手枪
+CQB_WPN_CARBINE_NAME,Carbine,카빈,カービン,卡宾枪
+CQB_WPN_SHOTGUN_NAME,Shotgun,산탄총,ショットガン,霰弹枪
+CQB_WPN_STUN_PISTOL_NAME,Stun pistol,스턴 권총,スタンピストル,电击手枪
+CQB_ENEMY_THUG_NAME,Syndicate thug,신디케이트 깡패,シンジケートのチンピラ,帮派打手
+CQB_ENEMY_GUARD_NAME,Station guard,정거장 경비,ステーション警備員,空间站守卫
+CQB_ENEMY_TURGAN_BRUISER_NAME,Turgan bruiser,투르간 주먹패,トゥルガンの荒くれ,图尔干壮汉
+CQB_ENEMY_TARGET_C_NAME,Bounty target (C),현상금 목표(C급),賞金首(C級),悬赏目标(C级)
+CQB_MAP_M1_THREE_ROOMS_NAME,Three-room freighter,방 3개 화물선,3部屋の貨物船,三舱货船

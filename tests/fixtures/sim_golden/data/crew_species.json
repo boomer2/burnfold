@@ -4,7 +4,7 @@
     {"id": "human", "name_key": "SPECIES_HUMAN_NAME", "recruitable": true, "mvp": true, "spawn_weight": 75, "speech": "common", "interjection_ids": [],
      "modifiers": {"max_hp": 0, "high_g_strain_mult": 1.0, "zero_g_move_penalty": true, "vent_movement": false}, "roles": ["crew", "target", "npc"]},
     {"id": "turgan", "name_key": "SPECIES_TURGAN_NAME", "recruitable": true, "mvp": true, "spawn_weight": 8, "speech": "common_with_interjections", "interjection_ids": ["INTJ_TURGAN_HRAK", "INTJ_TURGAN_DUMMOK", "INTJ_TURGAN_OHRR"],
-     "modifiers": {"max_hp": 3, "high_g_strain_mult": 0.5, "zero_g_move_penalty": true, "vent_movement": false, "move_ap_cost_mult": 1.25}, "roles": ["crew", "target", "npc"]},
+     "modifiers": {"max_hp": 0, "high_g_strain_mult": 0.5, "zero_g_move_penalty": true, "vent_movement": false, "first_part_injury_ignored_per_battle": 1, "move_cells_per_ap_delta": -1, "confirmed": "v1.2.9"}, "roles": ["crew", "target", "npc"]},
     {"id": "vask", "name_key": "SPECIES_VASK_NAME", "recruitable": false, "mvp": true, "spawn_weight": 4, "speech": "pictograph_only", "interjection_ids": [],
      "modifiers": {}, "roles": ["merchant_npc"], "pictograph_set": "vask_glyphs_v1"},
     {"id": "silik", "name_key": "SPECIES_SILIK_NAME", "recruitable": true, "mvp": false, "post_mvp": true, "spawn_weight": 6, "speech": "common_with_interjections", "interjection_ids": ["INTJ_SILIK_TSK", "INTJ_SILIK_KIKIRR"],

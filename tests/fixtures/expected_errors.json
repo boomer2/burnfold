@@ -3,7 +3,10 @@
   "_real_data": [],
   "_missing_dir": [
     "contracts.json: (file): missing file",
+    "cqb_enemies.json: (file): missing file",
+    "cqb_maps/: (dir): no map files",
     "cqb_rules.json: (file): missing file",
+    "cqb_weapons.json: (file): missing file",
     "crew_species.json: (file): missing file",
     "crew_traits.json: (file): missing file",
     "factions.json: (file): missing file",
@@ -23,7 +26,7 @@
     "factions.json: reclaimers_guild: duplicate id"
   ],
   "data_bad_version": [
-    "cqb_rules.json: _meta.schema_version: expected 1, got 99",
+    "cqb_rules.json: _meta.schema_version: expected 2, got 99",
     "cqb_rules.json: recall_beacon.cost_cr: must be 250 (confirmed v0.4)"
   ],
   "data_bad_confirmed": [
@@ -34,11 +37,30 @@
   ],
   "data_bad_schema": [
     "crew_species.json: spawn_weight: aliens are 33% of spawns, max 25% (GDD v0.8)",
+    "crew_species.json: turgan.modifiers: must be first_part_injury_ignored_per_battle 1, move_cells_per_ap_delta -1, max_hp 0 (confirmed v1.2.9)",
     "crew_traits.json: steady_hands.name_key: 'trait_steady_hands_name' must be UPPER_SNAKE_CASE",
     "factions.json: quiet_hand.kind: 'cult' not one of government, guild, syndicate",
     "notoriety.json: _meta.schema: expected 'notoriety_rules', got 'notoriety'",
     "ship_systems.json: Brig-Room: id must be lower_snake_case",
     "ship_systems.json: ecm.power_per_level: length 2 != max_level 3",
     "weapons.json: rail_light.type: 'laser' not one of emp_torpedo, railgun, torpedo"
+  ],
+  "data_bad_cqb": [
+    "cqb_enemies.json: syndicate_thug.species: unknown crew_species id 'vogon'",
+    "cqb_enemies.json: turgan_bruiser.weapon: unknown cqb_weapons id 'laser_rifle'",
+    "cqb_maps/bad_rows.json: id: 'wrong_id' must match the file name 'bad_rows'",
+    "cqb_maps/bad_rows.json: name_key: 'cqb_map_lower' must be UPPER_SNAKE_CASE",
+    "cqb_maps/bad_rows.json: rows[2]: length 3 != 5",
+    "cqb_maps/m1_three_rooms.json: rooms.bridge: rect outside map",
+    "cqb_maps/m1_three_rooms.json: rows: 103 walkable cells not connected to the rest",
+    "cqb_maps/m1_three_rooms.json: rows: no exit cell",
+    "cqb_maps/m1_three_rooms.json: rows[1]: unknown cell 'X' at x=8",
+    "cqb_maps/m1_three_rooms.json: spawns.enemies[0].enemy: unknown cqb_enemies id 'space_pirate'",
+    "cqb_maps/m1_three_rooms.json: spawns.enemies[0].patrol[1]: cell [14, 2] is not walkable",
+    "cqb_maps/m1_three_rooms.json: spawns: cell [2, 2] used twice",
+    "cqb_rules.json: body_parts: ids [head, left_arm, right_arm, right_leg, torso] must be [head, left_arm, left_leg, right_arm, right_leg, torso] (GDD ch.9)",
+    "cqb_rules.json: movement: must be diagonal true, corner_cutting false (confirmed v1.2.9)",
+    "cqb_rules.json: stances.sprint: must be ap_per_turn 4, cells_per_ap 3 (confirmed v1.2.9)",
+    "crew_species.json: turgan.modifiers: must be first_part_injury_ignored_per_battle 1, move_cells_per_ap_delta -1, max_hp 0 (confirmed v1.2.9)"
   ]
 }

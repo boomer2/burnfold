@@ -1,0 +1,19 @@
+{
+  "_meta": {
+    "schema": "cqb_map",
+    "schema_version": 1
+  },
+  "id": "wrong_id",
+  "name_key": "cqb_map_lower",
+  "rows": [
+    "#####",
+    "#E..#",
+    "#..",
+    "#####"
+  ],
+  "rooms": [],
+  "spawns": {
+    "player": [],
+    "enemies": []
+  }
+}

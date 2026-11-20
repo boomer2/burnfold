@@ -1,0 +1,104 @@
+{
+  "_meta": {
+    "schema": "cqb_map",
+    "schema_version": 1,
+    "tuning": "TBD",
+    "note": "M1 hand-made map: airlock, crew deck, bridge. Cells [x, y], origin top-left. Legend in cqb_rules.grid.legend."
+  },
+  "id": "m1_three_rooms",
+  "name_key": "CQB_MAP_M1_THREE_ROOMS_NAME",
+  "rows": [
+    "##############################",
+    "#E.......#..........#........#",
+    "#........#....cc....#...c....#",
+    "#..cc....D..........D........#",
+    "#........#..........#..c.....#",
+    "#........#....cc....#........#",
+    "#........#..........#........#",
+    "##############################"
+  ],
+  "rooms": [
+    {
+      "id": "airlock",
+      "rect": [
+        1,
+        1,
+        8,
+        6
+      ]
+    },
+    {
+      "id": "crew_deck",
+      "rect": [
+        10,
+        1,
+        10,
+        6
+      ]
+    },
+    {
+      "id": "bridge",
+      "rect": [
+        21,
+        1,
+        8,
+        6
+      ]
+    }
+  ],
+  "spawns": {
+    "player": [
+      [
+        2,
+        2
+      ],
+      [
+        2,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        4,
+        2
+      ]
+    ],
+    "enemies": [
+      {
+        "enemy": "syndicate_thug",
+        "cell": [
+          14,
+          3
+        ],
+        "patrol": [
+          [
+            12,
+            1
+          ],
+          [
+            17,
+            6
+          ]
+        ]
+      },
+      {
+        "enemy": "turgan_bruiser",
+        "cell": [
+          23,
+          5
+        ],
+        "patrol": []
+      },
+      {
+        "enemy": "bounty_target_c",
+        "cell": [
+          26,
+          2
+        ],
+        "patrol": []
+      }
+    ]
+  }
+}
