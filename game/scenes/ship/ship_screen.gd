@@ -3,6 +3,7 @@ extends Control
 ##   --seed=N  --locale=ko  --screenshot=/abs/path.png  --screenshot-scale=N --screenshot-window
 ##   --cursor=room --aim=room   view-only room cursors for shots
 ##   --demo-battle  --screenshot-ticks=N   mid-battle snapshot (visual only; sim numbers unchanged for play)
+##   --radiators=on|off  --per-panel-cell   A-12 view-only shots (fins out/in, per-panel zoom)
 
 const ACTIONS: Array[String] = [
 	"ship_cursor_up", "ship_cursor_down", "ship_cursor_left", "ship_cursor_right",
@@ -55,6 +56,13 @@ func _ready() -> void:
 		refresh()
 	if combat != null and combat.enemy != null and _arg("--aim=") != "" and combat.enemy.rooms.has(_arg("--aim=")):
 		aim_cursor = _arg("--aim=")
+		refresh()
+	# A-12 screenshot-only: show both ships with radiators deployed (visual check of the fins).
+	if combat != null and (_arg("--radiators=") == "on" or _arg("--radiators=") == "off"):
+		var out: bool = _arg("--radiators=") == "on"
+		combat.player_heat.radiators_deployed = out
+		if combat.enemy_heat != null:
+			combat.enemy_heat.radiators_deployed = out
 		refresh()
 	var shot: String = _arg("--screenshot=")
 	if shot != "":

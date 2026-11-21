@@ -347,6 +347,15 @@ ROOM_FIELDS = ["id", "name_key", "x", "y", "w", "h", "links"]
 # fits a 640x360 screen at 1x. Rooms are x,y,w,h in cells. The A-05 `deck` field was removed.
 SHIP_GRID_MAX_W = 20
 SHIP_GRID_MAX_H = 10
+# A-12 optional `exterior`: outline polygon + external modules, in cells (floats ok).
+# Keep in sync with game/core/data_registry.gd and ShipPainter.EXT_KINDS.
+EXT_MARGIN = 6
+EXT_DIRS = ["n", "s", "e", "w"]
+EXT_RECT_KINDS = ["nacelle", "truss", "engine", "radiator", "pod", "armor", "patch", "crate", "livery"]
+EXT_KINDS = EXT_RECT_KINDS + ["turret", "antenna"]
+EXT_TONES = ["rust", "primer", "bare", "navy"]
+EXT_STYLES = ["band", "hazard"]
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 def _is_num(v):
@@ -426,6 +435,90 @@ def _check_ship_layout(doc, room_by_id, err):
                 continue  # the pair is reported once, from the smaller id
             if not _rects_touch(rects[rid], rects[lid]):
                 err(f"rooms.{rid}.links", f"room '{lid}' shares no wall")
+    if "exterior" in doc:
+        _check_ship_exterior(doc["exterior"], rects, gw, gh, err)
+
+
+def _point_in_poly(pt, poly):
+    """Even-odd test; points exactly on an edge are not used (callers nudge inward)."""
+    x, y = pt
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        ax, ay = poly[i]
+        bx, by = poly[(i + 1) % n]
+        if (ay <= y < by) or (by <= y < ay):
+            if x < ax + (y - ay) / (by - ay) * (bx - ax):
+                inside = not inside
+    return inside
+
+
+def _check_ship_exterior(ext, rects, gw, gh, err):
+    """A-12 exterior: the painted silhouette. Visual only; the sim never reads it."""
+    if not isinstance(ext, dict):
+        err("exterior", "must be an object"); return
+    if "livery" in ext and not (isinstance(ext["livery"], str) and HEX_RE.match(ext["livery"])):
+        err("exterior.livery", "must be a #rrggbb colour")
+    def far(x, y):
+        return gw is not None and gh is not None and (
+            x < -EXT_MARGIN or y < -EXT_MARGIN or x > gw + EXT_MARGIN or y > gh + EXT_MARGIN)
+    outline = ext.get("outline")
+    poly = []
+    if "outline" not in ext:
+        err("exterior.outline", "missing field 'outline'")
+    elif not isinstance(outline, list):
+        err("exterior.outline", "must be an array")
+    else:
+        for i, pt in enumerate(outline):
+            if not (isinstance(pt, list) and len(pt) == 2 and _is_num(pt[0]) and _is_num(pt[1])):
+                err(f"exterior.outline[{i}]", "must be [x, y] numbers"); continue
+            if far(pt[0], pt[1]):
+                err(f"exterior.outline[{i}]", f"lies more than {EXT_MARGIN} cells outside the grid")
+            poly.append((float(pt[0]), float(pt[1])))
+        if len(outline) < 3:
+            err("exterior.outline", "needs at least 3 points")
+        elif len(poly) == len(outline):
+            for rid, (x, y, w, h) in rects.items():
+                e = 0.01
+                probes = [(x + e, y + e), (x + w - e, y + e), (x + e, y + h - e), (x + w - e, y + h - e), (x + w / 2, y + h / 2)]
+                if not all(_point_in_poly(q, poly) for q in probes):
+                    err("exterior.outline", f"does not cover room '{rid}'")
+    mods = ext.get("modules", [])
+    if not isinstance(mods, list):
+        err("exterior.modules", "must be an array"); return
+    for i, m in enumerate(mods):
+        key = f"exterior.modules[{i}]"
+        if not isinstance(m, dict):
+            err(key, "must be an object"); continue
+        kind = m.get("kind")
+        if not isinstance(kind, str) or kind not in EXT_KINDS:
+            err(f"{key}.kind", f"unknown kind '{kind}'"); continue
+        if kind == "turret":
+            need = [("x", False), ("y", False), ("r", True), ("len", True)]
+        elif kind == "antenna":
+            need = [("x", False), ("y", False), ("x2", False), ("y2", False)]
+        else:
+            need = [("x", False), ("y", False), ("w", True), ("h", True)]
+        ok = True
+        for f, pos in need:
+            v = m.get(f)
+            if f not in m:
+                err(f"{key}.{f}", f"missing field '{f}'"); ok = False
+            elif not _is_num(v) or (pos and v <= 0):
+                err(f"{key}.{f}", "must be a number > 0" if pos else "must be a number"); ok = False
+        if kind in ("engine", "radiator", "turret") and m.get("dir") not in EXT_DIRS:
+            err(f"{key}.dir", "must be one of n, s, e, w")
+        if kind == "radiator" and not (_is_num(m.get("reach")) and m.get("reach") > 0):
+            err(f"{key}.reach", "must be a number > 0")
+        for f in ("barrels", "struts"):
+            if f in m and not (_is_int(m[f]) and 1 <= m[f] <= 4):
+                err(f"{key}.{f}", "must be an integer 1..4")
+        if kind == "patch" and m.get("tone", "rust") not in EXT_TONES:
+            err(f"{key}.tone", "must be one of " + ", ".join(EXT_TONES))
+        if kind == "livery" and m.get("style", "band") not in EXT_STYLES:
+            err(f"{key}.style", "must be one of " + ", ".join(EXT_STYLES))
+        if ok and kind in EXT_RECT_KINDS and (far(m["x"], m["y"]) or far(m["x"] + m["w"], m["y"] + m["h"])):
+            err(key, f"lies more than {EXT_MARGIN} cells outside the grid")
 
 
 def _check_ship_rules(docs, errors):

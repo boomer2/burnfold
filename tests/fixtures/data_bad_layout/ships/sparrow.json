@@ -243,5 +243,12 @@
       "room": "rail_b",
       "weapon": "rail_light"
     }
-  ]
+  ],
+  "exterior": {
+    "outline": [[-1, -1], [10, -1], [10, 8], [-1, 8]],
+    "modules": [
+      {"kind": "laser", "x": 0, "y": 0, "w": 1, "h": 1},
+      {"kind": "engine", "x": -2, "y": 3, "w": 1, "h": 1, "dir": "up"}
+    ]
+  }
 }

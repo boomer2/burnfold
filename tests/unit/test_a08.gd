@@ -32,15 +32,16 @@ func test_both_ships_use_equal_panels_and_whole_ship_zoom() -> void:
 	map.focus_enemy = true
 	assert_eq(map.area_for(false).size, map.area_for(true).size)
 	assert_eq(map.area_for(false).position, player_area.position)
-	# A-11: one deck, so the whole ship (rooms + hull margin) fits its panel at 16–32px cells.
+	# A-11/A-12: the whole ship (exterior included) fits its panel at 16–32px cells.
 	for pair: Array in [[screen.combat.player, player_area], [screen.combat.enemy, enemy_area]]:
 		var m: Dictionary = map.view_metrics(pair[0], pair[1])
 		var cell: int = int(m["cell"])
 		assert_gte(cell, 16)
 		assert_lte(cell, 32)
-		var box_min: Vector2i = m["min_c"]
-		var top_left: Vector2 = (m["origin"] as Vector2) + Vector2(box_min) * float(cell)
-		var bottom_right: Vector2 = top_left + Vector2(int(m["cols"]), int(m["rows"])) * float(cell)
+		# A-12: the painted exterior bounds (radiators fully out) are what must fit.
+		var b: Rect2 = m["bounds"]
+		var top_left: Vector2 = (m["origin"] as Vector2) + b.position * float(cell)
+		var bottom_right: Vector2 = (m["origin"] as Vector2) + b.end * float(cell)
 		var panel: Rect2 = pair[1]
 		assert_gte(top_left.x, panel.position.x - 0.01, "whole ship inside the panel (left)")
 		assert_gte(top_left.y, panel.position.y - 0.01, "whole ship inside the panel (top)")

@@ -223,6 +223,25 @@ v1 → v2: `action_points` 블록 삭제(자세표로 대체), 위 블록 추가
 | rooms | `[{id, name_key, x, y, w, h, system, max_hp, links}]` | id 유일, 링크는 있는 방이어야 하고 서로 가리켜야 함, 그래프가 하나로 이어져야 함, `system`은 `ship_systems` id. A-05: `x,y`(≥0)와 `w,h`(≥1)는 칸 단위 정수, 격자 안, 서로 겹치지 않음, 모든 링크는 벽을 한 칸 이상 공유(문이 들어감). A-11: `deck` 필드는 제거됨(있으면 오류). 플레이어 쪽 배는 뱃머리가 오른쪽, 적 쪽 배는 왼쪽(데이터에 구워 둠) |
 | systems | `[{room, system, level}]` | 방·시스템 id 존재, 방마다 시스템 하나, level은 1..max_level |
 | loadout | `[{room, weapon}]` | 무기·방 id 존재, 방의 시스템이 무기의 `system`과 같음, 개수 ≤ `weapon_slots` |
+| exterior (선택, A-12) | `{livery, outline, modules}` 배 바깥 모양. 칸 단위(소수 허용), 평면도와 같은 좌표. **그래픽 전용**이라 시뮬레이션은 읽지 않음. 없으면 방 칸으로 선체를 그리는 예전 방식 | 아래 표 |
+
+**exterior (A-12).** `outline`은 선체 외곽 폴리곤 `[[x, y], ...]`이고 점이 3개 이상이어야 하며, 모든 방(모서리와 중심)을 덮어야 해요(`does not cover room 'X'`). 점과 모듈은 격자에서 6칸 넘게 벗어나면 오류예요. `livery`는 `#rrggbb` 색이에요. `modules`는 바깥 부품 목록이에요.
+
+| kind | 필드 | 그림 |
+|---|---|---|
+| nacelle | x, y, w, h | 엔진 나셀(원통 음영, 리버리 줄) |
+| truss | x, y, w, h | 격자 트러스(나셀과 선체 사이) |
+| engine | x, y, w, h, dir(n/s/e/w) | 엔진 노즐. `dir`이 분사 방향 |
+| turret | x, y(중심), r, len, dir, barrels(1..4), system | 외장 포대와 포신. `system`은 색만 정함 |
+| radiator | x, y, w, h(접은 상태), dir, reach | 방열판. 전개하면 `dir` 쪽으로 `reach`칸 펼쳐짐 |
+| pod | x, y, w, h, struts(1..4) | 화물 포드(컨테이너 줄무늬, 지지대가 가까운 선체로) |
+| armor | x, y, w, h | 선체 판을 두꺼운 장갑 무늬로(외곽은 안 늘림) |
+| patch | x, y, w, h, tone(rust/primer/bare/navy) | 색이 다른 땜질 패널 |
+| livery | x, y, w, h, style(band/hazard) | 리버리 띠 / 경고 줄무늬 |
+| antenna | x, y, x2, y2 | 안테나(끝에 표시등) |
+| crate | x, y, w, h | 묶어 둔 상자 |
+
+크기(w, h, r, len, reach)는 0보다 커야 하고, 모르는 `kind`는 오류예요. 두 검증기(`tools/data_rules.py`, `DataRegistry`)가 같은 메시지를 내요.
 
 시작 함선: `sparrow`(스패로). 적 시험 함선: `smuggler_runner`(밀수선). 방 배치와 밀수선 숫자는 임시값.
 

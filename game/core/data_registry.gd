@@ -39,6 +39,12 @@ const ROOM_FIELDS: Array[String] = ["id", "name_key", "x", "y", "w", "h", "links
 ## 640x360 screen at 1x. Rooms are x,y,w,h in cells.
 const SHIP_GRID_MAX_W: int = 20
 const SHIP_GRID_MAX_H: int = 10
+## A-12 optional `exterior` (keep in sync with tools/data_rules.py and ShipPainter.EXT_KINDS).
+const EXT_MARGIN: int = 6
+const EXT_DIRS: Array[String] = ["n", "s", "e", "w"]
+const EXT_RECT_KINDS: Array[String] = ["nacelle", "truss", "engine", "radiator", "pod", "armor", "patch", "crate", "livery"]
+const EXT_TONES: Array[String] = ["rust", "primer", "bare", "navy"]
+const EXT_STYLES: Array[String] = ["band", "hazard"]
 ## Confirmed in GDD v1.2.15 (Stefan, M2 Q1/Q6/Q7/Q8) and GDD ch.14 sparrow starting stats.
 const CONFIRMED_TICK_HZ: int = 10
 const CONFIRMED_AUTO_PAUSE_FLAGS: Array[String] = ["default_on", "weapon_charged", "fire_started", "torpedo_incoming"]
@@ -718,6 +724,115 @@ func _check_ship_layout(name: String, doc: Dictionary, room_by_id: Dictionary) -
 					continue  # the pair is reported once, from the smaller id
 			if not ShipLayout.touches(rects[rid], rects[lid]):
 				_ship_err(name, "rooms.%s.links" % rid, "room '%s' shares no wall" % lid)
+	if doc.has("exterior"):
+		_check_ship_exterior(name, doc["exterior"], rects, order, gw, gh)
+
+
+static func _point_in_poly(pt: Vector2, poly: PackedVector2Array) -> bool:
+	var inside: bool = false
+	var n: int = poly.size()
+	for i: int in n:
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % n]
+		if (a.y <= pt.y and pt.y < b.y) or (b.y <= pt.y and pt.y < a.y):
+			if pt.x < a.x + (pt.y - a.y) / (b.y - a.y) * (b.x - a.x):
+				inside = not inside
+	return inside
+
+
+func _ext_far(x: float, y: float, gw: int, gh: int) -> bool:
+	return gw >= 0 and gh >= 0 and (x < -EXT_MARGIN or y < -EXT_MARGIN or x > gw + EXT_MARGIN or y > gh + EXT_MARGIN)
+
+
+## A-12 exterior: the painted silhouette. Visual only; the sim never reads it.
+## Messages match tools/data_rules.py `_check_ship_exterior`.
+func _check_ship_exterior(name: String, ext_v: Variant, rects: Dictionary, order: Array[String], gw: int, gh: int) -> void:
+	if typeof(ext_v) != TYPE_DICTIONARY:
+		_ship_err(name, "exterior", "must be an object")
+		return
+	var ext: Dictionary = ext_v
+	if ext.has("livery"):
+		var lv: Variant = ext["livery"]
+		var hex_ok: bool = typeof(lv) == TYPE_STRING and (lv as String).length() == 7 and (lv as String).begins_with("#") and (lv as String).substr(1).is_valid_hex_number()
+		if not hex_ok:
+			_ship_err(name, "exterior.livery", "must be a #rrggbb colour")
+	var poly: PackedVector2Array = PackedVector2Array()
+	if not ext.has("outline"):
+		_ship_err(name, "exterior.outline", "missing field 'outline'")
+	elif typeof(ext["outline"]) != TYPE_ARRAY:
+		_ship_err(name, "exterior.outline", "must be an array")
+	else:
+		var outline: Array = ext["outline"]
+		for i: int in outline.size():
+			var pt: Variant = outline[i]
+			if typeof(pt) != TYPE_ARRAY or (pt as Array).size() != 2 or not _is_num((pt as Array)[0]) or not _is_num((pt as Array)[1]):
+				_ship_err(name, "exterior.outline[%d]" % i, "must be [x, y] numbers")
+				continue
+			var v: Vector2 = Vector2(float((pt as Array)[0]), float((pt as Array)[1]))
+			if _ext_far(v.x, v.y, gw, gh):
+				_ship_err(name, "exterior.outline[%d]" % i, "lies more than %d cells outside the grid" % EXT_MARGIN)
+			poly.append(v)
+		if outline.size() < 3:
+			_ship_err(name, "exterior.outline", "needs at least 3 points")
+		elif poly.size() == outline.size():
+			for rid: String in order:
+				var r: Rect2i = rects[rid]
+				var e: float = 0.01
+				var x: float = float(r.position.x)
+				var y: float = float(r.position.y)
+				var w: float = float(r.size.x)
+				var h: float = float(r.size.y)
+				var probes: Array[Vector2] = [Vector2(x + e, y + e), Vector2(x + w - e, y + e), Vector2(x + e, y + h - e), Vector2(x + w - e, y + h - e), Vector2(x + w / 2.0, y + h / 2.0)]
+				for q: Vector2 in probes:
+					if not _point_in_poly(q, poly):
+						_ship_err(name, "exterior.outline", "does not cover room '%s'" % rid)
+						break
+	var mods_v: Variant = ext.get("modules", [])
+	if typeof(mods_v) != TYPE_ARRAY:
+		_ship_err(name, "exterior.modules", "must be an array")
+		return
+	var mods: Array = mods_v
+	for i2: int in mods.size():
+		var key: String = "exterior.modules[%d]" % i2
+		if typeof(mods[i2]) != TYPE_DICTIONARY:
+			_ship_err(name, key, "must be an object")
+			continue
+		var m: Dictionary = mods[i2]
+		var kind: String = str(m.get("kind", "None"))
+		if not ShipPainter.EXT_KINDS.has(kind) or typeof(m.get("kind")) != TYPE_STRING:
+			_ship_err(name, "%s.kind" % key, "unknown kind '%s'" % kind)
+			continue
+		var need: Array = [["x", false], ["y", false], ["w", true], ["h", true]]
+		if kind == "turret":
+			need = [["x", false], ["y", false], ["r", true], ["len", true]]
+		elif kind == "antenna":
+			need = [["x", false], ["y", false], ["x2", false], ["y2", false]]
+		var ok: bool = true
+		for spec: Array in need:
+			var f: String = spec[0]
+			var pos: bool = spec[1]
+			if not m.has(f):
+				_ship_err(name, "%s.%s" % [key, f], "missing field '%s'" % f)
+				ok = false
+			elif not _is_num(m[f]) or (pos and float(m[f]) <= 0.0):
+				_ship_err(name, "%s.%s" % [key, f], "must be a number > 0" if pos else "must be a number")
+				ok = false
+		if kind in ["engine", "radiator", "turret"] and not EXT_DIRS.has(str(m.get("dir", ""))):
+			_ship_err(name, "%s.dir" % key, "must be one of n, s, e, w")
+		if kind == "radiator" and not (_is_num(m.get("reach")) and float(m.get("reach")) > 0.0):
+			_ship_err(name, "%s.reach" % key, "must be a number > 0")
+		for f2: String in ["barrels", "struts"]:
+			if m.has(f2) and not (_is_int(m[f2]) and int(m[f2]) >= 1 and int(m[f2]) <= 4):
+				_ship_err(name, "%s.%s" % [key, f2], "must be an integer 1..4")
+		if kind == "patch" and not EXT_TONES.has(str(m.get("tone", "rust"))):
+			_ship_err(name, "%s.tone" % key, "must be one of " + ", ".join(EXT_TONES))
+		if kind == "livery" and not EXT_STYLES.has(str(m.get("style", "band"))):
+			_ship_err(name, "%s.style" % key, "must be one of " + ", ".join(EXT_STYLES))
+		if ok and EXT_RECT_KINDS.has(kind):
+			var mx: float = float(m["x"])
+			var my: float = float(m["y"])
+			if _ext_far(mx, my, gw, gh) or _ext_far(mx + float(m["w"]), my + float(m["h"]), gw, gh):
+				_ship_err(name, key, "lies more than %d cells outside the grid" % EXT_MARGIN)
 
 
 func _check_ships() -> void:
