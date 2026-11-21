@@ -1,6 +1,6 @@
 class_name ShipHud
 extends Control
-## A-08 ship-combat chrome: top bar, deck tabs, system bar, log, hint. Visual only.
+## A-08/A-11 ship-combat chrome: top bar, ship title strips, system bar, log, hint. Visual only.
 
 var combat: ShipCombat
 var player_cursor: String = ""
@@ -23,8 +23,8 @@ func _draw() -> void:
 	# Space between the two ship panels so the world doesn't peek through.
 	draw_rect(Rect2(316, 22, 8, 234), CqbHudStyle.INK)
 	_draw_top()
-	_draw_tabs(false)
-	_draw_tabs(true)
+	_draw_titles(false)
+	_draw_titles(true)
 	_draw_systems()
 	_draw_log()
 	_draw_hint()
@@ -79,8 +79,8 @@ func _draw_top() -> void:
 	_text(Vector2(x, y), "%s %d%%" % [tr("UI_SHIP_FOLD"), fold_pct], CqbHudStyle.TEXT, 70.0)
 
 
-func _draw_tabs(is_enemy: bool) -> void:
-	var r: Rect2 = ShipHudLayout.tab_area(is_enemy)
+func _draw_titles(is_enemy: bool) -> void:
+	var r: Rect2 = ShipHudLayout.title_area(is_enemy)
 	CqbHudStyle.draw_panel(self, r, false)
 	if combat == null:
 		return
@@ -92,19 +92,6 @@ func _draw_tabs(is_enemy: bool) -> void:
 	if is_enemy == focus_enemy:
 		tcol = CqbHudStyle.TEXT
 	_text(Vector2(r.position.x + 4.0, r.position.y + 1.0), title, tcol, 56.0)
-	var decks: Array[int] = _decks_of(ship)
-	var cur: int = _cursor_deck(is_enemy)
-	var tx: float = r.position.x + 62.0
-	for d: int in decks:
-		var label: String = "D%d" % d
-		var tw: float = maxf(22.0, _width(label) + 8.0)
-		var tab: Rect2 = Rect2(tx, r.position.y + 1.0, tw, 12.0)
-		var on: bool = d == cur
-		if on:
-			draw_rect(tab, Color(tcol, 0.28))
-			draw_rect(tab, tcol, false)
-		_text(Vector2(tx + 4.0, r.position.y + 1.0), label, CqbHudStyle.TEXT if on else CqbHudStyle.TEXT_DIM, tw - 6.0)
-		tx += tw + 3.0
 
 
 func _draw_systems() -> void:
@@ -205,29 +192,6 @@ func _hull_color(hp: int, mx: int, base: Color) -> Color:
 	if ratio <= 0.6:
 		return CqbHudStyle.AMBER
 	return base
-
-
-func _decks_of(ship: ShipState) -> Array[int]:
-	var seen: Dictionary = {}
-	for rid: String in ship.rooms.keys():
-		seen[int(ship.rooms[rid].get("deck", 0))] = true
-	var decks: Array[int] = []
-	for k: Variant in seen.keys():
-		decks.append(int(k))
-	decks.sort()
-	decks.reverse()
-	return decks
-
-
-func _cursor_deck(is_enemy: bool) -> int:
-	if combat == null:
-		return 0
-	var ship: ShipState = combat.enemy if is_enemy else combat.player
-	var cid: String = aim_cursor if is_enemy else player_cursor
-	if ship != null and ship.rooms.has(cid):
-		return int(ship.rooms[cid].get("deck", 0))
-	var decks: Array[int] = _decks_of(ship) if ship != null else []
-	return decks[0] if not decks.is_empty() else 0
 
 
 func _crew_members() -> Array[Dictionary]:
@@ -347,29 +311,6 @@ func _fit_text(s: String, max_w: float) -> String:
 	while t.length() > 1 and _width(t) > max_w:
 		t = t.substr(0, t.length() - 1)
 	return t
-
-
-## Click inside a deck tab. Empty if the point is not on a tab.
-func tab_at(pos: Vector2) -> Dictionary:
-	if combat == null:
-		return {}
-	for is_enemy: bool in [false, true]:
-		var ship: ShipState = combat.enemy if is_enemy else combat.player
-		if ship == null:
-			continue
-		var r: Rect2 = ShipHudLayout.tab_area(is_enemy)
-		if not r.has_point(pos):
-			continue
-		var decks: Array[int] = _decks_of(ship)
-		var tx: float = r.position.x + 62.0
-		for d: int in decks:
-			var label: String = "D%d" % d
-			var tw: float = maxf(22.0, _width(label) + 8.0)
-			var tab: Rect2 = Rect2(tx, r.position.y + 1.0, tw, 12.0)
-			if tab.has_point(pos):
-				return {"ship": "enemy" if is_enemy else "player", "deck": d}
-			tx += tw + 3.0
-	return {}
 
 
 ## Click on a system slot in the bottom bar.

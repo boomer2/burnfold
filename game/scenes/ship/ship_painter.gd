@@ -3,9 +3,9 @@ extends RefCounted
 ## A-10: hand-tuned pixel painter for the ship-combat panels. Paints, at screen
 ## resolution (one image pixel = one 640x360 pixel), the hull exterior (plating,
 ## seams, greebles, outline, drop shadow, engines, prow, ship-specific wings/pods)
-## and the current deck's room floors (plating, grating, per-system accent trim,
+## and the room floors (plating, grating, per-system accent trim,
 ## machinery footprints, inner shadow / corner occlusion, status lights).
-## Key light is top-left. Walls, doors, hatches, machines and icons stay stacks.
+## Key light is top-left. Walls, doors, machines and icons stay stacks.
 ## Visual only: reads the floor plan, never the sim.
 
 const BAYER4: Array[int] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
@@ -41,23 +41,23 @@ static func clear_cache() -> void:
 
 
 ## Paint one ship panel. `origin` is where cell (0,0) sits, in image pixels.
-static func paint(plan: Dictionary, deck: int, tile: int, origin: Vector2i, size: Vector2i, is_enemy: bool) -> Image:
-	var key: String = "%s:%d:%d:%d,%d:%d,%d:%s" % [str(plan.get("id", "")), deck, tile, origin.x, origin.y, size.x, size.y, is_enemy]
+static func paint(plan: Dictionary, tile: int, origin: Vector2i, size: Vector2i, is_enemy: bool) -> Image:
+	var key: String = "%s:%d:%d,%d:%d,%d:%s" % [str(plan.get("id", "")), tile, origin.x, origin.y, size.x, size.y, is_enemy]
 	if _cache.has(key):
 		return _cache[key] as Image
 	var p: _Canvas = _Canvas.new(size)
-	var ctx: Dictionary = _context(plan, deck)
+	var ctx: Dictionary = _context(plan)
 	_paint_hull(p, plan, ctx, tile, origin, is_enemy)
-	_paint_rooms(p, plan, ctx, deck, tile, origin, is_enemy)
+	_paint_rooms(p, plan, ctx, tile, origin, is_enemy)
 	var img: Image = p.to_image()
 	_cache[key] = img
 	return img
 
 
 ## Cell sets used by both passes.
-static func _context(plan: Dictionary, deck: int) -> Dictionary:
+static func _context(plan: Dictionary) -> Dictionary:
 	var all_occ: Dictionary = {}
-	var deck_room: Dictionary = {}
+	var room_at: Dictionary = {}
 	var drive_c: Vector2 = Vector2(-1, -1)
 	var bridge_c: Vector2 = Vector2(-1, -1)
 	for rv: Variant in plan.get("rooms", []):
@@ -68,8 +68,7 @@ static func _context(plan: Dictionary, deck: int) -> Dictionary:
 		for y: int in range(r.position.y, r.end.y):
 			for x: int in range(r.position.x, r.end.x):
 				all_occ[Vector2i(x, y)] = true
-				if int(room.get("deck", 0)) == deck:
-					deck_room[Vector2i(x, y)] = room
+				room_at[Vector2i(x, y)] = room
 		var sys: String = str(room.get("system", ""))
 		if sys == "main_drive":
 			drive_c = Vector2(r.position) + Vector2(r.size) * 0.5
@@ -111,10 +110,34 @@ static func _context(plan: Dictionary, deck: int) -> Dictionary:
 			aft = Vector2i(1, 0)
 		elif best == d_w:
 			aft = Vector2i(-1, 0)
-	return {"all": all_occ, "deck": deck_room, "hull": hull, "lo": lo, "hi": hi, "aft": aft, "drive_c": drive_c, "bridge_c": bridge_c}
+	return {"all": all_occ, "room_at": room_at, "hull": hull, "lo": lo, "hi": hi, "aft": aft, "drive_c": drive_c, "bridge_c": bridge_c}
 
 
 # ---------------------------------------------------------------- hull ----
+
+## Longest run (first, last along-cell) of hull cells that sit on the outermost flank row/column
+## of one side (`side` -1 = low across-axis, +1 = high). Used to hang pods on the straight part.
+static func _flank_run(hull: Dictionary, along_x: bool, side: int) -> Vector2i:
+	var extreme: int = 100000 if side < 0 else -100000
+	for c: Variant in hull.keys():
+		var cell: Vector2i = c
+		var a: int = cell.y if along_x else cell.x
+		extreme = mini(extreme, a) if side < 0 else maxi(extreme, a)
+	var alongs: Array[int] = []
+	for c2: Variant in hull.keys():
+		var cell2: Vector2i = c2
+		if (cell2.y if along_x else cell2.x) == extreme:
+			alongs.append(cell2.x if along_x else cell2.y)
+	alongs.sort()
+	var best: Vector2i = Vector2i(alongs[0], alongs[0]) if not alongs.is_empty() else Vector2i.ZERO
+	var start: int = 0
+	for i: int in range(1, alongs.size() + 1):
+		if i == alongs.size() or alongs[i] != alongs[i - 1] + 1:
+			if alongs[i - 1] - alongs[start] > best.y - best.x:
+				best = Vector2i(alongs[start], alongs[i - 1])
+			start = i
+	return best
+
 
 static func _paint_hull(p: _Canvas, plan: Dictionary, ctx: Dictionary, tile: int, o: Vector2i, is_enemy: bool) -> void:
 	var prof: Dictionary = PROFILES.get(str(plan.get("id", "")), {"engines": 1, "prow": "blunt", "wings": false, "pods": false, "livery": Color8(150, 150, 150)})
@@ -202,29 +225,43 @@ static func _paint_hull(p: _Canvas, plan: Dictionary, ctx: Dictionary, tile: int
 				x = (bb0.x - 1 - t) if fwd.x < 0 else (bb1.x + t)
 			_mset(p, mask, x, y, 2)
 	# Wings (sparrow): swept fins at the aft corners. Pods (smuggler): side cargo nacelles.
-	if bool(prof.get("wings", false)) and along_x:
-		# Swept aft fins at both corners of the stern, pointing aft, inside the hull pad.
+	# Wings / pods work on either axis: `a` = across the ship, `l` = along it.
+	var ax_lo: int = bb0.x if along_x else bb0.y
+	var ax_hi: int = bb1.x if along_x else bb1.y
+	var len_lo: int = bb0.y if along_x else bb0.x
+	var len_hi: int = bb1.y if along_x else bb1.x
+	var dirn: int = aft.y if along_x else aft.x
+	var stern: int = (len_hi - 1) if dirn > 0 else len_lo
+	if bool(prof.get("wings", false)):
 		var fl: int = maxi(5, tile * 4 / 5)
 		var fw: int = maxi(6, tile)
 		for side: int in [-1, 1]:
-			var ex: int = (bb0.x + tile / 2) if side < 0 else (bb1.x - 1 - tile / 2)
+			var ex: int = (ax_lo + tile / 2) if side < 0 else (ax_hi - 1 - tile / 2)
 			for tt2: int in fl:
 				var wid: int = fw - tt2 * fw / fl
 				for k: int in wid:
-					var fx: int = ex - side * k + side * (tt2 / 2)
-					var fy: int = (bb1.y - 1 + tt2) if aft.y > 0 else (bb0.y - tt2)
-					_mset(p, mask, fx, fy, 2)
-	if bool(prof.get("pods", false)) and along_x:
+					var fa: int = ex - side * k + side * (tt2 / 2)
+					var fl2: int = stern + dirn * tt2
+					_mset(p, mask, fa if along_x else fl2, fl2 if along_x else fa, 2)
+	if bool(prof.get("pods", false)):
 		var pw: int = maxi(6, tile * 2 / 3)
-		var ph: int = tile * 2
-		var midy: int = (bb0.y + bb1.y) / 2
+		var ph_full: int = tile * 3 if (len_hi - len_lo) > tile * 8 else tile * 2
 		for side2: int in [-1, 1]:
-			var x0: int = (bb0.x - pw) if side2 < 0 else bb1.x
-			for yy: int in range(midy - ph / 2, midy + ph / 2):
-				for xx: int in range(x0, x0 + pw):
-					var cut: bool = (yy - (midy - ph / 2) < 2 or (midy + ph / 2) - yy <= 2) and ((side2 < 0 and xx - x0 < 2) or (side2 > 0 and x0 + pw - xx <= 2))
-					if not cut:
-						_mset(p, mask, xx, yy, 2)
+			# A pod hangs off the longest straight stretch of the hull flank, so it never floats
+			# in front of a notch in a stepped hull.
+			# (`along_x` here means the across axis is x, so the length axis is x when it is false.)
+			var run: Vector2i = _flank_run(hull, not along_x, side2)
+			var run_px0: int = (o.y if along_x else o.x) + run.x * tile
+			var run_px1: int = (o.y if along_x else o.x) + (run.y + 1) * tile
+			var ph: int = mini(ph_full, run_px1 - run_px0)
+			var mid: int = (run_px0 + run_px1) / 2
+			var a0: int = (ax_lo - pw) if side2 < 0 else ax_hi
+			for ll: int in range(mid - ph / 2, mid - ph / 2 + ph):
+				for aa: int in range(a0, a0 + pw):
+					var near_end: bool = ll - (mid - ph / 2) < 2 or (mid - ph / 2 + ph) - ll <= 2
+					var outer: bool = (side2 < 0 and aa - a0 < 2) or (side2 > 0 and a0 + pw - aa <= 2)
+					if not (near_end and outer):
+						_mset(p, mask, aa if along_x else ll, ll if along_x else aa, 2)
 	# 3) Drop shadow (key light top-left -> shadow bottom-right).
 	var sh: int = maxi(3, tile / 5)
 	for y: int in p.h:
@@ -378,13 +415,11 @@ static func _paint_hull(p: _Canvas, plan: Dictionary, ctx: Dictionary, tile: int
 
 # --------------------------------------------------------------- rooms ----
 
-static func _paint_rooms(p: _Canvas, plan: Dictionary, ctx: Dictionary, deck: int, tile: int, o: Vector2i, is_enemy: bool) -> void:
+static func _paint_rooms(p: _Canvas, plan: Dictionary, ctx: Dictionary, tile: int, o: Vector2i, is_enemy: bool) -> void:
 	for rv: Variant in plan.get("rooms", []):
 		if typeof(rv) != TYPE_DICTIONARY:
 			continue
 		var room: Dictionary = rv
-		if int(room.get("deck", 0)) != deck:
-			continue
 		var cr: Rect2i = ShipLayout.rect(room)
 		var r: Rect2i = Rect2i(o + cr.position * tile, cr.size * tile)
 		var sys: String = str(room.get("system", ""))
@@ -394,25 +429,23 @@ static func _paint_rooms(p: _Canvas, plan: Dictionary, ctx: Dictionary, deck: in
 		_paint_inner_shadow(p, r, tile)
 		_paint_trim(p, r, tile, acc)
 		_paint_glow(p, r, sys, acc)
-	_paint_walls(p, plan, ctx, deck, tile, o, is_enemy)
+	_paint_walls(p, plan, ctx, tile, o, is_enemy)
 
 
 ## Painted walls in the 3/4 look of the stacks: lit top face, a short dark front
 ## face on south-facing runs, thick outer hull wall, thin interior bulkheads.
 ## Door edges leave a gap (the 1-cell door stack sits there).
-static func _paint_walls(p: _Canvas, plan: Dictionary, ctx: Dictionary, deck: int, tile: int, o: Vector2i, is_enemy: bool) -> void:
-	var deck_room: Dictionary = ctx["deck"]
+static func _paint_walls(p: _Canvas, plan: Dictionary, ctx: Dictionary, tile: int, o: Vector2i, is_enemy: bool) -> void:
+	var room_at_cell: Dictionary = ctx["room_at"]
 	var doors: Dictionary = {}
 	for rv: Variant in plan.get("rooms", []):
 		if typeof(rv) != TYPE_DICTIONARY:
 			continue
 		var room: Dictionary = rv
-		if int(room.get("deck", 0)) != deck:
-			continue
 		var rid: String = str(room.get("id", ""))
 		for other: Variant in room.get("links", []):
 			var anchor: Dictionary = ShipLayout.link_anchor(plan, rid, str(other))
-			if str(anchor.get("kind", "")) == "door":
+			if not anchor.is_empty():
 				var a: Vector2i = anchor.get("a_cell", Vector2i.ZERO)
 				var b: Vector2i = anchor.get("b_cell", Vector2i.ZERO)
 				doors["%d,%d:%d,%d" % [a.x, a.y, b.x, b.y]] = true
@@ -424,12 +457,12 @@ static func _paint_walls(p: _Canvas, plan: Dictionary, ctx: Dictionary, deck: in
 	var face_h: int = maxi(2, tile / 7)
 	var face_runs: Array[Rect2i] = []
 	var tops: Array[Rect2i] = []
-	for c: Variant in deck_room.keys():
+	for c: Variant in room_at_cell.keys():
 		var cell: Vector2i = c
-		var rid0: String = str((deck_room[cell] as Dictionary).get("id", ""))
+		var rid0: String = str((room_at_cell[cell] as Dictionary).get("id", ""))
 		for dir: Vector2i in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
 			var n: Vector2i = cell + dir
-			var nroom: Dictionary = deck_room.get(n, {})
+			var nroom: Dictionary = room_at_cell.get(n, {})
 			if not nroom.is_empty() and str(nroom.get("id", "")) == rid0:
 				continue
 			var outer: bool = nroom.is_empty()

@@ -1,0 +1,257 @@
+{
+  "_meta": {
+    "schema": "ship",
+    "schema_version": 1,
+    "tuning": "TBD",
+    "note": "GDD ch.14 starting hunter: hull 20, reactor 6, weapons 2, crew 3, brig 1. Layout: per-deck top-down plan, rooms are x,y,w,h in 32px ship cells (A-05)."
+  },
+  "id": "sparrow",
+  "name_key": "UI_SHIP_SPARROW_NAME",
+  "license": "C",
+  "hull": 20,
+  "reactor_power": 6,
+  "crew_capacity": 3,
+  "weapon_slots": 2,
+  "brig_berths": 1,
+  "armor_level": 1,
+  "grid": {
+    "w": 11,
+    "h": 7
+  },
+  "rooms": [
+    {
+      "id": "bridge",
+      "name_key": "UI_ROOM_BRIDGE_NAME",
+      "deck": 0,
+      "x": 8,
+      "y": 2,
+      "w": 3,
+      "h": 3,
+      "system": "bridge",
+      "max_hp": 10,
+      "links": [
+        "life",
+        "rail_a",
+        "rail_b"
+      ]
+    },
+    {
+      "id": "rail_a",
+      "name_key": "UI_ROOM_RAIL_A_NAME",
+      "deck": 0,
+      "x": 6,
+      "y": 0,
+      "w": 5,
+      "h": 2,
+      "system": "railgun_mount",
+      "max_hp": 8,
+      "links": [
+        "bridge",
+        "pdc"
+      ]
+    },
+    {
+      "id": "rail_b",
+      "name_key": "UI_ROOM_RAIL_B_NAME",
+      "deck": 0,
+      "x": 8,
+      "y": 5,
+      "w": 3,
+      "h": 2,
+      "system": "railgun_mount",
+      "max_hp": 8,
+      "links": [
+        "bridge",
+        "brig"
+      ]
+    },
+    {
+      "id": "pdc",
+      "name_key": "UI_ROOM_PDC_NAME",
+      "deck": 0,
+      "x": 3,
+      "y": 0,
+      "w": 3,
+      "h": 2,
+      "system": "pdc",
+      "max_hp": 8,
+      "links": [
+        "rail_a",
+        "reactor"
+      ]
+    },
+    {
+      "id": "life",
+      "name_key": "UI_ROOM_LIFE_NAME",
+      "deck": 0,
+      "x": 6,
+      "y": 2,
+      "w": 2,
+      "h": 3,
+      "system": "life_support",
+      "max_hp": 8,
+      "links": [
+        "bridge",
+        "brig",
+        "reactor"
+      ]
+    },
+    {
+      "id": "brig",
+      "name_key": "UI_ROOM_BRIG_NAME",
+      "deck": 0,
+      "x": 6,
+      "y": 5,
+      "w": 2,
+      "h": 2,
+      "system": "brig",
+      "max_hp": 6,
+      "links": [
+        "life",
+        "rail_b"
+      ]
+    },
+    {
+      "id": "drive",
+      "name_key": "UI_ROOM_DRIVE_NAME",
+      "deck": 0,
+      "x": 0,
+      "y": 2,
+      "w": 3,
+      "h": 3,
+      "system": "main_drive",
+      "max_hp": 10,
+      "links": [
+        "fold",
+        "pod",
+        "reactor"
+      ]
+    },
+    {
+      "id": "reactor",
+      "name_key": "UI_ROOM_REACTOR_NAME",
+      "deck": 0,
+      "x": 3,
+      "y": 2,
+      "w": 3,
+      "h": 3,
+      "system": "reactor",
+      "max_hp": 12,
+      "links": [
+        "drive",
+        "life",
+        "pdc",
+        "radiators"
+      ]
+    },
+    {
+      "id": "radiators",
+      "name_key": "UI_ROOM_RADIATORS_NAME",
+      "deck": 0,
+      "x": 3,
+      "y": 5,
+      "w": 3,
+      "h": 2,
+      "system": "radiators",
+      "max_hp": 6,
+      "links": [
+        "reactor"
+      ]
+    },
+    {
+      "id": "fold",
+      "name_key": "UI_ROOM_FOLD_NAME",
+      "deck": 0,
+      "x": 0,
+      "y": 5,
+      "w": 3,
+      "h": 2,
+      "system": "fold_drive",
+      "max_hp": 8,
+      "links": [
+        "drive"
+      ]
+    },
+    {
+      "id": "pod",
+      "name_key": "UI_ROOM_POD_NAME",
+      "deck": 0,
+      "x": 0,
+      "y": 0,
+      "w": 3,
+      "h": 2,
+      "system": "escape_pod",
+      "max_hp": 6,
+      "links": [
+        "drive"
+      ]
+    }
+  ],
+  "systems": [
+    {
+      "room": "bridge",
+      "system": "bridge",
+      "level": 1
+    },
+    {
+      "room": "rail_a",
+      "system": "railgun_mount",
+      "level": 1
+    },
+    {
+      "room": "rail_b",
+      "system": "railgun_mount",
+      "level": 1
+    },
+    {
+      "room": "pdc",
+      "system": "pdc",
+      "level": 1
+    },
+    {
+      "room": "life",
+      "system": "life_support",
+      "level": 1
+    },
+    {
+      "room": "brig",
+      "system": "brig",
+      "level": 1
+    },
+    {
+      "room": "drive",
+      "system": "main_drive",
+      "level": 1
+    },
+    {
+      "room": "reactor",
+      "system": "reactor",
+      "level": 6
+    },
+    {
+      "room": "radiators",
+      "system": "radiators",
+      "level": 1
+    },
+    {
+      "room": "fold",
+      "system": "fold_drive",
+      "level": 1
+    },
+    {
+      "room": "pod",
+      "system": "escape_pod",
+      "level": 1
+    }
+  ],
+  "loadout": [
+    {
+      "room": "rail_a",
+      "weapon": "rail_light"
+    },
+    {
+      "room": "rail_b",
+      "weapon": "rail_light"
+    }
+  ]
+}

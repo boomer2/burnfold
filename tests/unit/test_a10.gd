@@ -20,23 +20,23 @@ func _screen() -> Control:
 
 func test_painter_fills_hull_and_leaves_space_transparent() -> void:
 	ShipPainter.clear_cache()
-	var img: Image = ShipPainter.paint(reg.ship("sparrow"), 1, 17, Vector2i(20, 40), Vector2i(312, 220), false)
+	var img: Image = ShipPainter.paint(reg.ship("sparrow"), 17, Vector2i(20, 40), Vector2i(312, 220), false)
 	assert_eq(img.get_size(), Vector2i(312, 220))
 	# A room floor cell is opaque; the far corner is open space.
 	var life: Vector2i = Vector2i(20, 40) + Vector2i(7, 4) * 17 + Vector2i(8, 8)
 	assert_eq(img.get_pixelv(life).a, 1.0, "room floor painted")
 	assert_eq(img.get_pixel(0, 0).a, 0.0, "space stays transparent for the backdrop")
 	# Deterministic and cached.
-	var again: Image = ShipPainter.paint(reg.ship("sparrow"), 1, 17, Vector2i(20, 40), Vector2i(312, 220), false)
+	var again: Image = ShipPainter.paint(reg.ship("sparrow"), 17, Vector2i(20, 40), Vector2i(312, 220), false)
 	assert_same(img, again)
 	ShipPainter.clear_cache()
-	var fresh: Image = ShipPainter.paint(reg.ship("sparrow"), 1, 17, Vector2i(20, 40), Vector2i(312, 220), false)
-	assert_eq(fresh.get_data(), img.get_data(), "same plan + deck + scale paints the same pixels")
+	var fresh: Image = ShipPainter.paint(reg.ship("sparrow"), 17, Vector2i(20, 40), Vector2i(312, 220), false)
+	assert_eq(fresh.get_data(), img.get_data(), "same plan + scale paints the same pixels")
 
 
 func test_player_and_enemy_hulls_differ_in_tone() -> void:
-	var a: Image = ShipPainter.paint(reg.ship("sparrow"), 0, 17, Vector2i(20, 40), Vector2i(312, 220), false)
-	var b: Image = ShipPainter.paint(reg.ship("sparrow"), 0, 17, Vector2i(20, 40), Vector2i(312, 220), true)
+	var a: Image = ShipPainter.paint(reg.ship("sparrow"), 17, Vector2i(20, 40), Vector2i(312, 220), false)
+	var b: Image = ShipPainter.paint(reg.ship("sparrow"), 17, Vector2i(20, 40), Vector2i(312, 220), true)
 	assert_ne(a.get_data(), b.get_data(), "enemy palette is warmer / darker")
 
 
@@ -57,7 +57,7 @@ func test_ship_view_uses_painted_layer_not_wall_stacks() -> void:
 	assert_false(ids.has("floor_base") or ids.has("floor_plate") or ids.has("floor_wear"), "floors are painted")
 	assert_true(ids.has("door_closed_1"), "1-cell door stacks stay")
 	assert_true(ids.has("prop_life"), "machine stacks stay")
-	assert_true(ids.has("hatch_open"))
+	assert_false(ids.has("hatch_open"), "A-11: no hatches on a one-deck ship")
 	# Reticles / pips draw above the opaque painted ship.
 	var host: Control = map.get_node("ViewportHost") as Control
 	assert_true(host.show_behind_parent)
@@ -68,13 +68,34 @@ func test_hull_pad_keeps_zoom_readable() -> void:
 	var map: ShipMapView = screen._map
 	for enemy: bool in [false, true]:
 		var ship: ShipState = screen.combat.enemy if enemy else screen.combat.player
-		for d: int in ShipLayout.decks(reg.ship(ship.ship_id)):
-			var m: Dictionary = map.deck_metrics(ship, map.area_for(enemy), d)
-			assert_gte(int(m["cell"]), 16)
-			assert_lte(int(m["cell"]), 32)
-	var bridge: Dictionary = map.deck_metrics(screen.combat.player, map.area_for(false), 2)
-	assert_gt(int(bridge["cell"]), 16)
+		var m: Dictionary = map.view_metrics(ship, map.area_for(enemy))
+		assert_gte(int(m["cell"]), 16)
+		assert_lte(int(m["cell"]), 32)
+		assert_eq(int(m["cols"]), ShipLayout.grid_size(reg.ship(ship.ship_id)).x + 2 * ShipMapView.HULL_PAD)
+		assert_eq(int(m["rows"]), ShipLayout.grid_size(reg.ship(ship.ship_id)).y + 2 * ShipMapView.HULL_PAD)
+	var whole: Dictionary = map.view_metrics(screen.combat.player, map.area_for(false))
+	assert_gt(int(whole["cell"]), 16)
 
+
+func test_horizontal_ships_get_their_wings_and_pods() -> void:
+	# A-11: both ships lie along x. Wings (sparrow) hang off the stern corners, pods (smuggler)
+	# off the flanks; both must paint outside the plain hull skin.
+	ShipPainter.clear_cache()
+	var tile: int = 20
+	var o: Vector2i = Vector2i(60, 60)
+	var sm: Image = ShipPainter.paint(reg.ship("smuggler_runner"), tile, o, Vector2i(312, 220), true)
+	# Smuggler (enemy, prow west): pod above the hull skin, mid-length, one cell above the plan.
+	var plan: Dictionary = reg.ship("smuggler_runner")
+	var grid: Vector2i = ShipLayout.grid_size(plan)
+	var mid_x: int = o.x + grid.x * tile / 2
+	var above: int = o.y - tile - 4
+	assert_gt(sm.get_pixel(mid_x, above).a, 0.0, "cargo pod above the hull")
+	assert_eq(sm.get_pixel(o.x - tile * 2 + 1, above).a, 0.0, "no pod at the far end of the hull")
+	var sp: Image = ShipPainter.paint(reg.ship("sparrow"), 17, Vector2i(34, 34), Vector2i(312, 220), false)
+	var sgrid: Vector2i = ShipLayout.grid_size(reg.ship("sparrow"))
+	# Sparrow (aft west): a swept fin at the stern, beyond the hull skin on the west side.
+	assert_gt(sp.get_pixel(34 - 17 - 4, 34 - 17 + 17 / 2).a, 0.0, "stern fin hangs off the aft corner")
+	assert_eq(sgrid.x, 14)
 
 func test_backdrop_parallax_and_textures() -> void:
 	var screen: Control = _screen()
@@ -88,16 +109,6 @@ func test_backdrop_parallax_and_textures() -> void:
 	assert_lt(off.x, off.y, "far layer drifts slower than near")
 	# The backdrop sits under the ship map.
 	assert_lt(bd.get_index(), screen._map.get_index())
-
-
-func test_prewarm_paints_other_decks() -> void:
-	var screen: Control = _screen()
-	var map: ShipMapView = screen._map
-	map._rebuild()
-	assert_gt(map._prewarm.size(), 0)
-	var n: int = map._prewarm.size()
-	map._prewarm_step()
-	assert_eq(map._prewarm.size(), n - 1)
 
 
 func _collect(node: Node, ids: Dictionary) -> void:

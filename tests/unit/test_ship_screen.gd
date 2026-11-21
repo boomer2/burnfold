@@ -101,7 +101,8 @@ func test_cursor_snaps_to_a_linked_room() -> void:
 	assert_true(s.handle_event(_pad("ship_cursor_down")))
 	assert_ne(s.player_cursor, start)
 	var links: Array = s.combat.player.rooms[start].get("links", [])
-	# Down should prefer a linked lower-deck room when the layout allows it.
+	# Down on the one-deck plan prefers a linked room below the bridge (A-11).
+	assert_true(links.has(s.player_cursor), "bridge-down lands on a linked room")
 	assert_true(s.combat.player.rooms.has(s.player_cursor))
 
 

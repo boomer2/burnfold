@@ -1,0 +1,191 @@
+{
+  "_meta": {
+    "schema": "ship",
+    "schema_version": 1,
+    "tuning": "TBD",
+    "note": "Escape-focused runner: PDC, drive and fold are visible; one gun. Numbers are placeholders."
+  },
+  "id": "smuggler_runner",
+  "name_key": "UI_SHIP_SMUGGLER_RUNNER_NAME",
+  "license": "C",
+  "hull": 16,
+  "reactor_power": 5,
+  "crew_capacity": 4,
+  "weapon_slots": 1,
+  "brig_berths": 0,
+  "armor_level": 1,
+  "grid": {
+    "w": 12,
+    "h": 6
+  },
+  "rooms": [
+    {
+      "id": "bridge",
+      "name_key": "UI_ROOM_BRIDGE_NAME",
+      "deck": 0,
+      "x": 0,
+      "y": 3,
+      "w": 3,
+      "h": 3,
+      "system": "bridge",
+      "max_hp": 8,
+      "links": [
+        "life",
+        "rail"
+      ]
+    },
+    {
+      "id": "pdc",
+      "name_key": "UI_ROOM_PDC_NAME",
+      "deck": 0,
+      "x": 3,
+      "y": 0,
+      "w": 3,
+      "h": 3,
+      "system": "pdc",
+      "max_hp": 8,
+      "links": [
+        "life",
+        "rail"
+      ]
+    },
+    {
+      "id": "rail",
+      "name_key": "UI_ROOM_RAIL_A_NAME",
+      "deck": 0,
+      "x": 0,
+      "y": 0,
+      "w": 3,
+      "h": 3,
+      "system": "railgun_mount",
+      "max_hp": 6,
+      "links": [
+        "bridge",
+        "pdc"
+      ]
+    },
+    {
+      "id": "life",
+      "name_key": "UI_ROOM_LIFE_NAME",
+      "deck": 0,
+      "x": 3,
+      "y": 3,
+      "w": 3,
+      "h": 3,
+      "system": "life_support",
+      "max_hp": 6,
+      "links": [
+        "bridge",
+        "pdc",
+        "reactor"
+      ]
+    },
+    {
+      "id": "drive",
+      "name_key": "UI_ROOM_DRIVE_NAME",
+      "deck": 0,
+      "x": 9,
+      "y": 3,
+      "w": 3,
+      "h": 3,
+      "system": "main_drive",
+      "max_hp": 10,
+      "links": [
+        "fold",
+        "reactor"
+      ]
+    },
+    {
+      "id": "reactor",
+      "name_key": "UI_ROOM_REACTOR_NAME",
+      "deck": 0,
+      "x": 6,
+      "y": 3,
+      "w": 3,
+      "h": 3,
+      "system": "reactor",
+      "max_hp": 10,
+      "links": [
+        "drive",
+        "life",
+        "radiators"
+      ]
+    },
+    {
+      "id": "radiators",
+      "name_key": "UI_ROOM_RADIATORS_NAME",
+      "deck": 0,
+      "x": 6,
+      "y": 0,
+      "w": 3,
+      "h": 3,
+      "system": "radiators",
+      "max_hp": 6,
+      "links": [
+        "reactor"
+      ]
+    },
+    {
+      "id": "fold",
+      "name_key": "UI_ROOM_FOLD_NAME",
+      "deck": 0,
+      "x": 9,
+      "y": 0,
+      "w": 3,
+      "h": 3,
+      "system": "fold_drive",
+      "max_hp": 8,
+      "links": [
+        "drive"
+      ]
+    }
+  ],
+  "systems": [
+    {
+      "room": "bridge",
+      "system": "bridge",
+      "level": 1
+    },
+    {
+      "room": "pdc",
+      "system": "pdc",
+      "level": 2
+    },
+    {
+      "room": "rail",
+      "system": "railgun_mount",
+      "level": 1
+    },
+    {
+      "room": "life",
+      "system": "life_support",
+      "level": 1
+    },
+    {
+      "room": "drive",
+      "system": "main_drive",
+      "level": 4
+    },
+    {
+      "room": "reactor",
+      "system": "reactor",
+      "level": 5
+    },
+    {
+      "room": "radiators",
+      "system": "radiators",
+      "level": 1
+    },
+    {
+      "room": "fold",
+      "system": "fold_drive",
+      "level": 2
+    }
+  ],
+  "loadout": [
+    {
+      "room": "rail",
+      "weapon": "rail_light"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 extends GutTest
-## A-06: dedicated ship room stacks, 1-cell doors, hatches, hull, zoom-to-fit.
+## A-06/A-11: dedicated ship room stacks, 1-cell doors, hull, zoom-to-fit (one deck).
 
 const MAP: String = "m1_three_rooms"
 
@@ -56,30 +56,26 @@ func test_ship_view_uses_a06_pieces_and_zooms_to_fit() -> void:
 	map._rebuild()
 	assert_not_null(map._world)
 	assert_not_null(map._viewport)
-	var metrics: Dictionary = map.deck_metrics(screen.combat.player, map.area_for(false), 2)
+	var metrics: Dictionary = map.view_metrics(screen.combat.player, map.area_for(false))
 	var tile: int = int(metrics["cell"])
-	assert_gt(tile, 16, "focused sparrow should be larger than the old 16px overview")
+	assert_gt(tile, 16, "the whole one-deck sparrow should still be larger than the old 16px overview")
 	assert_lte(tile, 32)
-	# Deck 2 (bridge): machines, hull, hatch down. Same-deck doors live on deck 1.
+	# One deck: machines, 1-cell doors and the painted hull. No hatches (A-11).
 	var ids: Dictionary = {}
 	_collect_sheets(map._player_world, ids)
-	assert_true(ids.has("hatch_open") or ids.has("hatch_closed"), "hatch replaces floor_hazard")
+	assert_false(ids.has("hatch_open") or ids.has("hatch_closed"), "A-11: a one-deck ship has no hatches")
 	assert_false(ids.has("floor_hazard"), "no hazard-stand-in hatches")
 	assert_true(ids.has("prop_bridge"), "bridge machine")
 	# A-10: the hull silhouette is the painted layer (hull_edge/hull_fill stacks retired on the ship).
 	assert_not_null(map._player_world.get_node_or_null("Painted"), "hull silhouette")
 	assert_true(ids.has("icon_bridge"), "32px system icon")
 	var origin: Vector2 = metrics["origin"]
-	var hit: Dictionary = map.room_at(origin + InGameArt.cell_center(Vector2i(5, 3), tile))
+	var hit: Dictionary = map.room_at(origin + InGameArt.cell_center(Vector2i(11, 3), tile))
 	assert_eq(str(hit.get("ship", "")), "player")
 	assert_eq(str(hit.get("room", "")), "bridge")
-	map.player_cursor = "life"
-	map._rebuild()
-	var ids1: Dictionary = {}
-	_collect_sheets(map._player_world, ids1)
-	assert_true(ids1.has("door_closed_1"), "1-cell doors on a deck with room links")
-	assert_false(ids1.has("door_closed"), "2-cell doors should not be used on the ship")
-	assert_true(ids1.has("prop_life"), "life-support machine")
+	assert_true(ids.has("door_closed_1") or ids.has("door_open_1"), "1-cell doors between linked rooms")
+	assert_false(ids.has("door_closed"), "2-cell doors should not be used on the ship")
+	assert_true(ids.has("prop_life"), "life-support machine on the same single deck")
 
 
 func test_cqb_uses_one_cell_doors_and_bridge_prop() -> void:

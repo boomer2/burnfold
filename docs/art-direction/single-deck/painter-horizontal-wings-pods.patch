@@ -1,0 +1,56 @@
+diff --git a/game/scenes/ship/ship_painter.gd b/game/scenes/ship/ship_painter.gd
+index 0cd999b..293b1d9 100644
+--- a/game/scenes/ship/ship_painter.gd
++++ b/game/scenes/ship/ship_painter.gd
+@@ -202,29 +202,36 @@ static func _paint_hull(p: _Canvas, plan: Dictionary, ctx: Dictionary, tile: int
+ 				x = (bb0.x - 1 - t) if fwd.x < 0 else (bb1.x + t)
+ 			_mset(p, mask, x, y, 2)
+ 	# Wings (sparrow): swept fins at the aft corners. Pods (smuggler): side cargo nacelles.
+-	if bool(prof.get("wings", false)) and along_x:
+-		# Swept aft fins at both corners of the stern, pointing aft, inside the hull pad.
++	# Wings / pods work on either axis: `a` = across the ship, `l` = along it.
++	var ax_lo: int = bb0.x if along_x else bb0.y
++	var ax_hi: int = bb1.x if along_x else bb1.y
++	var len_lo: int = bb0.y if along_x else bb0.x
++	var len_hi: int = bb1.y if along_x else bb1.x
++	var dirn: int = aft.y if along_x else aft.x
++	var stern: int = (len_hi - 1) if dirn > 0 else len_lo
++	if bool(prof.get("wings", false)):
+ 		var fl: int = maxi(5, tile * 4 / 5)
+ 		var fw: int = maxi(6, tile)
+ 		for side: int in [-1, 1]:
+-			var ex: int = (bb0.x + tile / 2) if side < 0 else (bb1.x - 1 - tile / 2)
++			var ex: int = (ax_lo + tile / 2) if side < 0 else (ax_hi - 1 - tile / 2)
+ 			for tt2: int in fl:
+ 				var wid: int = fw - tt2 * fw / fl
+ 				for k: int in wid:
+-					var fx: int = ex - side * k + side * (tt2 / 2)
+-					var fy: int = (bb1.y - 1 + tt2) if aft.y > 0 else (bb0.y - tt2)
+-					_mset(p, mask, fx, fy, 2)
+-	if bool(prof.get("pods", false)) and along_x:
++					var fa: int = ex - side * k + side * (tt2 / 2)
++					var fl2: int = stern + dirn * tt2
++					_mset(p, mask, fa if along_x else fl2, fl2 if along_x else fa, 2)
++	if bool(prof.get("pods", false)):
+ 		var pw: int = maxi(6, tile * 2 / 3)
+-		var ph: int = tile * 2
+-		var midy: int = (bb0.y + bb1.y) / 2
++		var ph: int = tile * 3 if (len_hi - len_lo) > tile * 8 else tile * 2
++		var mid: int = (len_lo + len_hi) / 2
+ 		for side2: int in [-1, 1]:
+-			var x0: int = (bb0.x - pw) if side2 < 0 else bb1.x
+-			for yy: int in range(midy - ph / 2, midy + ph / 2):
+-				for xx: int in range(x0, x0 + pw):
+-					var cut: bool = (yy - (midy - ph / 2) < 2 or (midy + ph / 2) - yy <= 2) and ((side2 < 0 and xx - x0 < 2) or (side2 > 0 and x0 + pw - xx <= 2))
+-					if not cut:
+-						_mset(p, mask, xx, yy, 2)
++			var a0: int = (ax_lo - pw) if side2 < 0 else ax_hi
++			for ll: int in range(mid - ph / 2, mid + ph / 2):
++				for aa: int in range(a0, a0 + pw):
++					var near_end: bool = ll - (mid - ph / 2) < 2 or (mid + ph / 2) - ll <= 2
++					var outer: bool = (side2 < 0 and aa - a0 < 2) or (side2 > 0 and a0 + pw - aa <= 2)
++					if not (near_end and outer):
++						_mset(p, mask, aa if along_x else ll, ll if along_x else aa, 2)
+ 	# 3) Drop shadow (key light top-left -> shadow bottom-right).
+ 	var sh: int = maxi(3, tile / 5)
+ 	for y: int in p.h:

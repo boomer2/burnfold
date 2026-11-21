@@ -1,4 +1,4 @@
-"""A-05: ship floor plans (room x,y,w,h in 32px cells) validate and keep the old links."""
+"""A-05/A-11: ship floor plans (one deck, room x,y,w,h in 32px cells) validate and keep the old links."""
 import json
 import sys
 import unittest
@@ -11,7 +11,7 @@ import data_rules  # noqa: E402
 DATA = ROOT / "data"
 GOLDEN = json.loads((ROOT / "tests/fixtures/expected_errors.json").read_text(encoding="utf-8"))
 
-# Link graphs as they were before A-05 (M2-02). The floor plan must not change them.
+# Link graphs as they were before A-05 (M2-02). Neither the floor plan nor the single-deck change (A-11) may change them.
 OLD_LINKS = {
     "sparrow": [
         ("bridge", "life"), ("bridge", "rail_a"), ("bridge", "rail_b"), ("brig", "life"),
@@ -39,11 +39,13 @@ class TestShipLayout(unittest.TestCase):
         errors, _ = data_rules.validate(DATA)
         self.assertEqual(errors, [])
 
-    def test_room_counts_and_three_decks(self) -> None:
+    def test_room_counts_and_one_deck(self) -> None:
         for name, count in ROOM_COUNTS.items():
             ship = load(name)
             self.assertEqual(len(ship["rooms"]), count, name)
-            self.assertEqual(sorted({r["deck"] for r in ship["rooms"]}), [0, 1, 2], name)
+            for r in ship["rooms"]:
+                self.assertNotIn("deck", r, f"{name}.{r['id']}: A-11 removed the deck field")
+                self.assertNotIn("deck", data_rules.ROOM_FIELDS)
 
     def test_links_are_unchanged(self) -> None:
         for name, want in OLD_LINKS.items():
@@ -65,15 +67,14 @@ class TestShipLayout(unittest.TestCase):
                 self.assertLessEqual(r["x"] + r["w"], gw, f"{name}.{r['id']}")
                 self.assertLessEqual(r["y"] + r["h"], gh, f"{name}.{r['id']}")
 
-    def test_no_two_rooms_overlap_on_a_deck(self) -> None:
+    def test_no_two_rooms_overlap(self) -> None:
         for name in OLD_LINKS:
             rooms = load(name)["rooms"]
             for i, a in enumerate(rooms):
                 for b in rooms[:i]:
-                    if a["deck"] == b["deck"]:
-                        self.assertFalse(
-                            data_rules._rects_overlap((a["x"], a["y"], a["w"], a["h"]), (b["x"], b["y"], b["w"], b["h"])),
-                            f"{name}: {a['id']} overlaps {b['id']}")
+                    self.assertFalse(
+                        data_rules._rects_overlap((a["x"], a["y"], a["w"], a["h"]), (b["x"], b["y"], b["w"], b["h"])),
+                        f"{name}: {a['id']} overlaps {b['id']}")
 
     def test_links_are_physical(self) -> None:
         for name in OLD_LINKS:
@@ -82,18 +83,14 @@ class TestShipLayout(unittest.TestCase):
             for a_id, b_id in edges(ship):
                 a, b = by_id[a_id], by_id[b_id]
                 ra, rb = (a["x"], a["y"], a["w"], a["h"]), (b["x"], b["y"], b["w"], b["h"])
-                if a["deck"] == b["deck"]:
-                    self.assertTrue(data_rules._rects_touch(ra, rb), f"{name}: {a_id}-{b_id} no shared wall")
-                else:
-                    self.assertEqual(abs(a["deck"] - b["deck"]), 1, f"{name}: {a_id}-{b_id}")
-                    self.assertTrue(data_rules._rects_overlap(ra, rb), f"{name}: {a_id}-{b_id} no shared cell")
+                self.assertTrue(data_rules._rects_touch(ra, rb), f"{name}: {a_id}-{b_id} no shared wall")
 
     def test_frozen_sim_data_has_the_same_plan(self) -> None:
         frozen = ROOT / "tests/fixtures/sim_golden/data"
         for name in OLD_LINKS:
             # Numbers in the frozen copy may differ from live tuning; the plan itself must not.
             def plan(ship):
-                return (ship["grid"], [(r["id"], r["deck"], r["x"], r["y"], r["w"], r["h"], r["links"]) for r in ship["rooms"]])
+                return (ship["grid"], [(r["id"], r["x"], r["y"], r["w"], r["h"], r["links"]) for r in ship["rooms"]])
             self.assertEqual(plan(load(name, frozen)), plan(load(name)), name)
 
     def test_geometry_helpers(self) -> None:
@@ -108,8 +105,8 @@ class TestShipLayout(unittest.TestCase):
         errors, _ = data_rules.validate(DATA, ROOT / "tests/fixtures/data_bad_layout")
         self.assertEqual(data_rules.normalize(errors), GOLDEN["data_bad_layout"])
         joined = "\n".join(errors)
-        for text in ("overlaps room 'rail_a' on deck 1", "extends outside the 12x6 grid",
-                     "is 2 decks away", "shares no wall", "shares no cell",
+        for text in ("overlaps room 'rail_a'", "extends outside the 10x5 grid",
+                     "shares no wall", "removed field: a ship is one deck",
                      "must be an integer >= 0", "must be an integer >= 1", "missing field 'w'"):
             self.assertIn(text, joined)
 
