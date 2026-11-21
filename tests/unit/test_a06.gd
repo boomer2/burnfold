@@ -66,7 +66,8 @@ func test_ship_view_uses_a06_pieces_and_zooms_to_fit() -> void:
 	assert_true(ids.has("hatch_open") or ids.has("hatch_closed"), "hatch replaces floor_hazard")
 	assert_false(ids.has("floor_hazard"), "no hazard-stand-in hatches")
 	assert_true(ids.has("prop_bridge"), "bridge machine")
-	assert_true(ids.has("hull_edge") or ids.has("hull_fill"), "hull silhouette")
+	# A-10: the hull silhouette is the painted layer (hull_edge/hull_fill stacks retired on the ship).
+	assert_not_null(map._player_world.get_node_or_null("Painted"), "hull silhouette")
 	assert_true(ids.has("icon_bridge"), "32px system icon")
 	var origin: Vector2 = metrics["origin"]
 	var hit: Dictionary = map.room_at(origin + InGameArt.cell_center(Vector2i(5, 3), tile))

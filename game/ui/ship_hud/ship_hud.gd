@@ -10,6 +10,10 @@ var log_lines: PackedStringArray = PackedStringArray()
 var font: Font
 
 
+## Weapon charge fill (A-10): brighter than the A-04 amber so a partial charge reads.
+const CHARGE: Color = Color8(255, 196, 64)
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -148,11 +152,19 @@ func _draw_system_slot(sr: Rect2, slot: Dictionary) -> void:
 		CqbHudStyle.draw_pips(self, Vector2(sr.position.x + 2.0, sr.position.y + 16.0), cap, pwr, 0, CqbHudStyle.CRT if not offline else CqbHudStyle.RED)
 	var charge: float = float(slot.get("charge", 0.0))
 	if bool(slot.get("weapon", false)):
+		# A-10: brighter charge bar — dark well, lit outline, bright fill with a highlight
+		# row and quarter ticks; full charge turns CRT green. Meaning also in the length.
 		var bar: Rect2 = Rect2(sr.position.x + 2.0, sr.position.y + 26.0, maxf(8.0, sr.size.x - 6.0), 6.0)
-		draw_rect(bar, CqbHudStyle.EMPTY)
-		var fill_w: float = bar.size.x * clampf(charge, 0.0, 1.0)
-		var ccol: Color = CqbHudStyle.AMBER if charge < 1.0 else CqbHudStyle.CRT
-		draw_rect(Rect2(bar.position, Vector2(fill_w, bar.size.y)), ccol)
+		draw_rect(bar, CqbHudStyle.INK)
+		draw_rect(bar, CqbHudStyle.PANEL_EDGE, false)
+		var fill_w: float = floorf((bar.size.x - 2.0) * clampf(charge, 0.0, 1.0))
+		var ccol: Color = CHARGE if charge < 1.0 else CqbHudStyle.CRT
+		if fill_w > 0.0:
+			draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(fill_w, bar.size.y - 2.0)), ccol)
+			draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(fill_w, 1.0)), ccol.lightened(0.45))
+		for q: int in range(1, 4):
+			var tx: float = bar.position.x + 1.0 + floorf((bar.size.x - 2.0) * float(q) / 4.0)
+			draw_rect(Rect2(tx, bar.position.y + 1.0, 1.0, 1.0), CqbHudStyle.TEXT_DIM)
 	if bool(slot.get("repairing", false)):
 		_text(Vector2(sr.position.x + 2.0, sr.position.y + 34.0), tr("UI_SHIP_REPAIR"), CqbHudStyle.CRT, sr.size.x - 3.0)
 
