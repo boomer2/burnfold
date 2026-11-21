@@ -21,12 +21,29 @@ var tag: int = 0:
 	set(v):
 		if v != tag:
 			tag = v
-			queue_redraw()
+			_redraw_tag()
 var tag_selected: bool = false:
 	set(v):
 		if v != tag_selected:
 			tag_selected = v
-			queue_redraw()
+			_redraw_tag()
+## ISO-8: z layer for the plate. 0 = drawn with the body (CQB). Above 0 = drawn by a child
+## layer at that z (the ship board uses 6: over other rooms' machines and the badge layer).
+var tag_z: int = 0:
+	set(v):
+		if v == tag_z:
+			return
+		tag_z = v
+		if v > 0 and _tag_layer == null:
+			_tag_layer = _TagLayer.new()
+			_tag_layer.name = "Tag"
+			_tag_layer.spr = self
+			add_child(_tag_layer)
+		if _tag_layer != null:
+			_tag_layer.visible = v > 0
+			_tag_layer.z_index = v
+		_redraw_tag()
+var _tag_layer: _TagLayer = null
 var _from: Vector2 = Vector2.ZERO
 var _t: float = 1.0
 var _clock: float = 0.0
@@ -101,6 +118,8 @@ func refresh() -> void:
 	if key == _shown:
 		return
 	_shown = key
+	if _tag_layer != null:
+		_tag_layer.queue_redraw()
 	if not _tex.has(key):
 		var fr: Dictionary = IsoCrewPainter.frame(is_enemy, tw, int(c["dir"]), a, f, variant)
 		_tex[key] = {"tex": ImageTexture.create_from_image(fr["image"]), "anchor": fr["anchor"], "image": fr["image"]}
@@ -147,14 +166,35 @@ func tag_pos() -> Vector2:
 
 
 func _draw() -> void:
+	if tag_z <= 0:
+		draw_tag_on(self)
+
+
+func _redraw_tag() -> void:
+	queue_redraw()
+	if _tag_layer != null:
+		_tag_layer.queue_redraw()
+
+
+## The roster plate (and the selected chevron) drawn on `ci`, in this sprite's local space.
+func draw_tag_on(ci: CanvasItem) -> void:
 	if tag <= 0:
 		return
 	var at: Vector2 = tag_pos()
-	IsoHudStyle.draw_tag(self, at, tag, IsoHudStyle.tag_color(tag - 1), anim == "dead")
+	IsoHudStyle.draw_tag(ci, at, tag, IsoHudStyle.tag_color(tag - 1), anim == "dead")
 	if tag_selected:
 		# Selected in the roster: a cyan chevron over the plate.
 		var c: Color = CqbHudStyle.CYAN
-		draw_rect(Rect2(at + Vector2(0, -4), Vector2(7, 1)), CqbHudStyle.INK)
-		draw_rect(Rect2(at + Vector2(1, -3), Vector2(5, 1)), c)
-		draw_rect(Rect2(at + Vector2(2, -2), Vector2(3, 1)), c)
-		draw_rect(Rect2(at + Vector2(3, -1), Vector2(1, 1)), c)
+		ci.draw_rect(Rect2(at + Vector2(0, -4), Vector2(7, 1)), CqbHudStyle.INK)
+		ci.draw_rect(Rect2(at + Vector2(1, -3), Vector2(5, 1)), c)
+		ci.draw_rect(Rect2(at + Vector2(2, -2), Vector2(3, 1)), c)
+		ci.draw_rect(Rect2(at + Vector2(3, -1), Vector2(1, 1)), c)
+
+
+class _TagLayer:
+	extends Node2D
+	var spr: IsoCrewSprite
+
+	func _draw() -> void:
+		if spr != null:
+			spr.draw_tag_on(self)

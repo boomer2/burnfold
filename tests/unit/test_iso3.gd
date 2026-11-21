@@ -137,8 +137,8 @@ func test_repair_crew_work_facing_the_machine() -> void:
 		if str(m.get("task", "")) == "repair" and str(m.get("room", "")) == str(m.get("target", "")):
 			var spr: IsoCrewSprite = map._crew_nodes["player:%s" % m["id"]] as IsoCrewSprite
 			assert_eq(spr.anim, "work")
-			# The machine is in the room's back corner: the crew faces back (-x, -y or between).
-			assert_true([4, 5, 6].has(spr.dir8), "faces the machine, got %d" % spr.dir8)
+			# The machine is in the room's back corner; the crew works side-on so the tool shows.
+			assert_true([3, 7].has(spr.dir8), "side-on at the machine (ISO-8), got %d" % spr.dir8)
 			found = true
 	assert_true(found, "a crew member is repairing in the demo battle")
 

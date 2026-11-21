@@ -87,7 +87,32 @@ func _process(_delta: float) -> void:
 		_rebuild()
 	_sync_crew()
 	_sync_turrets()
+	_warm_step()
 	queue_redraw()
+
+
+## ISO-8: looks (side|tile|variant) of crew on the board whose frames are still being painted.
+var _warm: Dictionary = {}
+var _warm_done: Dictionary = {}
+## Paint budget per frame for the pre-warm (one frame is always painted).
+const WARM_BUDGET_USEC: int = 3000
+## ISO-8: z of the crew number plates on the ship board (above Badges at 5).
+const TAG_Z: int = 6
+
+
+## ISO-8: pre-paint the crew frames a fight will need (walk, work, fallen in all 8 directions)
+## a few per frame, so the first walk or work pose does not hitch.
+func _warm_step() -> void:
+	if _warm.is_empty():
+		return
+	var k: String = str(_warm.keys()[0])
+	var a: Array = _warm[k]
+	if IsoCrewPainter.warm(bool(a[0]), int(a[1]), str(a[2]), WARM_BUDGET_USEC) == 0:
+		_warm.erase(k)
+
+
+func warm_pending() -> int:
+	return _warm.size()
 
 
 func _draw() -> void:
@@ -518,6 +543,56 @@ func draw_hazards_iso(node: CanvasItem, is_enemy: bool) -> void:
 		if not _turret_tex.has(key):
 			_turret_tex[key] = ImageTexture.create_from_image(IsoShipPainter.hazard_image(str(it["kind"]), int(it["frame"]), tw))
 		node.draw_texture(_turret_tex[key], it["pos"])
+	# ISO-8: a breached room gets a faint red floor tint and a red alarm dash that marches
+	# (venting air), so the breach reads at board size, not only the hole in one cell.
+	var phase: int = int(Time.get_ticks_msec() / 120) % 6
+	for poly: PackedVector2Array in breach_outlines(is_enemy):
+		node.draw_colored_polygon(poly, BREACH_TINT)
+		for i: int in 4:
+			_dash_edge(node, poly[i], poly[(i + 1) % 4], phase)
+
+
+const BREACH_ALARM: Color = Color(1.0, 0.28, 0.22, 0.95)
+const BREACH_TINT: Color = Color(1.0, 0.2, 0.15, 0.22)
+
+
+func _dash_edge(node: CanvasItem, a: Vector2, b: Vector2, phase: int) -> void:
+	var steps: int = maxi(1, int(maxf(absf(b.x - a.x), absf(b.y - a.y))))
+	for i: int in steps:
+		if (i + phase) % 6 < 3:
+			var p: Vector2 = a.lerp(b, float(i) / float(steps)).floor()
+			node.draw_rect(Rect2(p, Vector2.ONE), BREACH_ALARM)
+
+
+## ISO-8: floor outline (4 screen points, inset 0.16 cell so rails and walls do not hide it) of
+## every breached room.
+func breach_outlines(is_enemy: bool) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if combat == null:
+		return out
+	var ship: ShipState = combat.enemy if is_enemy else combat.player
+	var hz: ShipHazards = combat.enemy_hazards if is_enemy else combat.player_hazards
+	if ship == null or hz == null:
+		return out
+	var plan: Dictionary = _plan(ship)
+	var m: Dictionary = view_metrics(ship, area_for(is_enemy))
+	var tw: int = int(m["cell"])
+	var origin: Vector2 = m["origin"]
+	for rid: String in ship.rooms.keys():
+		if not hz.is_breached(rid):
+			continue
+		var src: Dictionary = _room_src(plan, rid)
+		if src.is_empty():
+			continue
+		var rc: Rect2 = Rect2(ShipLayout.rect(src))
+		var inset: float = 0.16
+		var corners: Array[Vector2] = [rc.position + Vector2(inset, inset), Vector2(rc.end.x - inset, rc.position.y + inset),
+			rc.end - Vector2(inset, inset), Vector2(rc.position.x + inset, rc.end.y - inset)]
+		var poly: PackedVector2Array = PackedVector2Array()
+		for c: Vector2 in corners:
+			poly.append((origin + Iso.to_screen(c, tw)).floor())
+		out.append(poly)
+	return out
 
 
 ## What the hazard layer draws: [{kind, frame, tw, pos (top-left), room}] (tests read this too).
@@ -850,10 +925,16 @@ func _sync_iso_crew(md: Dictionary, key: String, side: String, plan: Dictionary,
 			stale.queue_free()
 		spr = IsoCrewSprite.new()
 		spr.name = "Crew_" + key.replace(":", "_")
+		# ISO-8: plates sit over other rooms' machines and the badge layer (z 5).
+		spr.tag_z = TAG_Z
 		parent.add_child(spr)
 		_crew_nodes[key] = spr
 	spr.is_enemy = side == "enemy"
 	spr.tw = tile
+	var wk: String = "%d|%d|%s" % [int(spr.is_enemy), tile, spr.variant]
+	if not _warm_done.has(wk):
+		_warm_done[wk] = true
+		_warm[wk] = [spr.is_enemy, tile, spr.variant]
 	spr.set_meta("room", room_id)
 	# ISO-4b: player crew carry a small number tag (roster order) over the helmet.
 	if side == "player":
@@ -878,14 +959,30 @@ func _sync_iso_crew(md: Dictionary, key: String, side: String, plan: Dictionary,
 		spr.dir8 = ISO_CREW_REST_ENEMY if side == "enemy" else ISO_CREW_REST_PLAYER
 		spr.anim = "dead"
 	elif ISO_WORK_TASKS.has(task) and str(md.get("target", room_id)) == room_id:
-		# Face the machine in the room's back corner.
+		# Work at the machine in the room's back corner, side-on (ISO-8).
 		var mc: Vector2 = Vector2(ShipLayout.rect(src).position) + Vector2(0.5, 0.5)
-		spr.dir8 = IsoShipPainter.dir8(mc - (Vector2(cell) + Vector2(0.5, 0.5)))
+		spr.dir8 = work_dir8(mc - (Vector2(cell) + Vector2(0.5, 0.5)), n)
 		spr.anim = "work"
 	else:
 		spr.dir8 = ISO_CREW_REST_ENEMY if side == "enemy" else ISO_CREW_REST_PLAYER
 		spr.anim = "idle"
 	spr.refresh()
+
+
+## ISO-8: facing for the work pose. Straight at the machine (always toward the back corner)
+## shows the back and hides the tool, so a crew member turns one step toward the camera:
+## up-left (4) -> screen left (3), up-right (6) -> screen right (7), straight up (5) -> left or
+## right by slot. Any other direction (never for a back-corner machine) is kept.
+static func work_dir8(to_machine: Vector2, slot: int = 0) -> int:
+	var d: int = IsoShipPainter.dir8(to_machine)
+	match d:
+		4:
+			return 3
+		6:
+			return 7
+		5:
+			return 3 if slot % 2 == 0 else 7
+	return d
 
 
 func crew_ids_of(side: String) -> Array[String]:

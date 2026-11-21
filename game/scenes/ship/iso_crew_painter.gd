@@ -79,13 +79,46 @@ static func body_rect(tw: int) -> Rect2:
 	return Rect2(-w * 0.5, -h, w, h + 2.0)
 
 
+static func _key(is_enemy: bool, tw: int, d: int, anim: String, f: int, variant: String) -> String:
+	var key: String = "%d|%d|%d|%s|%d" % [int(is_enemy), tw, posmod(d, DIRS), anim, posmod(f, int(ANIMS.get(anim, 1)))]
+	if variant != "":
+		key += "|" + variant
+	return key
+
+
+static func has_frame(is_enemy: bool, tw: int, d: int, anim: String, f: int, variant: String = "") -> bool:
+	return _cache.has(_key(is_enemy, tw, d, anim, f, variant))
+
+
+## ISO-8: animations a ship fight uses, in the order they are pre-painted.
+const WARM_ANIMS: Array[String] = ["idle", "work", "walk", "dead"]
+
+
+## ISO-8: paint uncached frames of one look (side, size, variant) until `budget_usec` is spent
+## (always at least one), so later pose changes do not stall a frame. Returns how many frames
+## of that look are still unpainted (0 = done).
+static func warm(is_enemy: bool, tw: int, variant: String, budget_usec: int) -> int:
+	var t0: int = Time.get_ticks_usec()
+	var painted: bool = false
+	var left: int = 0
+	for anim: String in WARM_ANIMS:
+		for d: int in DIRS:
+			for fi: int in int(ANIMS[anim]):
+				if has_frame(is_enemy, tw, d, anim, fi, variant):
+					continue
+				if painted and Time.get_ticks_usec() - t0 >= budget_usec:
+					left += 1
+					continue
+				frame(is_enemy, tw, d, anim, fi, variant)
+				painted = true
+	return left
+
+
 static func frame(is_enemy: bool, tw: int, d: int, anim: String, f: int, variant: String = "") -> Dictionary:
 	var n: int = int(ANIMS.get(anim, 1))
 	var fi: int = posmod(f, n)
 	var dd: int = posmod(d, DIRS)
-	var key: String = "%d|%d|%d|%s|%d" % [int(is_enemy), tw, dd, anim, fi]
-	if variant != "":
-		key += "|" + variant
+	var key: String = _key(is_enemy, tw, dd, anim, fi, variant)
 	if _cache.has(key):
 		return _cache[key]
 	var out: Dictionary = {"image": _render(is_enemy, tw, dd, anim, fi, variant), "anchor": anchor(tw)}
