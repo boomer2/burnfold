@@ -201,6 +201,13 @@ UI_HAZARD_VACUUM,Vacuum,진공,真空,真空
 UI_CREW_TASK_EXTINGUISH,Extinguishing,진화 중,消火中,灭火中
 UI_CREW_TASK_SEAL,Sealing,봉쇄 중,封鎖中,封堵中
 UI_CREW_TASK_REPAIR,Repairing,수리 중,修理中,修理中
+UI_CREW_TASK_IDLE,Idle,대기,待機,待命
+UI_CREW_TASK_MOVE,Moving,이동 중,移動中,移动中
+UI_CREW_DEAD,KIA,전사,戦死,阵亡
+UI_CREW_NAME_CAPTAIN,Captain,함장,船長,舰长
+UI_CREW_NAME_DECKHAND,Deckhand,갑판원,甲板員,水手
+UI_SHIP_LOG_TITLE,Log,기록,ログ,日志
+UI_SHIP_GUN_IDLE,No lock,조준 없음,照準なし,未锁定
 UI_CAPTAIN_DOWN,Captain down,함장 빈사,船長が倒れた,舰长倒下
 UI_AUTO_PAUSE_ON,Auto-pause on,자동 일시정지 켜짐,自動一時停止オン,自动暂停开
 UI_AUTO_PAUSE_OFF,Auto-pause off,자동 일시정지 꺼짐,自動一時停止オフ,自动暂停关

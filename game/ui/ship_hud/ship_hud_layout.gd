@@ -19,6 +19,33 @@ const ISO_PLAYER := Rect2(4, 22, 416, 236)
 const ISO_ENEMY := Rect2(424, 22, 212, 150)
 const ISO_TARGET := Rect2(424, 174, 212, 84)
 const ISO_TAG := Vector2(64, 14)
+## ISO-4b: the bottom row becomes crew roster (portraits) over a shorter system bar; the hint
+## line moves into the bottom of a taller log.
+const ISO_ROSTER := Rect2(4, 258, 456, 36)
+const ISO_SYS := Rect2(4, 296, 456, 60)
+const ISO_LOG := Rect2(464, 258, 172, 98)
+const ROSTER_CARDS := 3
+
+
+static func sys_rect(iso: bool = false) -> Rect2:
+	return ISO_SYS if iso else SYS
+
+
+static func log_rect(iso: bool = false) -> Rect2:
+	return ISO_LOG if iso else LOG
+
+
+## Clickable system slots inside the system bar (below its header line).
+static func sys_inner(iso: bool = false) -> Rect2:
+	var r: Rect2 = sys_rect(iso)
+	var top: float = 16.0 if iso else 18.0
+	return Rect2(r.position.x + 4.0, r.position.y + top, r.size.x - 8.0, r.size.y - top - 4.0)
+
+
+## ISO-4b: one roster card per player crew member, left to right.
+static func roster_card(i: int) -> Rect2:
+	var w: float = floorf((ISO_ROSTER.size.x - 4.0) / float(ROSTER_CARDS))
+	return Rect2(ISO_ROSTER.position.x + 2.0 + w * float(i), ISO_ROSTER.position.y + 2.0, w - 2.0, ISO_ROSTER.size.y - 4.0)
 
 
 static func ship_panel(is_enemy: bool, iso: bool = false) -> Rect2:
@@ -53,7 +80,7 @@ static func gutters(iso: bool = false) -> Array[Rect2]:
 
 
 static func iso_rects() -> Array[Rect2]:
-	var out: Array[Rect2] = [TOP, ISO_PLAYER, ISO_ENEMY, ISO_TARGET, SYS, LOG, HINT]
+	var out: Array[Rect2] = [TOP, ISO_PLAYER, ISO_ENEMY, ISO_TARGET, ISO_ROSTER, ISO_SYS, ISO_LOG]
 	return out
 
 

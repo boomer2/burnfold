@@ -10,6 +10,10 @@ var log_lines: PackedStringArray = PackedStringArray()
 var font: Font
 ## ISO-4: iso boards use the ISO layout (big player board, target read-out).
 var iso_layout: bool = false
+## ISO-4b: the crew member picked in the roster (empty = none).
+var selected_crew: String = ""
+
+var _tex: Dictionary = {}
 
 
 ## Weapon charge fill (A-10): brighter than the A-04 amber so a partial charge reads.
@@ -25,19 +29,23 @@ func _draw() -> void:
 	# Space between the two ship panels so the world doesn't peek through.
 	for g: Rect2 in ShipHudLayout.gutters(iso_layout):
 		draw_rect(g, CqbHudStyle.INK)
+	if iso_layout:
+		_draw_iso()
+		return
 	_draw_top()
 	_draw_titles(false)
 	_draw_titles(true)
-	if iso_layout:
-		_draw_target()
 	_draw_systems()
 	_draw_log()
 	_draw_hint()
 
 
-func _draw_top() -> void:
+func _draw_top(framed: bool = false) -> void:
 	var r: Rect2 = ShipHudLayout.TOP
-	CqbHudStyle.draw_panel(self, r, false)
+	if framed:
+		_frame(r, IsoHudStyle.NEUTRAL, {"grooves": [74, 208, 342, 422, 496, 568]})
+	else:
+		CqbHudStyle.draw_panel(self, r, false)
 	if combat == null:
 		return
 	var x: float = 6.0
@@ -99,65 +107,12 @@ func _draw_titles(is_enemy: bool) -> void:
 	_text(Vector2(r.position.x + 4.0, r.position.y + 1.0), title, tcol, 56.0)
 
 
-## ISO-4: under the enemy board: the aimed room (name, hull pips, damage, power) and the enemy
-## guns with their charge and what they are locked on.
-func _draw_target() -> void:
-	var r: Rect2 = ShipHudLayout.ISO_TARGET
-	CqbHudStyle.draw_panel(self, r, false)
-	if combat == null or combat.enemy == null:
-		return
-	var x: float = r.position.x + 5.0
-	var y: float = r.position.y + 3.0
-	var label: String = tr("UI_SHIP_TARGET")
-	if combat.enemy.rooms.has(aim_cursor):
-		var room: Dictionary = combat.enemy.rooms[aim_cursor]
-		label = "%s  %s" % [tr("UI_SHIP_TARGET"), _short_system(str(room.get("system", "")), aim_cursor)]
-		_text(Vector2(x, y), label, CqbHudStyle.AMBER, r.size.x - 10.0)
-		# Room hull pips: lit = intact, red = damaged.
-		var mx: int = int(room.get("max_hp", 0))
-		var hp: int = int(room.get("hp", mx))
-		var px: float = x
-		for i: int in mini(mx, 16):
-			var col: Color = CqbHudStyle.CRT if i < hp else CqbHudStyle.RED
-			draw_rect(Rect2(px, y + 15.0, 5.0, 5.0), CqbHudStyle.INK)
-			draw_rect(Rect2(px + 1.0, y + 16.0, 3.0, 3.0), col)
-			px += 6.0
-	else:
-		_text(Vector2(x, y), label, CqbHudStyle.TEXT_DIM, r.size.x - 10.0)
-	# Enemy guns: name, charge bar, and the room they are locked on.
-	y += 25.0
-	_text(Vector2(x, y), tr("UI_SHIP_ENEMY_GUNS"), CqbHudStyle.TEXT_DIM, r.size.x - 10.0)
-	y += 14.0
-	if combat.enemy_weapons == null:
-		return
-	var col_w: float = floorf((r.size.x - 10.0) / 2.0)
-	var k: int = 0
-	for mv: Variant in combat.enemy_weapons.state_dict().get("mounts", []):
-		if typeof(mv) != TYPE_DICTIONARY or k >= 2:
-			continue
-		var m: Dictionary = mv
-		var rid: String = str(m.get("room", ""))
-		var sys: String = str(combat.enemy.rooms.get(rid, {}).get("system", "")) if combat.enemy.rooms.has(rid) else ""
-		var cx: float = x + col_w * float(k)
-		_text(Vector2(cx, y - 2.0), _fit_text(_short_system(sys, rid), 34.0), CqbHudStyle.TEXT, 36.0)
-		var bar: Rect2 = Rect2(cx + 36.0, y + 2.0, col_w - 42.0, 6.0)
-		draw_rect(bar, CqbHudStyle.INK)
-		draw_rect(bar, CqbHudStyle.PANEL_EDGE, false)
-		var c: float = clampf(float(int(m.get("charge_milli", 0))) / 1000.0, 0.0, 1.0)
-		var fw: float = floorf((bar.size.x - 2.0) * c)
-		if fw > 0.0:
-			draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(fw, bar.size.y - 2.0)), CqbHudStyle.RED if c >= 1.0 else CqbHudStyle.AMBER)
-		# What the gun is locked on (the orange-dashed room on our board).
-		var tgt: String = str(m.get("target", ""))
-		if tgt != "" and combat.player != null and combat.player.rooms.has(tgt):
-			var tname: String = _short_system(str(combat.player.rooms[tgt].get("system", "")), tgt)
-			_text(Vector2(cx, y + 12.0), "→ " + tname, Color(1.0, 0.5, 0.12), col_w - 4.0)
-		k += 1
-
-
 func _draw_systems() -> void:
-	var r: Rect2 = ShipHudLayout.SYS
-	CqbHudStyle.draw_panel(self, r, true)
+	var r: Rect2 = ShipHudLayout.sys_rect(iso_layout)
+	if iso_layout:
+		_frame(r, IsoHudStyle.OWN, {"tab": int(_width("%s 00/00" % tr("UI_SHIP_POWER"))) + 8})
+	else:
+		CqbHudStyle.draw_panel(self, r, true)
 	if combat == null or combat.player == null:
 		return
 	var used: int = combat.player.allocated_power()
@@ -172,7 +127,7 @@ func _draw_systems() -> void:
 	var slots: Array[Dictionary] = system_slots()
 	if slots.is_empty():
 		return
-	var inner: Rect2 = Rect2(r.position.x + 4.0, r.position.y + 18.0, r.size.x - 8.0, r.size.y - 22.0)
+	var inner: Rect2 = ShipHudLayout.sys_inner(iso_layout)
 	var sw: float = inner.size.x / float(slots.size())
 	for i in range(slots.size()):
 		var slot: Dictionary = slots[i]
@@ -197,12 +152,12 @@ func _draw_system_slot(sr: Rect2, slot: Dictionary) -> void:
 	var cap: int = int(slot.get("power_cap", 0))
 	var pwr: int = int(slot.get("power", 0))
 	if cap > 0:
-		CqbHudStyle.draw_pips(self, Vector2(sr.position.x + 2.0, sr.position.y + 16.0), cap, pwr, 0, CqbHudStyle.CRT if not offline else CqbHudStyle.RED)
+		CqbHudStyle.draw_pips(self, Vector2(sr.position.x + 2.0, sr.position.y + (14.0 if iso_layout else 16.0)), cap, pwr, 0, CqbHudStyle.CRT if not offline else CqbHudStyle.RED)
 	var charge: float = float(slot.get("charge", 0.0))
 	if bool(slot.get("weapon", false)):
 		# A-10: brighter charge bar — dark well, lit outline, bright fill with a highlight
 		# row and quarter ticks; full charge turns CRT green. Meaning also in the length.
-		var bar: Rect2 = Rect2(sr.position.x + 2.0, sr.position.y + 26.0, maxf(8.0, sr.size.x - 6.0), 6.0)
+		var bar: Rect2 = Rect2(sr.position.x + 2.0, sr.position.y + (22.0 if iso_layout else 26.0), maxf(8.0, sr.size.x - 6.0), 6.0)
 		draw_rect(bar, CqbHudStyle.INK)
 		draw_rect(bar, CqbHudStyle.PANEL_EDGE, false)
 		var fill_w: float = floorf((bar.size.x - 2.0) * clampf(charge, 0.0, 1.0))
@@ -214,7 +169,7 @@ func _draw_system_slot(sr: Rect2, slot: Dictionary) -> void:
 			var tx: float = bar.position.x + 1.0 + floorf((bar.size.x - 2.0) * float(q) / 4.0)
 			draw_rect(Rect2(tx, bar.position.y + 1.0, 1.0, 1.0), CqbHudStyle.TEXT_DIM)
 	if bool(slot.get("repairing", false)):
-		_text(Vector2(sr.position.x + 2.0, sr.position.y + 34.0), tr("UI_SHIP_REPAIR"), CqbHudStyle.CRT, sr.size.x - 3.0)
+		_text(Vector2(sr.position.x + 2.0, sr.position.y + (27.0 if iso_layout else 34.0)), tr("UI_SHIP_REPAIR"), CqbHudStyle.CRT, sr.size.x - 3.0)
 
 
 func _draw_log() -> void:
@@ -379,8 +334,7 @@ func system_at(pos: Vector2) -> String:
 	var slots: Array[Dictionary] = system_slots()
 	if slots.is_empty():
 		return ""
-	var r: Rect2 = ShipHudLayout.SYS
-	var inner: Rect2 = Rect2(r.position.x + 4.0, r.position.y + 18.0, r.size.x - 8.0, r.size.y - 22.0)
+	var inner: Rect2 = ShipHudLayout.sys_inner(iso_layout)
 	if not inner.has_point(pos):
 		return ""
 	var sw: float = inner.size.x / float(slots.size())
@@ -388,3 +342,240 @@ func system_at(pos: Vector2) -> String:
 	if i < 0 or i >= slots.size():
 		return ""
 	return str(slots[i].get("id", ""))
+
+
+# ------------------------------------------------------------------ ISO-4b ----
+
+func _draw_iso() -> void:
+	_draw_top(true)
+	_draw_board_frame(false)
+	_draw_board_frame(true)
+	_draw_target_iso()
+	_draw_roster()
+	_draw_systems()
+	_draw_log_iso()
+
+
+func _texture(img: Image) -> Texture2D:
+	var key: int = img.get_instance_id()
+	if not _tex.has(key):
+		_tex[key] = ImageTexture.create_from_image(img)
+	return _tex[key]
+
+
+func _frame(r: Rect2, accent: Color, opts: Dictionary = {}) -> void:
+	var img: Image = IsoHudStyle.frame_image(Vector2i(int(r.size.x), int(r.size.y)), accent, opts)
+	draw_texture(_texture(img), r.position)
+
+
+func _icon(sys: String, at: Vector2) -> void:
+	var img: Image = IsoShipPainter.badge_icon(sys)
+	if img != null:
+		draw_texture(_texture(img), at)
+
+
+## Board panels: a hollow rim with corner brackets and a header tab carrying the ship name.
+func _draw_board_frame(is_enemy: bool) -> void:
+	var r: Rect2 = ShipHudLayout.ship_panel(is_enemy, true)
+	var title: String = tr("UI_SHIP_ENEMY") if is_enemy else tr("UI_SHIP_PLAYER")
+	var accent: Color = IsoHudStyle.FOE if is_enemy else IsoHudStyle.OWN
+	_frame(r, accent, {"hollow": true, "tab": int(_width(title)) + 8})
+	if combat == null:
+		return
+	var tcol: Color = CqbHudStyle.AMBER if is_enemy else CqbHudStyle.CYAN
+	if is_enemy == focus_enemy:
+		tcol = CqbHudStyle.TEXT
+	_text(Vector2(r.position.x + 6.0, r.position.y + 2.0), title, tcol, 90.0)
+
+
+## Target read-out: aimed room (badge, name, hull pips), the enemy guns (badge, charge, lock),
+## and the enemy crew (portrait, hull, task).
+func _draw_target_iso() -> void:
+	var r: Rect2 = ShipHudLayout.ISO_TARGET
+	var label: String = tr("UI_SHIP_TARGET")
+	_frame(r, IsoHudStyle.FOE, {"tab": int(_width(label)) + 8, "hazard": true})
+	if combat == null or combat.enemy == null:
+		return
+	var x: float = r.position.x + 6.0
+	var y: float = r.position.y + 2.0
+	_text(Vector2(x, y), label, CqbHudStyle.AMBER, 60.0)
+	var hx: float = x + _width(label) + 12.0
+	if combat.enemy.rooms.has(aim_cursor):
+		var room: Dictionary = combat.enemy.rooms[aim_cursor]
+		var sys: String = str(room.get("system", ""))
+		_icon(sys, Vector2(hx, y + 2.0))
+		var nm: String = _short_system(sys, aim_cursor)
+		_text(Vector2(hx + 12.0, y), nm, CqbHudStyle.TEXT, 60.0)
+		var mx: int = int(room.get("max_hp", 0))
+		var hp: int = int(room.get("hp", mx))
+		var px: float = hx + 16.0 + _width(nm)
+		for i: int in mini(mx, 12):
+			draw_rect(Rect2(px, y + 4.0, 5.0, 6.0), IsoHudStyle.INK)
+			draw_rect(Rect2(px + 1.0, y + 5.0, 3.0, 4.0), CqbHudStyle.CRT if i < hp else CqbHudStyle.RED)
+			px += 6.0
+	# Enemy guns.
+	y = r.position.y + 18.0
+	if combat.enemy_weapons != null:
+		var col_w: float = floorf((r.size.x - 12.0) / 2.0)
+		var k: int = 0
+		for mv: Variant in combat.enemy_weapons.state_dict().get("mounts", []):
+			if typeof(mv) != TYPE_DICTIONARY or k >= 2:
+				continue
+			var m: Dictionary = mv
+			var rid: String = str(m.get("room", ""))
+			var gsys: String = str(combat.enemy.rooms.get(rid, {}).get("system", "")) if combat.enemy.rooms.has(rid) else ""
+			var cx: float = x + col_w * float(k)
+			_icon(gsys, Vector2(cx, y + 2.0))
+			_text(Vector2(cx + 11.0, y), _fit_text(_short_system(gsys, rid), 30.0), CqbHudStyle.TEXT, 32.0)
+			var c: float = clampf(float(int(m.get("charge_milli", 0))) / 1000.0, 0.0, 1.0)
+			IsoHudStyle.draw_bar(self, Rect2(cx + 44.0, y + 4.0, col_w - 50.0, 6.0), c, CqbHudStyle.RED if c >= 1.0 else CqbHudStyle.AMBER, 4)
+			var tgt: String = str(m.get("target", ""))
+			if tgt != "" and combat.player != null and combat.player.rooms.has(tgt):
+				var tsys: String = str(combat.player.rooms[tgt].get("system", ""))
+				_text(Vector2(cx + 11.0, y + 11.0), "→", Color(1.0, 0.5, 0.12), 12.0)
+				_icon(tsys, Vector2(cx + 24.0, y + 13.0))
+				_text(Vector2(cx + 35.0, y + 11.0), _short_system(tsys, tgt), Color(1.0, 0.5, 0.12), col_w - 38.0)
+			else:
+				_text(Vector2(cx + 11.0, y + 11.0), tr("UI_SHIP_GUN_IDLE"), CqbHudStyle.TEXT_DIM, col_w - 14.0)
+			k += 1
+	# Separator groove, then the enemy crew.
+	var gy: float = r.position.y + 45.0
+	draw_rect(Rect2(r.position.x + 4.0, gy, r.size.x - 8.0, 1.0), IsoHudStyle.GROOVE)
+	draw_rect(Rect2(r.position.x + 4.0, gy + 1.0, r.size.x - 8.0, 1.0), IsoHudStyle.BEVEL_LO)
+	var crew: Array[Dictionary] = _members_of(combat.enemy_crew)
+	var cw: float = floorf((r.size.x - 8.0) / 3.0)
+	for i2: int in mini(3, crew.size()):
+		var em: Dictionary = crew[i2]
+		var cr: Rect2 = Rect2(r.position.x + 4.0 + cw * float(i2), gy + 4.0, cw - 2.0, 30.0)
+		var alive: bool = bool(em.get("alive", true))
+		var img: Image = CrewPortraitPainter.portrait("enemy", true, i2, not alive)
+		draw_texture(_texture(img), cr.position + Vector2(0, 3))
+		draw_rect(Rect2(cr.position + Vector2(0, 3), Vector2(24, 24)), IsoHudStyle.INK, false)
+		var tx: float = cr.position.x + 27.0
+		var hpm: int = maxi(1, int(em.get("hp_max", em.get("hp", 1))))
+		IsoHudStyle.draw_bar(self, Rect2(tx, cr.position.y + 6.0, cr.size.x - 28.0, 5.0), float(int(em.get("hp", 0))) / float(hpm), _hp_color(int(em.get("hp", 0)), hpm), mini(hpm, 10))
+		_text(Vector2(tx, cr.position.y + 13.0), _fit_text(_task_text(em, null), cr.size.x - 28.0), CqbHudStyle.RED if not alive else CqbHudStyle.TEXT_DIM, cr.size.x - 27.0)
+
+
+func _hp_color(hp: int, mx: int) -> Color:
+	var ratio: float = float(hp) / float(maxi(1, mx))
+	if ratio <= 0.33:
+		return CqbHudStyle.RED
+	if ratio <= 0.6:
+		return CqbHudStyle.AMBER
+	return CqbHudStyle.CRT
+
+
+func _members_of(crew: ShipCrew) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if crew == null:
+		return out
+	for cid: String in crew.member_ids():
+		var m: Dictionary = crew.member(cid)
+		if not m.is_empty():
+			out.append(m)
+	return out
+
+
+## Short task line: what the member does and where (room short name).
+func _task_text(m: Dictionary, ship: ShipState) -> String:
+	if not bool(m.get("alive", true)):
+		return tr("UI_CREW_DEAD")
+	var task: String = str(m.get("task", "idle"))
+	var key: String = "UI_CREW_TASK_IDLE"
+	match task:
+		"move":
+			key = "UI_CREW_TASK_MOVE"
+		"repair":
+			key = "UI_CREW_TASK_REPAIR"
+		"extinguish":
+			key = "UI_CREW_TASK_EXTINGUISH"
+		"seal":
+			key = "UI_CREW_TASK_SEAL"
+	var rid: String = str(m.get("target", "")) if task != "idle" and str(m.get("target", "")) != "" else str(m.get("room", ""))
+	var where: String = ""
+	if ship != null and ship.rooms.has(rid):
+		where = _short_system(str(ship.rooms[rid].get("system", "")), rid)
+	return tr(key) if where.is_empty() else "%s · %s" % [tr(key), where]
+
+
+func crew_name(m: Dictionary, index: int) -> String:
+	if bool(m.get("captain", false)):
+		return tr("UI_CREW_NAME_CAPTAIN")
+	if str(m.get("species", "human")) == "turgan":
+		return tr("SPECIES_TURGAN_NAME")
+	return tr("UI_CREW_NAME_DECKHAND")
+
+
+## Roster strip: one card per player crew member (number tag, portrait, name, hull bar, task).
+func _draw_roster() -> void:
+	var r: Rect2 = ShipHudLayout.ISO_ROSTER
+	_frame(r, IsoHudStyle.OWN, {})
+	if combat == null:
+		return
+	var crew: Array[Dictionary] = _crew_members()
+	for i: int in mini(ShipHudLayout.ROSTER_CARDS, crew.size()):
+		_draw_roster_card(ShipHudLayout.roster_card(i), crew[i], i)
+
+
+func _draw_roster_card(cr: Rect2, m: Dictionary, i: int) -> void:
+	var alive: bool = bool(m.get("alive", true))
+	var sel: bool = str(m.get("id", "")) == selected_crew
+	draw_rect(cr, IsoHudStyle.TAB if not sel else Color8(26, 52, 60))
+	draw_rect(cr, IsoHudStyle.INK, false)
+	var tag_col: Color = IsoHudStyle.tag_color(i)
+	var img: Image = CrewPortraitPainter.portrait(CrewPortraitPainter.look_for(m, i), false, i + 1, not alive)
+	var pp: Vector2 = cr.position + Vector2(3, 4)
+	draw_rect(Rect2(pp - Vector2(1, 1), Vector2(26, 26)), tag_col if alive else IsoHudStyle.BEVEL_LO)
+	draw_texture(_texture(img), pp)
+	IsoHudStyle.draw_tag(self, cr.position + Vector2(1, 1), i + 1, tag_col, not alive)
+	var tx: float = cr.position.x + 32.0
+	var tw: float = cr.size.x - 35.0
+	_text(Vector2(tx, cr.position.y - 1.0), crew_name(m, i), tag_col if alive else CqbHudStyle.TEXT_DIM, tw - 34.0)
+	var hpm: int = maxi(1, int(m.get("hp_max", m.get("hp", 1))))
+	var hp: int = int(m.get("hp", 0)) if alive else 0
+	_text(Vector2(cr.end.x - 34.0, cr.position.y - 1.0), "%d/%d" % [hp, hpm], _hp_color(hp, hpm), 32.0)
+	IsoHudStyle.draw_bar(self, Rect2(tx, cr.position.y + 13.0, tw, 5.0), float(hp) / float(hpm), _hp_color(hp, hpm), mini(hpm, 10))
+	var task: String = _task_text(m, combat.player)
+	var tcol: Color = CqbHudStyle.TEXT_DIM
+	if not alive:
+		tcol = CqbHudStyle.RED
+	elif str(m.get("task", "idle")) not in ["idle", "move"]:
+		tcol = CqbHudStyle.CRT
+	_text(Vector2(tx, cr.position.y + 18.0), _fit_text(task, tw), tcol, tw)
+	if sel:
+		# Selection: cyan corner brackets (shape + colour).
+		for c: Vector2 in [cr.position, Vector2(cr.end.x - 4.0, cr.position.y), Vector2(cr.position.x, cr.end.y - 4.0), cr.end - Vector2(4, 4)]:
+			draw_rect(Rect2(c, Vector2(4, 1)), CqbHudStyle.CYAN)
+			draw_rect(Rect2(c, Vector2(1, 4)), CqbHudStyle.CYAN)
+		draw_rect(Rect2(cr.position + Vector2(0, 3), Vector2(1, cr.size.y - 6.0)), CqbHudStyle.CYAN)
+		draw_rect(Rect2(Vector2(cr.end.x - 1.0, cr.position.y + 3.0), Vector2(1, cr.size.y - 6.0)), CqbHudStyle.CYAN)
+
+
+## Click on a roster card: that crew member's id (empty when the click is elsewhere).
+func crew_at(pos: Vector2) -> String:
+	if not iso_layout or combat == null:
+		return ""
+	var crew: Array[Dictionary] = _crew_members()
+	for i: int in mini(ShipHudLayout.ROSTER_CARDS, crew.size()):
+		if ShipHudLayout.roster_card(i).has_point(pos):
+			return str(crew[i].get("id", ""))
+	return ""
+
+
+func _draw_log_iso() -> void:
+	var r: Rect2 = ShipHudLayout.ISO_LOG
+	var title: String = tr("UI_SHIP_LOG_TITLE")
+	_frame(r, IsoHudStyle.NEUTRAL, {"tab": int(_width(title)) + 8})
+	_text(Vector2(r.position.x + 6.0, r.position.y + 2.0), title, CqbHudStyle.TEXT_DIM, 80.0)
+	var y: float = r.position.y + 17.0
+	var shown: int = mini(5, log_lines.size())
+	var start: int = log_lines.size() - shown
+	for i in range(shown):
+		_text(Vector2(r.position.x + 5.0, y), log_lines[start + i], CqbHudStyle.TEXT, r.size.x - 10.0)
+		y += 13.0
+	# Hint line at the bottom, under a groove.
+	var hy: float = r.end.y - 17.0
+	draw_rect(Rect2(r.position.x + 4.0, hy, r.size.x - 8.0, 1.0), IsoHudStyle.GROOVE)
+	draw_rect(Rect2(r.position.x + 4.0, hy + 1.0, r.size.x - 8.0, 1.0), IsoHudStyle.BEVEL_LO)
+	_text(Vector2(r.position.x + 5.0, hy + 2.0), tr("UI_SHIP_PROMPT"), CqbHudStyle.TEXT_DIM, r.size.x - 10.0)

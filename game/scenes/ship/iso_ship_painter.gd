@@ -841,6 +841,24 @@ static func machine_layer(room: Dictionary, tw: int, o: Vector2i, size: Vector2i
 	return out
 
 
+## ISO-4b: the same badge as a 9x9 HUD icon (ink rim included); null for unknown systems.
+static func badge_icon(sys: String) -> Image:
+	var key: String = "badge_icon|" + sys
+	if _cache.has(key):
+		return _cache[key]
+	if not BADGE.has(sys):
+		return null
+	var cv: _Canvas = _Canvas.new(9, 9)
+	_badge(cv, sys, Vector2(4, 4), ZONE[zone_of(sys)])
+	cv.put(0, 0, INK)
+	cv.put(8, 0, INK)
+	cv.put(0, 8, INK)
+	cv.put(8, 8, INK)
+	var img: Image = cv.image()
+	_cache[key] = img
+	return img
+
+
 ## 7x7 room badge: zone border, dark plate, our own 5x5 glyph.
 static func _badge(cv: _Canvas, sys: String, at: Vector2, z: Color) -> void:
 	var rows: Array = BADGE.get(sys, [])

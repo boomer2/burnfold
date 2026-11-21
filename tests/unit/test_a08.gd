@@ -72,10 +72,12 @@ func test_chrome_and_hidden_labels_stay_bound() -> void:
 	assert_true(screen._hud.text.contains(str(screen.combat.player.hull)))
 	# A-11: no deck tabs any more; the strip is a title only. System slots are clickable.
 	assert_false(screen._ship_hud.has_method("tab_at"), "deck tabs are gone")
-	var sys: String = screen._ship_hud.system_at(Vector2(20, 290))
+	# ISO-4b: the iso system bar moved under the crew roster; probe the bar actually in use.
+	var sy: float = ShipHudLayout.sys_inner(screen._ship_hud.iso_layout).get_center().y
+	var sys: String = screen._ship_hud.system_at(Vector2(20, sy))
 	if sys == "":
 		for x2: int in range(8, 400, 8):
-			sys = screen._ship_hud.system_at(Vector2(float(x2), 292.0))
+			sys = screen._ship_hud.system_at(Vector2(float(x2), sy))
 			if sys != "":
 				break
 	assert_ne(sys, "", "a system slot should be clickable in the bottom bar")

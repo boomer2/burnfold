@@ -91,7 +91,8 @@ func test_hud_uses_iso_layout_and_system_bar_still_clicks() -> void:
 	assert_eq(ShipHudLayout.title_area(false, true).position, ShipHudLayout.ISO_PLAYER.position)
 	var slots: Array[Dictionary] = hud.system_slots()
 	assert_gt(slots.size(), 0)
-	var r: Rect2 = ShipHudLayout.SYS
+	# ISO-4b: the iso system bar sits under the crew roster.
+	var r: Rect2 = ShipHudLayout.sys_rect(true)
 	assert_eq(hud.system_at(Vector2(r.position.x + 6.0, r.position.y + 24.0)), str(slots[0]["id"]))
 
 
