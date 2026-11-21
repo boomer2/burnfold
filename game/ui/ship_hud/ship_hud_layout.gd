@@ -12,7 +12,7 @@ const LOG := Rect2(464, 258, 172, 76)
 const HINT := Rect2(4, 336, 632, 20)
 
 
-## ISO-4 layout (iso boards only; `--placeholder` and `--topdown` keep the A-08 layout above).
+## ISO-4 layout (iso boards only; `--placeholder` keeps the A-08 layout above).
 ## The player board is the big one (28px tiles for the sparrow), the enemy board sits top-right
 ## at 20px with a target read-out under it. Ship titles become small tags on the board corner.
 const ISO_PLAYER := Rect2(4, 22, 416, 236)

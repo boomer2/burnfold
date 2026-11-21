@@ -3,9 +3,8 @@ extends Control
 ##   --seed=N  --locale=ko  --screenshot=/abs/path.png  --screenshot-scale=N --screenshot-window
 ##   --cursor=room --aim=room   view-only room cursors for shots
 ##   --demo-battle  --screenshot-ticks=N   mid-battle snapshot (visual only; sim numbers unchanged for play)
-##   --radiators=on|off  --per-panel-cell   A-12 view-only shots (fins out/in, per-panel zoom)
+##   --radiators=on|off   view-only shots (fins out/in)
 ##   --crew=ID   ISO-4b: crew member picked in the roster (view only)
-##   --topdown   ISO-1 comparison shots: the A-10..A-12 top-down ship view instead of the iso boards
 
 const ACTIONS: Array[String] = [
 	"ship_cursor_up", "ship_cursor_down", "ship_cursor_left", "ship_cursor_right",

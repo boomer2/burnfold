@@ -1,11 +1,11 @@
 extends Control
-## CQB play screen (M1-09 / A-09). 640×360: iso board (ISO-5; `--topdown` keeps the stacked 32px
-## map), path and AP preview; ISO-6 HUD on the iso board (CqbIsoHud), A-04 HUD otherwise.
+## CQB play screen (M1-09 / A-09). 640×360: iso board (ISO-5/6) with path and AP preview and the
+## ISO-6 HUD (CqbIsoHud); `--placeholder` keeps the 16px map and the A-04 HUD.
 ## Calls only CqbBattle.apply / previews and CqbAi (T1). Keyboard, mouse and gamepad share one input map.
 ## Command-line (after "--"), same pattern as the boot screen:
 ##   --seed=N  --locale=ko  --screenshot=/abs/path.png  --screenshot-scale=N  --screenshot-window
 ##   --contract=capture_only|dead_or_alive|kill_only   --cqb-demo  (open a door before a screenshot)
-##   --topdown (A-09 top-down map)  --placeholder (16px fallback)
+##   --placeholder (16px fallback)
 ##   --cqb-preview (ISO-5 preview squad)  --cqb-cursor=X,Y|enemy
 ##   --cqb-hull=own|foe (ISO-6 deck palette)  --cqb-fx=hit|miss (ISO-6 frozen shot effect)
 ##   --cqb-preview=poses (ISO-6: surrendered / restrained / reloading poses)
@@ -907,7 +907,7 @@ func _apply_hud_mode() -> void:
 
 
 func uses_iso_hud() -> bool:
-	return _map != null and _map.has_method("is_iso") and _map.is_iso()
+	return _map != null and _map.is_iso()
 
 
 func iso_hud() -> CqbIsoHud:
@@ -916,9 +916,7 @@ func iso_hud() -> CqbIsoHud:
 
 ## A cell's centre in screen space (the map control fills the screen at the origin).
 func cell_anchor(c: Vector2i) -> Vector2:
-	if _map.has_method("cell_to_view"):
-		return _map.position + _map.cell_to_view(c)
-	return _map.position + InGameArt.cell_center(c)
+	return _map.position + _map.cell_to_view(c)
 
 
 ## ISO-6 HUD clicks: the same paths the keys use.
@@ -962,13 +960,9 @@ func _a04_action_items() -> Array[Dictionary]:
 func _place_tooltip() -> void:
 	if _tooltip == null or not _tooltip.visible:
 		return
-	var cell_center: Vector2 = InGameArt.cell_center(cursor)
-	if _map.has_method("cell_to_view"):
-		cell_center = _map.cell_to_view(cursor)
-	elif _map._world != null:
-		cell_center = _map._world.to_global(InGameArt.cell_center(cursor))
+	var cell_center: Vector2 = _map.cell_to_view(cursor)
 	var pos: Vector2 = cell_center + Vector2(18, -36)
-	if _map.has_method("is_iso") and _map.is_iso():
+	if _map.is_iso():
 		pos = cell_center + Vector2(26, -44)  # ISO-5: clear of the target's body and line of fire
 	pos.x = clampf(pos.x, 8.0, 640.0 - _tooltip.size.x - 140.0)
 	pos.y = clampf(pos.y, 24.0, 360.0 - CqbUnitPanel.H - 8.0 - _tooltip.size.y)

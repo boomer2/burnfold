@@ -1,7 +1,7 @@
 extends GutTest
 ## ISO-5: the CQB map on the 2:1 iso board: wall cutaway, door / cover pieces, y-sorted crew from
 ## the ISO-3b model, inverse-projection picking, screen-relative keys, fog, move range, path,
-## line of fire, cover pips, and the --topdown / --placeholder paths left as they were.
+## line of fire, cover pips, and the --placeholder path left as it was (--topdown retired in ISO-7).
 
 const MAP: String = "m1_three_rooms"
 
@@ -103,7 +103,7 @@ func test_cqb_screen_defaults_to_the_iso_board() -> void:
 	var s: Control = _screen()
 	var map: Control = _map(s)
 	assert_true(map.is_iso())
-	assert_null(map._world, "no top-down world")
+	assert_null(map.get_node_or_null("ViewportHost"), "no top-down world")
 	var board: CqbIsoBoard = map.iso_board()
 	assert_not_null(board)
 	assert_true(board.is_built())
@@ -244,10 +244,10 @@ func test_screen_cursor_uses_iso_steps() -> void:
 	ev.pressed = true
 	assert_true(s.handle_event(ev))
 	assert_eq(s.cursor, start + CqbIsoBoard.key_step(start, Vector2i(1, 0)))
-	_map(s).iso = false
+	_map(s).use_placeholder = true
 	var c2: Vector2i = s.cursor
 	assert_true(s.handle_event(ev))
-	assert_eq(s.cursor, c2 + Vector2i(1, 0), "top-down keeps plan steps")
+	assert_eq(s.cursor, c2 + Vector2i(1, 0), "placeholder keeps plan steps")
 
 
 func test_fog_hides_unseen_pieces_and_units() -> void:
@@ -335,16 +335,10 @@ func test_actions_walk_the_path_and_fire_a_tracer() -> void:
 	assert_eq(str(board.effects()[0]["kind"]), "tracer")
 
 
-func test_topdown_and_placeholder_paths_stay() -> void:
+func test_placeholder_path_stays() -> void:
 	var s: Control = _screen()
 	var map: Control = _map(s)
-	map.iso = false
-	assert_false(map.is_iso())
-	assert_null(map.iso_board())
-	assert_not_null(map._world, "A-09 world comes back")
-	assert_true(map._units["cap"] is CharacterSprite)
-	map.iso = true
-	assert_null(map._world)
+	assert_true(map.is_iso())
 	assert_not_null(map.iso_board())
 	var map_script: Script = load("res://game/scenes/cqb/cqb_map_view.gd")
 	var ph: Control = map_script.new()

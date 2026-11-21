@@ -1,9 +1,8 @@
 class_name ShipMapView
 extends Control
-## A-06/A-08/A-11: dedicated room stacks, 1-cell doors and a hull silhouette.
-## Both ships sit in equal panels; a ship is one deck, so zoom-to-fit is the
-## whole ship plus a hull margin (16–32px). A SubViewport hosts the 2D lights.
-## `--placeholder` keeps the M2 look (flat boxes) on the same floor plan.
+## Ship battle boards (ISO-1..4b): each ship is a painted 2:1 iso slab board (IsoShipPainter) with
+## y-sorted machines, turrets and IsoCrewSprite crew in a SubViewport. ISO-7 removed the A-06..A-12
+## top-down stack view (`--topdown`). `--placeholder` keeps the M2 look (flat boxes, A-08 layout).
 
 const TILE: int = 16
 const ROOM_W: int = 48
@@ -20,11 +19,6 @@ var player_cursor: String = "bridge"
 var aim_cursor: String = "fold"
 var focus_enemy: bool = false
 var use_placeholder: bool = false
-## A-12: both panels use the same cell size (the smaller fit) so ship sizes compare honestly.
-var shared_cell: bool = true
-## ISO-1: ships are isometric slab boards. `--topdown` (screenshots / comparison) and tests
-## that check the A-06..A-12 top-down look set this false.
-var iso: bool = true
 
 var _room_tex: Texture2D
 var _sys_tex: Dictionary = {}
@@ -36,13 +30,10 @@ var _viewport: SubViewport
 var _world: Node2D
 var _player_world: Node2D
 var _enemy_world: Node2D
-var _crew_nodes: Dictionary = {}  # "player:id" / "enemy:id" -> CharacterSprite
+var _crew_nodes: Dictionary = {}  # "player:id" / "enemy:id" -> IsoCrewSprite
 var _built_key: String = ""
 var _built: bool = false
-var _light_cache: Texture2D
 
-## Painted hull/floor layer: lit only by the coloured system glows, not the white fill.
-const PAINT_LIGHT_LAYER: int = 4
 ## Cells of hull around the rooms in zoom-to-fit (A-10: 2 so prow/engines show).
 const HULL_PAD: int = 2
 ## A-12: margin (cells) around a painted exterior when fitting it to a panel.
@@ -53,10 +44,6 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if _has_arg("--placeholder"):
 		use_placeholder = true
-	if _has_arg("--per-panel-cell"):
-		shared_cell = false  # A-12 comparison shots only
-	if _has_arg("--topdown"):
-		iso = false  # ISO-1 before/after shots only
 	_room_tex = load("res://art/placeholder/ship_room.png") as Texture2D
 	_fire_tex = load("res://art/placeholder/hazard_fire.png") as Texture2D
 	_breach_tex = load("res://art/placeholder/hazard_breach.png") as Texture2D
@@ -99,8 +86,7 @@ func _process(_delta: float) -> void:
 	if key != _built_key:
 		_rebuild()
 	_sync_crew()
-	if iso:
-		_sync_turrets()
+	_sync_turrets()
 	queue_redraw()
 
 
@@ -116,8 +102,7 @@ func _draw() -> void:
 	_draw_ship_hud(combat.player, area_for(false), false, player_cursor)
 	if combat.enemy != null:
 		_draw_ship_hud(combat.enemy, area_for(true), true, aim_cursor)
-		if iso:
-			_draw_attack_arrow()
+		_draw_attack_arrow()
 
 
 func _draw_placeholder() -> void:
@@ -192,18 +177,7 @@ func _draw_ship_hud(ship: ShipState, area: Rect2, is_enemy: bool, cursor: String
 	var metrics: Dictionary = view_metrics(ship, area)
 	var origin: Vector2 = metrics["origin"]
 	var tile: int = int(metrics["cell"])
-	if iso:
-		_draw_ship_hud_iso(ship, plan, origin, tile, is_enemy, cursor)
-		return
-	# Power pips, hazards, cursor on top of the stacked tiles (screen space).
-	for rid: String in ship.rooms.keys():
-		var room: Dictionary = ship.rooms[rid]
-		var src: Dictionary = _room_src(plan, rid)
-		if src.is_empty():
-			continue
-		var r: Rect2 = Rect2(origin + Vector2(float(src["x"]), float(src["y"])) * float(tile),
-			Vector2(float(src["w"]), float(src["h"])) * float(tile))
-		_draw_room_pips(r, room, is_enemy, rid, cursor)
+	_draw_ship_hud_iso(ship, plan, origin, tile, is_enemy, cursor)
 
 
 func _draw_gauges(area: Rect2) -> void:
@@ -295,25 +269,18 @@ func _room_at_plan(ship: ShipState, area: Rect2, pos: Vector2) -> String:
 	var origin: Vector2 = metrics["origin"]
 	var tile: int = int(metrics["cell"])
 	var local: Vector2 = pos - origin
-	if iso:
-		# Inverse projection on the deck plane, then the same plan lookup as top-down.
-		if not area.has_point(pos):
-			return ""
-		var tall: String = _tall_hit(ship, plan, origin, tile, pos)
-		if tall != "":
-			return tall
-		return str(ShipLayout.room_at(plan, Iso.cell_at(local, tile)).get("id", ""))
-	if local.x < 0.0 or local.y < 0.0:
+	# Tall sprites (machines, badges) first, then inverse projection on the deck plane.
+	if not area.has_point(pos):
 		return ""
-	var cell: Vector2i = Vector2i(int(local.x) / tile, int(local.y) / tile)
-	return str(ShipLayout.room_at(plan, cell).get("id", ""))
+	var tall: String = _tall_hit(ship, plan, origin, tile, pos)
+	if tall != "":
+		return tall
+	return str(ShipLayout.room_at(plan, Iso.cell_at(local, tile)).get("id", ""))
 
 
 func _ensure_world() -> void:
 	if _world != null:
 		return
-	StackSprite.load_sheets()
-	CharacterSprite.load_sheets()
 	var host: SubViewportContainer = SubViewportContainer.new()
 	host.name = "ViewportHost"
 	host.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -332,7 +299,7 @@ func _ensure_world() -> void:
 	_viewport.disable_3d = true
 	_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_viewport.size = Vector2i(InGameArt.VIEW)
+	_viewport.size = Vector2i(640, 360)
 	host.add_child(_viewport)
 	_world = Node2D.new()
 	_world.name = "World"
@@ -349,7 +316,7 @@ func _ensure_world() -> void:
 func _build_key() -> String:
 	if combat == null or combat.player == null:
 		return ""
-	return "%s:%s:%s:%s:%s" % [combat.player.ship_id, combat.enemy.ship_id if combat.enemy else "", "e" if focus_enemy else "p", _radiator_key(), "iso" if iso else "top"]
+	return "%s:%s:%s:%s" % [combat.player.ship_id, combat.enemy.ship_id if combat.enemy else "", "e" if focus_enemy else "p", _radiator_key()]
 
 
 func _radiators_out(is_enemy: bool) -> bool:
@@ -390,96 +357,8 @@ func _build_ship(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: bool) -
 	var plan: Dictionary = _plan(ship)
 	if plan.is_empty():
 		return
-	var metrics: Dictionary = view_metrics(ship, area)
-	var origin: Vector2 = metrics["origin"]
-	var tile: int = int(metrics["cell"])
-	var sc: float = float(tile) / float(InGameArt.TILE)
 	parent.position = Vector2.ZERO
-	if iso:
-		_build_ship_iso(ship, area, parent, is_enemy)
-		return
-	var occupied: Dictionary = {}
-	for rid: String in ship.rooms.keys():
-		var src: Dictionary = _room_src(plan, rid)
-		if src.is_empty():
-			continue
-		var rect: Rect2i = ShipLayout.rect(src)
-		for y: int in range(rect.position.y, rect.end.y):
-			for x: int in range(rect.position.x, rect.end.x):
-				occupied[Vector2i(x, y)] = true
-	var box_min: Vector2i = metrics["min_c"]
-	var box_cols: int = int(metrics["cols"])
-	var box_rows: int = int(metrics["rows"])
-	# A-10: painted hull exterior + room floors (one screen-res image per panel).
-	var img: Image = paint_panel(ship, area, is_enemy)
-	var painted: Sprite2D = Sprite2D.new()
-	painted.name = "Painted"
-	painted.centered = false
-	painted.texture = ImageTexture.create_from_image(img)
-	painted.position = area.position
-	painted.z_index = -10
-	# The painted layer carries baked light (key, occlusion, system glows); scene lights skip it.
-	painted.light_mask = PAINT_LIGHT_LAYER
-	parent.add_child(painted)
-	# Walls and hull edges are painted (A-10); only the 1-cell door stacks remain.
-	var door_cells: Dictionary = _door_cells(plan)
-	for c2: Variant in occupied.keys():
-		var cell2: Vector2i = c2
-		for dir: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
-			var n: Vector2i = cell2 + dir
-			if not (door_cells.has(_edge_key(cell2, n)) or door_cells.has(_edge_key(n, cell2))):
-				continue
-			var mid: Vector2 = origin + InGameArt.cell_center(cell2, tile) + Vector2(dir) * float(tile) * 0.5
-			var door: StackSprite = _stack(parent, InGameArt.door_sheet(false, true), mid, false, true, sc)
-			door.set_yaw(0.0 if dir.y != 0 else 90.0)
-	# Dedicated room machines + 32px system-icon stacks.
-	for rid3: String in ship.rooms.keys():
-		var src3: Dictionary = _room_src(plan, rid3)
-		if src3.is_empty():
-			continue
-		var sys: String = str(ship.rooms[rid3].get("system", ""))
-		var prop_id: String = InGameArt.prop_for_system(sys)
-		var cx: float = float(int(src3["x"])) + float(int(src3["w"])) * 0.5
-		if prop_id != "":
-			# A-12: the machine is scaled down until its footprint plus stack height fits inside
-			# the room (minus the painted wall), then its visual box is centred in the room.
-			var fit: Dictionary = prop_fit(prop_id, Vector2(float(int(src3["w"])), float(int(src3["h"]))), tile)
-			var psc: float = float(fit["scale"])
-			var cy: float = float(int(src3["y"])) + float(int(src3["h"])) * 0.5 + float(fit["lift"]) / float(tile)
-			var prop: StackSprite = _stack(parent, prop_id, origin + Vector2(cx, cy) * float(tile), true, false, psc)
-			if sys == "railgun_mount" and cx < float(ShipLayout.grid_size(plan).x) * 0.5:
-				prop.set_yaw(180.0)
-		var icon_id: String = InGameArt.icon_for_system(sys)
-		var icon_pos: Vector2 = origin + Vector2(float(int(src3["x"])) + 0.35, float(int(src3["y"])) + 0.35) * float(tile)
-		var icon: StackSprite = _stack(parent, icon_id, icon_pos, false, false, sc * 0.7)
-		icon.z_index = 4
-	# Soft fill light so stacks read; the painted layer carries its own baked key light.
-	var fill: PointLight2D = PointLight2D.new()
-	fill.texture = _light_tex()
-	var mid_cell: Vector2i = box_min + Vector2i(box_cols, box_rows) / 2
-	fill.position = origin + InGameArt.cell_center(mid_cell, tile) + Vector2(-float(tile), -float(tile))
-	fill.color = Color(0.85, 0.9, 1.0)
-	fill.energy = 0.9
-	fill.texture_scale = 4.0
-	fill.range_item_cull_mask = 1 | InGameArt.UNIT_LIGHT_LAYER
-	parent.add_child(fill)
-	if is_enemy:
-		fill.color = Color(1.0, 0.8, 0.6)
-		fill.energy = 0.75
-
-## Largest scale (<= tile/32) at which a machine stack fits inside a room of `room_cells`,
-## and how far below the room centre its anchor sits so the whole visual box is centred.
-static func prop_fit(prop_id: String, room_cells: Vector2, tile: int) -> Dictionary:
-	var meta: Dictionary = StackSprite.sheet_meta(prop_id)
-	var sw: float = float(meta.get("slice_w", 32))
-	var sh: float = float(meta.get("slice_h", 32))
-	var stack_h: float = float(maxi(0, int(meta.get("slices", 1)) - 1)) * StackSprite.SLICE_GAP * float(meta.get("squash", StackSprite.DEFAULT_SQUASH))
-	var margin: float = maxf(2.0, float(tile) * 0.22)
-	var room_px: Vector2 = room_cells * float(tile) - Vector2(margin, margin) * 2.0
-	var sc: float = float(tile) / float(InGameArt.TILE)
-	sc = minf(sc, minf(room_px.x / sw, room_px.y / (sh + stack_h)))
-	sc = maxf(sc, 0.2)
-	return {"scale": sc, "lift": stack_h * sc * 0.5, "size": Vector2(sw, sh + stack_h) * sc}
+	_build_ship_iso(ship, area, parent, is_enemy)
 
 
 ## ISO-1: one painted slab-board image per panel; crew stay sprites on top. No stacks, no lights.
@@ -535,7 +414,7 @@ func _build_ship_iso(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: boo
 	var plan: Dictionary = _plan(ship)
 	var m: Dictionary = view_metrics(ship, area)
 	var idx: int = 0
-	for mv: Variant in ShipPainter.exterior_of(plan).get("modules", []):
+	for mv: Variant in ShipExterior.exterior_of(plan).get("modules", []):
 		if typeof(mv) != TYPE_DICTIONARY or str((mv as Dictionary).get("kind", "")) != "turret":
 			continue
 		var md: Dictionary = mv
@@ -737,10 +616,10 @@ func iso_room_quad(origin: Vector2, tw: int, src: Dictionary) -> PackedVector2Ar
 
 
 ## Room centres in screen space (arrow-key navigation follows the screen, so it is diagonal
-## on the plan in iso). Top-down: the placeholder layout centres, as before.
+## on the plan in iso). Placeholder: the flat layout centres, as before.
 func room_centers(ship: ShipState, is_enemy: bool) -> Dictionary:
 	var out: Dictionary = {}
-	if not iso or use_placeholder:
+	if use_placeholder:
 		var layout: Dictionary = _layout(ship, area_for(is_enemy))
 		for rid: String in layout.keys():
 			out[rid] = (layout[rid] as Rect2).get_center()
@@ -901,9 +780,7 @@ func paint_panel(ship: ShipState, area: Rect2, is_enemy: bool) -> Image:
 	var metrics: Dictionary = view_metrics(ship, area)
 	var origin: Vector2 = metrics["origin"]
 	var img_origin: Vector2i = Vector2i(int(origin.x - area.position.x), int(origin.y - area.position.y))
-	if iso:
-		return IsoShipPainter.paint(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy, _radiators_out(is_enemy))
-	return ShipPainter.paint(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy, _radiators_out(is_enemy))
+	return IsoShipPainter.paint(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy, _radiators_out(is_enemy))
 
 
 ## ISO-3b: the badge-only layer matching paint_panel (iso boards only).
@@ -913,25 +790,6 @@ func badge_panel(ship: ShipState, area: Rect2, is_enemy: bool) -> Image:
 	var origin: Vector2 = metrics["origin"]
 	var img_origin: Vector2i = Vector2i(int(origin.x - area.position.x), int(origin.y - area.position.y))
 	return IsoShipPainter.badge_layer(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy)
-
-
-func _light_tex() -> Texture2D:
-	if _light_cache == null:
-		_light_cache = load("res://art/stack/light_falloff.png") as Texture2D
-	return _light_cache
-
-
-func _stack(parent: Node2D, id: String, pos: Vector2, with_shadow: bool, occluder: bool, sc: float = 1.0) -> StackSprite:
-	var spr: StackSprite = StackSprite.new()
-	var squash: float = StackSprite.DEFAULT_SQUASH
-	var meta: Dictionary = StackSprite.sheet_meta(id)
-	if meta.has("squash"):
-		squash = float(meta["squash"])
-	spr.setup(id, occluder, with_shadow, squash)
-	spr.position = pos
-	spr.scale = Vector2(sc, sc)
-	parent.add_child(spr)
-	return spr
 
 
 func _sync_crew() -> void:
@@ -951,7 +809,6 @@ func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, parent: Node2
 	var metrics: Dictionary = view_metrics(ship, area)
 	var origin: Vector2 = metrics["origin"]
 	var tile: int = int(metrics["cell"])
-	var sc: float = float(tile) / float(InGameArt.TILE)
 	var st: Dictionary = crew.state_dict()
 	var members: Array = st.get("members", [])
 	var seen: Dictionary = {}
@@ -964,45 +821,7 @@ func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, parent: Node2
 		var room_id: String = str(md.get("room", ""))
 		var key: String = "%s:%s" % [side, cid]
 		seen[key] = true
-		if iso:
-			_sync_iso_crew(md, key, side, plan, origin, tile, parent, slot_in_room)
-			continue
-		var spr: CharacterSprite = _crew_nodes.get(key, null) as CharacterSprite
-		if spr == null:
-			var stale: Node = _crew_nodes.get(key, null) as Node
-			if stale != null and is_instance_valid(stale):
-				stale.queue_free()
-			spr = CharacterSprite.new()
-			spr.setup("soldier", true)
-			spr.scale = Vector2(1.0, 1.0)
-			spr.light_mask = InGameArt.UNIT_LIGHT_LAYER
-			spr.play("idle")
-			if side == "enemy":
-				spr.set_facing_yaw(270.0)
-			else:
-				spr.set_facing_yaw(90.0)
-			parent.add_child(spr)
-			_crew_nodes[key] = spr
-		spr.set_meta("room", room_id)
-		var src: Dictionary = _room_src(plan, room_id)
-		if src.is_empty():
-			continue
-		var n: int = int(slot_in_room.get(room_id, 0))
-		slot_in_room[room_id] = n + 1
-		if iso:
-			var slots: Array[Vector2i] = _iso_slots(src)
-			var cell: Vector2i = slots[n % slots.size()] if not slots.is_empty() else ShipLayout.rect(src).position
-			var isc: float = float(tile) / 32.0
-			spr.scale = Vector2(isc, isc)
-			# Prow is plan +x for the player (screen down-right), plan -x for the mirrored enemy.
-			spr.set_facing_yaw(315.0 if side == "enemy" else 135.0)
-			spr.position = (origin + Iso.cell_center(cell, tile)).floor() + Vector2(0.0, float(Iso.half_h(tile)) * 0.3)
-			continue
-		spr.scale = Vector2(sc, sc)
-		var fx: float = 0.28 + 0.22 * float(n % 3)
-		var fy: float = 0.70 + 0.12 * float(n / 3)
-		var pos: Vector2 = origin + Vector2(float(src["x"]) + float(src["w"]) * fx, float(src["y"]) + float(src["h"]) * fy) * float(tile)
-		spr.position = pos
+		_sync_iso_crew(md, key, side, plan, origin, tile, parent, slot_in_room)
 	var gone: Array[String] = []
 	for k: Variant in _crew_nodes.keys():
 		if str(k).begins_with(side + ":") and not seen.has(str(k)):
@@ -1094,16 +913,16 @@ func area_for(is_enemy: bool) -> Rect2:
 	return ShipHudLayout.ship_tile_area(is_enemy, iso_layout())
 
 
-## ISO-4: the iso boards use their own layout; placeholder and top-down keep A-08.
+## ISO-4: the iso boards use their own layout; `--placeholder` keeps A-08.
 func iso_layout() -> bool:
-	return iso and not use_placeholder
+	return not use_placeholder
 
 
 ## Area of the plan (in cells) a panel must show: the painted exterior (A-12, radiators counted
 ## fully deployed so the zoom never jumps) or, without one, all rooms plus a HULL_PAD-cell margin.
 func view_bounds(ship: ShipState) -> Rect2:
 	var plan: Dictionary = _plan(ship)
-	var ext_r: Rect2 = ShipPainter.exterior_bounds(plan)
+	var ext_r: Rect2 = ShipExterior.exterior_bounds(plan)
 	if ext_r.size != Vector2.ZERO:
 		return ext_r.grow(EXT_PAD)
 	var min_x: int = 99
@@ -1128,66 +947,20 @@ func view_bounds(ship: ShipState) -> Rect2:
 	return Rect2(min_x - HULL_PAD, min_y - HULL_PAD, max_x - min_x + 1 + 2 * HULL_PAD, max_y - min_y + 1 + 2 * HULL_PAD)
 
 
-func _fit_cell(b: Rect2, area: Rect2) -> int:
-	var fx: int = int(floorf(area.size.x / maxf(1.0, b.size.x)))
-	var fy: int = int(floorf(area.size.y / maxf(1.0, b.size.y)))
-	return clampi(mini(fx, fy), InGameArt.SHIP_CELL_MIN, InGameArt.SHIP_CELL_MAX)
-
-
-## Zoom-to-fit the whole ship into `area`. With `shared_cell`, both panels take the smaller fit.
+## Zoom-to-fit the whole ship into `area` (iso board metrics).
 func view_metrics(ship: ShipState, area: Rect2) -> Dictionary:
-	if iso:
-		return _iso_metrics(ship, area)
-	var b: Rect2 = view_bounds(ship)
-	var tile: int = _fit_cell(b, area)
-	if shared_cell and combat != null and combat.enemy != null and combat.player != null:
-		var other_enemy: bool = ship == combat.player
-		var other: ShipState = combat.enemy if other_enemy else combat.player
-		if other != ship:
-			tile = mini(tile, _fit_cell(view_bounds(other), area_for(other_enemy)))
-	var x: float = floorf(area.position.x + maxf(0.0, (area.size.x - b.size.x * float(tile)) * 0.5) - b.position.x * float(tile))
-	var y: float = floorf(area.position.y + maxf(0.0, (area.size.y - b.size.y * float(tile)) * 0.5) - b.position.y * float(tile))
-	var min_c: Vector2i = Vector2i(floori(b.position.x), floori(b.position.y))
-	var cols: int = ceili(b.end.x) - min_c.x
-	var rows: int = ceili(b.end.y) - min_c.y
-	return {"origin": Vector2(x, y), "cell": tile, "min_c": min_c, "cols": cols, "rows": rows, "bounds": b}
+	return _iso_metrics(ship, area)
 
 
-## ISO-1: tile width (`cell`, a multiple of 4) is the largest that fits; with `shared_cell` both
-## panels take the smaller fit so the size difference stays honest (A-12 rule 4 carried over).
+## ISO-1/ISO-4: each board takes the largest tile width (a multiple of 4) that fits its panel.
 func _iso_metrics(ship: ShipState, area: Rect2) -> Dictionary:
 	var plan: Dictionary = _plan(ship)
 	var avail: Vector2 = area.size - Vector2(4, 4)
 	var tw: int = IsoShipPainter.fit_tw(plan, avail)
 	# ISO-4: each iso board takes its own largest fit (player 28px, enemy 20px today).
-	if shared_cell and not iso_layout() and combat != null and combat.enemy != null and combat.player != null:
-		var other: ShipState = combat.enemy if ship == combat.player else combat.player
-		if other != ship:
-			tw = mini(tw, IsoShipPainter.fit_tw(_plan(other), avail))
 	var e: Rect2 = IsoShipPainter.extent(plan, tw)
 	var origin: Vector2 = (area.position + (area.size - e.size) * 0.5 - e.position).floor()
 	return {"origin": origin, "cell": tw, "tw": tw, "th": tw / 2, "iso": true, "extent": e, "bounds": view_bounds(ship)}
-
-
-func _door_cells(plan: Dictionary) -> Dictionary:
-	var edges: Dictionary = {}
-	for rv: Variant in plan.get("rooms", []):
-		if typeof(rv) != TYPE_DICTIONARY:
-			continue
-		var room: Dictionary = rv
-		var rid: String = str(room.get("id", ""))
-		for other: String in room.get("links", []):
-			var anchor: Dictionary = ShipLayout.link_anchor(plan, rid, other)
-			if anchor.is_empty():
-				continue
-			var a: Vector2i = anchor.get("a_cell", Vector2i.ZERO)
-			var b: Vector2i = anchor.get("b_cell", Vector2i.ZERO)
-			edges[_edge_key(a, b)] = true
-	return edges
-
-
-func _edge_key(a: Vector2i, b: Vector2i) -> String:
-	return "%d,%d:%d,%d" % [a.x, a.y, b.x, b.y]
 
 
 func _has_arg(flag: String) -> bool:

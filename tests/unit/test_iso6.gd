@@ -244,11 +244,6 @@ func test_iso_board_gets_the_iso_hud_and_other_views_keep_a04() -> void:
 	assert_true(hud.visible)
 	assert_false(s._unit_panel.visible)
 	assert_false(s._top_bar.visible)
-	_map(s).iso = false
-	s.refresh()
-	assert_false(hud.visible)
-	assert_true(s._unit_panel.visible)
-	_map(s).iso = true
 	_map(s).use_placeholder = true
 	s.refresh()
 	assert_false(hud.visible, "--placeholder keeps the A-04 HUD")

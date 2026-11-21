@@ -70,7 +70,7 @@ func test_every_cqb_action_has_keyboard_and_gamepad() -> void:
 
 func test_pad_only_move_shoot_and_end_turn() -> void:
 	var s: Control = _duel()
-	s.get_node("%MapView").iso = false  # ISO-5: plan-axis d-pad steps (iso steps: test_iso5)
+	s.get_node("%MapView").use_placeholder = true  # plan-axis d-pad steps (iso steps: test_iso5)
 	var cap: CqbUnit = s.battle.unit("cap")
 	var start: Vector2i = cap.cell
 	# Cursor starts on the captain; walk it two cells toward the thug at (5, 2), confirm to move.
