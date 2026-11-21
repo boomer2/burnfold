@@ -395,8 +395,11 @@ func _build_ship(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: bool) -
 	# The painted layer carries baked light (key, occlusion, system glows); scene lights skip it.
 	painted.light_mask = PAINT_LIGHT_LAYER
 	parent.add_child(painted)
+	# FTL-1: ships with an exterior get the flat look; doors, machines and system glyphs
+	# are painted into the panel image, so no door / machine / icon stacks are placed.
+	var flat: bool = not ShipPainter.exterior_of(plan).is_empty()
 	# Walls and hull edges are painted (A-10); only the 1-cell door stacks remain.
-	var door_cells: Dictionary = _door_cells(plan)
+	var door_cells: Dictionary = {} if flat else _door_cells(plan)
 	for c2: Variant in occupied.keys():
 		var cell2: Vector2i = c2
 		for dir: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
@@ -409,7 +412,7 @@ func _build_ship(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: bool) -
 	# Dedicated room machines + 32px system-icon stacks.
 	for rid3: String in ship.rooms.keys():
 		var src3: Dictionary = _room_src(plan, rid3)
-		if src3.is_empty():
+		if src3.is_empty() or flat:
 			continue
 		var sys: String = str(ship.rooms[rid3].get("system", ""))
 		var prop_id: String = InGameArt.prop_for_system(sys)

@@ -55,8 +55,9 @@ func test_ship_view_uses_painted_layer_not_wall_stacks() -> void:
 	assert_false(ids.has("hull_edge"), "hull edges are painted")
 	assert_false(ids.has("hull_fill"), "no flat hull_fill ghosts")
 	assert_false(ids.has("floor_base") or ids.has("floor_plate") or ids.has("floor_wear"), "floors are painted")
-	assert_true(ids.has("door_closed_1"), "1-cell door stacks stay")
-	assert_true(ids.has("prop_life"), "machine stacks stay")
+	# FTL-1: doors, machines and glyphs are painted for ships with an exterior.
+	assert_false(ids.has("door_closed_1"), "door bars are painted")
+	assert_false(ids.has("prop_life"), "machines are painted")
 	assert_false(ids.has("hatch_open"), "A-11: no hatches on a one-deck ship")
 	# Reticles / pips draw above the opaque painted ship.
 	var host: Control = map.get_node("ViewportHost") as Control

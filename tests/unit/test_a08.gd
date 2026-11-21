@@ -52,7 +52,7 @@ func test_both_ships_use_equal_panels_and_whole_ship_zoom() -> void:
 	assert_false(ids.has("hatch_open"), "A-11: no hatches on a one-deck ship")
 	# A-10: convex corners are painted chamfers; the hull_corner stack is no longer placed.
 	assert_not_null(map._player_world.get_node_or_null("Painted"), "painted hull with chamfered corners")
-	assert_true(ids.has("prop_pdc") or ids.has("prop_bridge"))
+	assert_false(ids.has("prop_pdc") or ids.has("prop_bridge"), "FTL-1: machines are painted, not stacked")
 
 
 func test_chrome_and_hidden_labels_stay_bound() -> void:

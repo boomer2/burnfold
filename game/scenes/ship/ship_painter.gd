@@ -50,7 +50,10 @@ static func paint(plan: Dictionary, tile: int, origin: Vector2i, size: Vector2i,
 	var p: _Canvas = _Canvas.new(size)
 	var ctx: Dictionary = _context(plan)
 	_paint_hull(p, plan, ctx, tile, origin, is_enemy, radiators_deployed)
-	_paint_rooms(p, plan, ctx, tile, origin, is_enemy)
+	if exterior_of(plan).is_empty():
+		_paint_rooms(p, plan, ctx, tile, origin, is_enemy)
+	else:
+		_paint_rooms_flat(p, plan, ctx, tile, origin, is_enemy)
 	var img: Image = p.to_image()
 	_cache[key] = img
 	return img
@@ -179,10 +182,12 @@ static func _paint_hull(p: _Canvas, plan: Dictionary, ctx: Dictionary, tile: int
 	var plate_h: int = maxi(8, tile)
 	var tints: Array[Dictionary] = _ext_tints(ext, tile, o) if has_ext else ([] as Array[Dictionary])
 	var ext_livery: Color = Color.html(str(ext.get("livery", "#969696"))) if has_ext else Color8(150, 150, 150)
+	if has_ext:
+		_soft_plating(p, mask, tile, o, is_enemy, tints, ext_livery)
 	for y3: int in p.h:
 		for x3: int in p.w:
 			var m: int = mask[y3 * p.w + x3]
-			if m == 0 or (has_ext and m > 2):
+			if m == 0 or has_ext:
 				continue
 			var lx3: int = x3 - o.x
 			var ly3: int = y3 - o.y
@@ -287,8 +292,8 @@ static func _paint_hull(p: _Canvas, plan: Dictionary, ctx: Dictionary, tile: int
 				if touch:
 					p.put(x6, y6, OUTLINE)
 				continue
-			if has_ext and m6 > 2:
-				continue  # modules carry their own volume shading
+			if has_ext:
+				continue  # soft plating and modules carry their own rim / volume shading
 			var up: bool = _mget(p, mask, x6, y6 - 1) == 0
 			var left: bool = _mget(p, mask, x6 - 1, y6) == 0
 			var down: bool = _mget(p, mask, x6, y6 + 1) == 0
@@ -777,9 +782,9 @@ static func _ext_tint(tints: Array[Dictionary], livery: Color, c: Color, x: int,
 				out = out.darkened(0.1)
 				var sl: int = posmod(lx * 2 + ly, maxi(8, tile))
 				if sl == 0:
-					out = out.darkened(0.35)
+					out = out.darkened(0.16)
 				elif sl == 1:
-					out = out.lightened(0.12)
+					out = out.lightened(0.06)
 			"patch":
 				var tone: Color = Color8(112, 66, 44)
 				match str(t["tone"]):
@@ -887,7 +892,7 @@ static func _ext_paint(p: _Canvas, mask: PackedByteArray, ext: Dictionary, tile:
 					elif l % seg == 0:
 						col = Color8(22, 22, 26)  # container joint
 					elif l % 2 == 0:
-						col = col.darkened(0.14)  # corrugation
+						col = col.darkened(0.06)  # corrugation (soft, FTL-1)
 					if (idx + pi) % 2 == 0 and absf(t - 0.66) < 0.07 and l >= 2 and l < ln - 2 and l % seg != 0:
 						col = Color8(220, 214, 196) if (idx % 3) != 1 else Color8(212, 168, 42)  # stencil stripe
 				else:
@@ -969,6 +974,232 @@ static func _ext_paint(p: _Canvas, mask: PackedByteArray, ext: Dictionary, tile:
 				elif (x6 - r6.position.x) == r6.size.x / 2:
 					col6 = Color8(40, 40, 44)  # strap
 				p.put(x6, y6, col6)
+
+
+# ------------------------------------------------------- FTL-1 flat look ----
+# FTL-1 (2026-11-21): ships with an `exterior` get the softer painted hull and flat rooms:
+# light deck paint, dark bulkheads, amber door bars, a wall console and a stencilled system
+# glyph on the floor. Glyphs, colours and frames are Burnfold's own (9x9 stencil set).
+
+const FLOOR_P: Color = Color8(188, 192, 192)
+const FLOOR_E: Color = Color8(178, 172, 162)
+const WALL_INK: Color = Color8(38, 41, 48)
+const DOOR_BAR: Color = Color8(226, 136, 48)
+const DOOR_EDGE: Color = Color8(104, 56, 22)
+const STENCIL_P: Color = Color8(100, 108, 118)
+const STENCIL_E: Color = Color8(116, 100, 84)
+## Burnfold system glyphs, 9x9, '#' = paint. Stencil look: open shapes, no fills.
+const GLYPHS: Dictionary = {
+	"bridge": ["....#....", "...###...", "..##.##..", ".##...##.", "##..#..##", "...###...", "..#####..", ".........", "#########"],
+	"railgun_mount": ["#########", ".........", ".####....", ".######..", ".#######.", ".######..", ".####....", ".........", "#########"],
+	"pdc": ["...#.#...", "...#.#...", "...#.#...", "..#####..", ".#######.", ".##...##.", ".#######.", "#########", "........."],
+	"reactor": ["..#####..", ".#.....#.", "#..###..#", "#.#####.#", "#.##.##.#", "#.#####.#", "#..###..#", ".#.....#.", "..#####.."],
+	"main_drive": ["#...#....", ".#...#...", "..#...#..", "...#...#.", "....#...#", "...#...#.", "..#...#..", ".#...#...", "#...#...."],
+	"radiators": ["#.#.#.#.#", "#.#.#.#.#", "#########", "#.#.#.#.#", "#.#.#.#.#", "#########", "#.#.#.#.#", "#.#.#.#.#", "........."],
+	"fold_drive": ["....#....", "...#.#...", "..#...#..", ".#..#..#.", "#..###..#", ".#..#..#.", "..#...#..", "...#.#...", "....#...."],
+	"escape_pod": ["...###...", "..#...#..", ".#.....#.", ".#.###.#.", ".#.###.#.", ".#.....#.", ".#######.", "..#...#..", ".##...##."],
+	"brig": ["#########", "#.#.#.#.#", "#.#.#.#.#", "#.#.#.#.#", "#.#.#.#.#", "#.#.#.#.#", "#.#.#.#.#", "#.#.#.#.#", "#########"],
+	"life_support": ["...##....", "....##...", "#...##...", "##.###..#", ".#######.", "#..###.##", "...##...#", "...##....", "....##..."],
+}
+
+
+## Glyph scale for a cell size: 1 at 16-27px cells, 2 from 28px.
+static func glyph_scale(tile: int) -> int:
+	return maxi(1, tile / 14)
+
+
+## Stamp a system glyph centred on `c` (stencil + 1px lit emboss below-right).
+static func _stamp_glyph(p: _Canvas, sys: String, c: Vector2i, s: int, ink: Color, lit: Color) -> void:
+	var rows: Variant = GLYPHS.get(sys, null)
+	if rows == null:
+		return
+	var g: Array = rows
+	var x0: int = c.x - (9 * s) / 2
+	var y0: int = c.y - (9 * s) / 2
+	for pass_i: int in 2:
+		for j: int in 9:
+			var row: String = g[j]
+			for i: int in 9:
+				if row[i] != "#":
+					continue
+				for dy: int in s:
+					for dx: int in s:
+						var x: int = x0 + i * s + dx
+						var y: int = y0 + j * s + dy
+						if pass_i == 0:
+							p.put(x + 1, y + 1, lit)
+						else:
+							p.put(x, y, ink)
+
+
+## Soft painted plating for exterior hulls: one top-lit gradient over the whole hull,
+## large staggered plates with soft seams, a few inset panels, soft lit/shaded rims.
+static func _soft_plating(p: _Canvas, mask: PackedByteArray, tile: int, o: Vector2i, is_enemy: bool, tints: Array[Dictionary], livery: Color) -> void:
+	var hi: Color = Color8(166, 174, 182) if not is_enemy else Color8(160, 148, 132)
+	var lo: Color = Color8(66, 74, 86) if not is_enemy else Color8(72, 62, 54)
+	var y0: int = p.h
+	var y1: int = -1
+	for y: int in p.h:
+		for x: int in p.w:
+			var m0: int = mask[y * p.w + x]
+			if m0 == 1 or m0 == 2:
+				y0 = mini(y0, y)
+				y1 = maxi(y1, y)
+	var plate_w: int = maxi(12, tile * 2)
+	var plate_h: int = maxi(8, tile)
+	for y2: int in range(maxi(0, y0), y1 + 1):
+		var t: float = float(y2 - y0) / float(maxi(1, y1 - y0))
+		var row_c: Color = hi.lerp(lo, t).lightened(0.16 * exp(-pow((t - 0.22) / 0.16, 2.0)))
+		for x2: int in p.w:
+			var m: int = mask[y2 * p.w + x2]
+			if m != 1 and m != 2:
+				continue
+			var lx: int = x2 - o.x
+			var ly: int = y2 - o.y
+			var row: int = int(floor(float(ly) / float(plate_h)))
+			var stagger: int = (plate_w / 2) if (row & 1) == 1 else 0
+			var col: int = int(floor(float(lx + stagger) / float(plate_w)))
+			var px: int = posmod(lx + stagger, plate_w)
+			var py: int = posmod(ly, plate_h)
+			var hsh: int = _hash(col, row, 7 if is_enemy else 3)
+			var c: Color = row_c * (0.97 + float(hsh % 5) / 80.0)
+			c.a = 1.0
+			if px == 0 or py == 0:
+				c = c.darkened(0.14)
+			elif px == 1 or py == 1:
+				c = c.lightened(0.05)
+			elif hsh % 7 == 0 and px >= 3 and px < plate_w - 3 and py >= 3 and py < plate_h - 3:
+				c = c.darkened(0.07)  # inset panel
+			for k: int in range(1, 4):
+				if _mget(p, mask, x2, y2 - k) == 0:
+					c = c.lightened(0.24 * float(4 - k) / 3.0)
+					break
+			for k2: int in range(1, 5):
+				if _mget(p, mask, x2, y2 + k2) == 0:
+					c = c.darkened(0.34 * float(5 - k2) / 4.0)
+					break
+			if _mget(p, mask, x2 - 1, y2) == 0:
+				c = c.lightened(0.1)
+			elif _mget(p, mask, x2 + 1, y2) == 0:
+				c = c.darkened(0.18)
+			c = _ext_tint(tints, livery, c, x2, y2, o, tile, is_enemy, px, py)
+			p.put(x2, y2, c)
+
+
+static func _paint_rooms_flat(p: _Canvas, plan: Dictionary, ctx: Dictionary, tile: int, o: Vector2i, is_enemy: bool) -> void:
+	var floor_c: Color = FLOOR_E if is_enemy else FLOOR_P
+	var ink: Color = STENCIL_E if is_enemy else STENCIL_P
+	var s: int = glyph_scale(tile)
+	for rv: Variant in plan.get("rooms", []):
+		if typeof(rv) != TYPE_DICTIONARY:
+			continue
+		var room: Dictionary = rv
+		var cr: Rect2i = ShipLayout.rect(room)
+		var r: Rect2i = Rect2i(o + cr.position * tile, cr.size * tile)
+		var sys: String = str(room.get("system", ""))
+		var acc: Color = ACCENT.get(sys, Color8(160, 170, 180))
+		for y: int in range(r.position.y, r.end.y):
+			for x: int in range(r.position.x, r.end.x):
+				var c: Color = floor_c
+				var lx: int = posmod(x - o.x, tile)
+				var ly: int = posmod(y - o.y, tile)
+				if lx == 0 or ly == 0:
+					c = floor_c.darkened(0.09)  # deck plate seam
+				var dy: int = y - r.position.y
+				var dx: int = x - r.position.x
+				if dy < 3:
+					c = c.darkened(0.1 * float(3 - dy) / 3.0)  # bulkhead shadow
+				if dx < 2:
+					c = c.darkened(0.06 * float(2 - dx) / 2.0)
+				p.put(x, y, c)
+		# Wall console (top wall), with the system's signal colour on its screen strip.
+		var th: int = maxi(2, tile / 8)
+		var cw: int = mini(r.size.x - th * 2 - 4, tile + tile / 2)
+		var ch: int = maxi(3, tile / 4)
+		var cx0: int = r.position.x + (r.size.x - cw) / 2
+		var cy0: int = r.position.y + th / 2 + 1
+		for y2: int in range(cy0, cy0 + ch):
+			for x2: int in range(cx0, cx0 + cw):
+				var cc: Color = Color8(76, 82, 92)
+				if y2 == cy0:
+					cc = Color8(112, 120, 130)
+				elif y2 == cy0 + ch - 1:
+					cc = Color8(46, 50, 58)
+				elif y2 == cy0 + 1 and x2 > cx0 and x2 < cx0 + cw - 1:
+					cc = acc
+				p.put(x2, y2, cc)
+		var gc: Vector2i = r.get_center() + Vector2i(0, ch / 2 + 1)
+		_stamp_glyph(p, sys, gc, s, ink, floor_c.lightened(0.28))
+	_paint_walls_flat(p, plan, ctx, tile, o)
+
+
+## Flat dark bulkheads centred on every room edge; door edges get an amber door bar.
+static func _paint_walls_flat(p: _Canvas, plan: Dictionary, ctx: Dictionary, tile: int, o: Vector2i) -> void:
+	var room_at_cell: Dictionary = ctx["room_at"]
+	var doors: Dictionary = door_edges(plan)
+	var t_in: int = maxi(2, tile / 8)
+	var t_out: int = maxi(3, tile / 6)
+	var bars: Array[Rect2i] = []
+	for c: Variant in room_at_cell.keys():
+		var cell: Vector2i = c
+		var rid0: String = str((room_at_cell[cell] as Dictionary).get("id", ""))
+		for dir: Vector2i in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+			var n: Vector2i = cell + dir
+			var nroom: Dictionary = room_at_cell.get(n, {})
+			if not nroom.is_empty() and str(nroom.get("id", "")) == rid0:
+				continue
+			var outer: bool = nroom.is_empty()
+			if not outer and (cell.x > n.x or cell.y > n.y):
+				continue
+			var th: int = t_out if outer else t_in
+			var x0: int = o.x + cell.x * tile
+			var y0: int = o.y + cell.y * tile
+			var r: Rect2i
+			if dir.y != 0:
+				var ey: int = y0 + (tile if dir.y > 0 else 0)
+				r = Rect2i(x0 - th / 2, ey - th / 2, tile + th, th)
+			else:
+				var ex: int = x0 + (tile if dir.x > 0 else 0)
+				r = Rect2i(ex - th / 2, y0 - th / 2, th, tile + th)
+			for y: int in range(r.position.y, r.end.y):
+				for x: int in range(r.position.x, r.end.x):
+					p.put(x, y, WALL_INK)
+			if doors.has("%d,%d:%d,%d" % [cell.x, cell.y, n.x, n.y]):
+				var inset: int = maxi(3, tile / 5)
+				var bt: int = th + 2
+				if dir.y != 0:
+					bars.append(Rect2i(x0 + inset, r.get_center().y - bt / 2, tile - inset * 2, bt))
+				else:
+					bars.append(Rect2i(r.get_center().x - bt / 2, y0 + inset, bt, tile - inset * 2))
+	for b: Rect2i in bars:
+		var horiz: bool = b.size.x > b.size.y
+		for y2: int in range(b.position.y, b.end.y):
+			for x2: int in range(b.position.x, b.end.x):
+				var edge: bool = x2 == b.position.x or y2 == b.position.y or x2 == b.end.x - 1 or y2 == b.end.y - 1
+				var mid: bool = (x2 == b.get_center().x) if horiz else (y2 == b.get_center().y)
+				var cc: Color = DOOR_BAR
+				if edge or mid:
+					cc = DOOR_EDGE
+				elif (y2 == b.position.y + 1) if horiz else (x2 == b.position.x + 1):
+					cc = DOOR_BAR.lightened(0.25)
+				p.put(x2, y2, cc)
+
+
+## Linked-room door edges as "ax,ay:bx,by" keys (both directions).
+static func door_edges(plan: Dictionary) -> Dictionary:
+	var doors: Dictionary = {}
+	for rv: Variant in plan.get("rooms", []):
+		if typeof(rv) != TYPE_DICTIONARY:
+			continue
+		var rid: String = str((rv as Dictionary).get("id", ""))
+		for other: Variant in (rv as Dictionary).get("links", []):
+			var anchor: Dictionary = ShipLayout.link_anchor(plan, rid, str(other))
+			if not anchor.is_empty():
+				var a: Vector2i = anchor.get("a_cell", Vector2i.ZERO)
+				var b: Vector2i = anchor.get("b_cell", Vector2i.ZERO)
+				doors["%d,%d:%d,%d" % [a.x, a.y, b.x, b.y]] = true
+				doors["%d,%d:%d,%d" % [b.x, b.y, a.x, a.y]] = true
+	return doors
 
 
 # --------------------------------------------------------------- rooms ----

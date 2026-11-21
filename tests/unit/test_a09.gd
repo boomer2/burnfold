@@ -151,7 +151,8 @@ func test_ship_map_builds_a_floor_plan_from_a05_data() -> void:
 	assert_false(map.use_placeholder)
 	map._rebuild()
 	assert_not_null(map._world)
-	assert_gt(map._player_world.get_child_count(), 8)
+	# FTL-1: doors/machines/glyphs are painted, so only the painted panel + crew remain as children.
+	assert_gt(map._player_world.get_child_count(), 2)
 	# Click the player bridge (sparrow bridge is at (10,2) 4x3 on the single deck).
 	var metrics: Dictionary = map.view_metrics(screen.combat.player, map.area_for(false))
 	var origin: Vector2 = metrics["origin"]

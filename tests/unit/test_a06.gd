@@ -66,17 +66,18 @@ func test_ship_view_uses_a06_pieces_and_zooms_to_fit() -> void:
 	_collect_sheets(map._player_world, ids)
 	assert_false(ids.has("hatch_open") or ids.has("hatch_closed"), "A-11: a one-deck ship has no hatches")
 	assert_false(ids.has("floor_hazard"), "no hazard-stand-in hatches")
-	assert_true(ids.has("prop_bridge"), "bridge machine")
+	# FTL-1: machines, doors and system glyphs are painted into the panel (no stacks).
+	assert_false(ids.has("prop_bridge"), "FTL-1: bridge machine is painted, not stacked")
 	# A-10: the hull silhouette is the painted layer (hull_edge/hull_fill stacks retired on the ship).
 	assert_not_null(map._player_world.get_node_or_null("Painted"), "hull silhouette")
-	assert_true(ids.has("icon_bridge"), "32px system icon")
+	assert_false(ids.has("icon_bridge"), "FTL-1: system glyph is painted on the floor")
 	var origin: Vector2 = metrics["origin"]
 	var hit: Dictionary = map.room_at(origin + InGameArt.cell_center(Vector2i(11, 3), tile))
 	assert_eq(str(hit.get("ship", "")), "player")
 	assert_eq(str(hit.get("room", "")), "bridge")
-	assert_true(ids.has("door_closed_1") or ids.has("door_open_1"), "1-cell doors between linked rooms")
+	assert_false(ids.has("door_closed_1") or ids.has("door_open_1"), "FTL-1: door bars are painted")
 	assert_false(ids.has("door_closed"), "2-cell doors should not be used on the ship")
-	assert_true(ids.has("prop_life"), "life-support machine on the same single deck")
+	assert_false(ids.has("prop_life"), "FTL-1: no machine stacks on the ship view")
 
 
 func test_cqb_uses_one_cell_doors_and_bridge_prop() -> void:
