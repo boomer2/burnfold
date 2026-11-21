@@ -1,6 +1,7 @@
 extends Control
 ## M2-09 / A-08 ship-combat screen. Mutates combat only through ShipCombat.apply (T1).
 ##   --seed=N  --locale=ko  --screenshot=/abs/path.png  --screenshot-scale=N --screenshot-window
+##   --cursor=room --aim=room   view-only deck/room for shots
 ##   --demo-battle  --screenshot-ticks=N   mid-battle snapshot (visual only; sim numbers unchanged for play)
 
 const ACTIONS: Array[String] = [
@@ -27,6 +28,7 @@ var _log: Label
 var _prompt: Label
 var _paused_badge: Label
 var _ship_hud: ShipHud
+var _backdrop: ShipBackdrop
 
 
 func _ready() -> void:
@@ -47,6 +49,13 @@ func _ready() -> void:
 		if _arg("--screenshot-ticks=") != "":
 			ticks = maxi(0, _arg("--screenshot-ticks=").to_int())
 		prepare_demo_battle(ticks)
+	# Screenshot-only view flags (A-10): which room/deck each panel shows.
+	if combat != null and _arg("--cursor=") != "" and combat.player.rooms.has(_arg("--cursor=")):
+		player_cursor = _arg("--cursor=")
+		refresh()
+	if combat != null and combat.enemy != null and _arg("--aim=") != "" and combat.enemy.rooms.has(_arg("--aim=")):
+		aim_cursor = _arg("--aim=")
+		refresh()
 	var shot: String = _arg("--screenshot=")
 	if shot != "":
 		live = false
@@ -84,6 +93,8 @@ func _build() -> void:
 	bg.color = Color(0.04, 0.05, 0.07)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
+	_backdrop = ShipBackdrop.new()
+	add_child(_backdrop)
 	_map = ShipMapView.new()
 	_map.set_anchors_preset(PRESET_FULL_RECT)
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE

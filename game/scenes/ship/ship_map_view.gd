@@ -31,6 +31,13 @@ var _enemy_world: Node2D
 var _crew_nodes: Dictionary = {}  # "player:id" / "enemy:id" -> CharacterSprite
 var _built_key: String = ""
 var _built: bool = false
+var _light_cache: Texture2D
+var _prewarm: Array = []
+
+## Painted hull/floor layer: lit only by the coloured system glows, not the white fill.
+const PAINT_LIGHT_LAYER: int = 4
+## Cells of hull around the current deck in zoom-to-fit (A-10: 2 so prow/engines show).
+const HULL_PAD: int = 2
 
 
 func _ready() -> void:
@@ -79,6 +86,7 @@ func _process(_delta: float) -> void:
 	if key != _built_key:
 		_rebuild()
 	_sync_crew()
+	_prewarm_step()
 	queue_redraw()
 
 
@@ -296,6 +304,8 @@ func _ensure_world() -> void:
 	host.offset_bottom = 0.0
 	host.stretch = true
 	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# A-10: the painted ship is opaque, so pips / reticles (this Control's _draw) go on top.
+	host.show_behind_parent = true
 	host.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(host)
 	_viewport = SubViewport.new()
@@ -340,6 +350,13 @@ func _rebuild() -> void:
 	_sync_crew()
 	_built_key = _build_key()
 	_built = true
+	_prewarm.clear()
+	for pair: Array in [[false, combat.player], [true, combat.enemy]]:
+		var s: ShipState = pair[1]
+		if s == null:
+			continue
+		for d: int in ShipLayout.decks(_plan(s)):
+			_prewarm.append([pair[0], d])
 
 
 func _clear_world(node: Node2D) -> void:
@@ -361,7 +378,6 @@ func _build_ship(ship: ShipState, area: Rect2, cursor: String, parent: Node2D, i
 	parent.position = Vector2.ZERO
 	var occupied: Dictionary = {}
 	var room_of: Dictionary = {}
-	var other: Dictionary = {}
 	for rid: String in ship.rooms.keys():
 		var src: Dictionary = _room_src(plan, rid)
 		if src.is_empty():
@@ -374,68 +390,38 @@ func _build_ship(ship: ShipState, area: Rect2, cursor: String, parent: Node2D, i
 				if on:
 					occupied[c] = true
 					room_of[c] = rid
-				else:
-					other[c] = true
-	# Other-deck silhouette only where it overlaps the current-deck padded box.
 	var box_min: Vector2i = metrics["min_c"]
 	var box_cols: int = int(metrics["cols"])
 	var box_rows: int = int(metrics["rows"])
-	for c0: Variant in other.keys():
-		if occupied.has(c0):
-			continue
-		var cell0: Vector2i = c0
-		if not _in_metrics_box(cell0, box_min, box_cols, box_rows):
-			continue
-		var sil: StackSprite = _stack(parent, "hull_fill", origin + InGameArt.cell_center(cell0, tile), false, false, sc)
-		sil.modulate = Color(1.0, 1.0, 1.0, 0.32)
-		sil.z_index = -3
-	# 1-cell hull margin around this deck, with L-corners on convex tips.
-	var hull: Dictionary = _hull_ring(occupied)
-	for c1: Variant in hull.keys():
-		var cell1: Vector2i = c1
-		var fill_h: StackSprite = _stack(parent, "hull_fill", origin + InGameArt.cell_center(cell1, tile), false, false, sc)
-		fill_h.z_index = -2
-		var corner_yaw: int = _hull_corner_yaw(cell1, occupied)
-		if corner_yaw >= 0:
-			var corner: StackSprite = _stack(parent, "hull_corner", origin + InGameArt.cell_center(cell1, tile), false, false, sc)
-			corner.set_yaw(float(corner_yaw))
-			corner.z_index = -1
-	# Floors + hatches
+	# A-10: painted hull exterior + current-deck floors (one screen-res image per panel).
+	# Replaces the flat other-deck ghosts, the hull_fill ring and the floor stacks.
+	var img: Image = paint_panel(ship, area, deck, is_enemy)
+	var painted: Sprite2D = Sprite2D.new()
+	painted.name = "Painted"
+	painted.centered = false
+	painted.texture = ImageTexture.create_from_image(img)
+	painted.position = area.position
+	painted.z_index = -10
+	# The painted layer carries baked light (key, occlusion, system glows); scene lights skip it.
+	painted.light_mask = PAINT_LIGHT_LAYER
+	parent.add_child(painted)
+	# Hatches stay stacks; floors are painted.
 	for c: Variant in occupied.keys():
 		var cell: Vector2i = c
-		var pos: Vector2 = origin + InGameArt.cell_center(cell, tile)
-		var hatch: bool = _is_hatch_cell(plan, room_of[cell], cell)
-		if hatch:
-			var hat: StackSprite = _stack(parent, "hatch_open", pos, false, false, sc)
+		if _is_hatch_cell(plan, room_of[cell], cell):
+			var hat: StackSprite = _stack(parent, "hatch_open", origin + InGameArt.cell_center(cell, tile), false, false, sc)
 			hat.z_index = -1
-		else:
-			var fid: String = InGameArt.floor_id(cell, false)
-			var floor: StackSprite = _stack(parent, fid, pos, false, false, sc)
-			floor.set_yaw(InGameArt.floor_yaw(cell))
-			floor.z_index = -1
-	# Perimeter: interior walls / 1-cell doors / hull edges
+	# Walls and hull edges are painted (A-10); only the 1-cell door stacks remain.
 	var door_cells: Dictionary = _door_cells(plan, deck)
 	for c2: Variant in occupied.keys():
 		var cell2: Vector2i = c2
-		var rid2: String = str(room_of[cell2])
-		for dir: Vector2i in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+		for dir: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
 			var n: Vector2i = cell2 + dir
-			var same: bool = occupied.has(n) and str(room_of.get(n, "")) == rid2
-			if same:
+			if not (door_cells.has(_edge_key(cell2, n)) or door_cells.has(_edge_key(n, cell2))):
 				continue
 			var mid: Vector2 = origin + InGameArt.cell_center(cell2, tile) + Vector2(dir) * float(tile) * 0.5
-			var is_door: bool = door_cells.has(_edge_key(cell2, n)) or door_cells.has(_edge_key(n, cell2))
-			var yaw: float = 0.0 if dir.y != 0 else 90.0
-			if is_door:
-				if _edge_key(cell2, n) < _edge_key(n, cell2):
-					var door: StackSprite = _stack(parent, InGameArt.door_sheet(false, true), mid, false, true, sc)
-					door.set_yaw(yaw)
-			elif occupied.has(n):
-				var wall: StackSprite = _stack(parent, "wall_straight", mid, false, true, sc)
-				wall.set_yaw(yaw)
-			else:
-				var hull_w: StackSprite = _stack(parent, "hull_edge", mid, false, true, sc)
-				hull_w.set_yaw(yaw)
+			var door: StackSprite = _stack(parent, InGameArt.door_sheet(false, true), mid, false, true, sc)
+			door.set_yaw(0.0 if dir.y != 0 else 90.0)
 	# Dedicated room machines + 32px system-icon stacks.
 	for rid3: String in ship.rooms.keys():
 		if int(ship.rooms[rid3].get("deck", 0)) != deck:
@@ -455,19 +441,44 @@ func _build_ship(ship: ShipState, area: Rect2, cursor: String, parent: Node2D, i
 		var icon_pos: Vector2 = origin + Vector2(float(int(src3["x"])) + 0.35, float(int(src3["y"])) + 0.35) * float(tile)
 		var icon: StackSprite = _stack(parent, icon_id, icon_pos, false, false, sc * 0.7)
 		icon.z_index = 4
-	# Soft fill light so stacks read on the dark SubViewport.
+	# Soft fill light so stacks read; the painted layer carries its own baked key light.
 	var fill: PointLight2D = PointLight2D.new()
-	fill.texture = load("res://art/stack/light_falloff.png") as Texture2D
+	fill.texture = _light_tex()
 	var mid_cell: Vector2i = box_min + Vector2i(box_cols, box_rows) / 2
-	fill.position = origin + InGameArt.cell_center(mid_cell, tile)
+	fill.position = origin + InGameArt.cell_center(mid_cell, tile) + Vector2(-float(tile), -float(tile))
 	fill.color = Color(0.85, 0.9, 1.0)
-	fill.energy = 1.15
+	fill.energy = 0.9
 	fill.texture_scale = 4.0
 	fill.range_item_cull_mask = 1 | InGameArt.UNIT_LIGHT_LAYER
 	parent.add_child(fill)
 	if is_enemy:
-		fill.color = Color(1.0, 0.75, 0.5)
-		fill.energy = 0.95
+		fill.color = Color(1.0, 0.8, 0.6)
+		fill.energy = 0.75
+
+## The painted hull + floor image for one panel/deck (cached in ShipPainter).
+func paint_panel(ship: ShipState, area: Rect2, deck: int, is_enemy: bool) -> Image:
+	var plan: Dictionary = _plan(ship)
+	var metrics: Dictionary = deck_metrics(ship, area, deck)
+	var origin: Vector2 = metrics["origin"]
+	var img_origin: Vector2i = Vector2i(int(origin.x - area.position.x), int(origin.y - area.position.y))
+	return ShipPainter.paint(plan, deck, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy)
+
+
+## Paint the other decks one per frame after a build so deck switches don't hitch.
+func _prewarm_step() -> void:
+	if _prewarm.is_empty() or combat == null:
+		return
+	var job: Array = _prewarm.pop_front()
+	var enemy: bool = bool(job[0])
+	var ship: ShipState = combat.enemy if enemy else combat.player
+	if ship != null:
+		paint_panel(ship, area_for(enemy), int(job[1]), enemy)
+
+
+func _light_tex() -> Texture2D:
+	if _light_cache == null:
+		_light_cache = load("res://art/stack/light_falloff.png") as Texture2D
+	return _light_cache
 
 
 func _stack(parent: Node2D, id: String, pos: Vector2, with_shadow: bool, occluder: bool, sc: float = 1.0) -> StackSprite:
@@ -620,10 +631,10 @@ func deck_metrics(ship: ShipState, area: Rect2, deck: int) -> Dictionary:
 		min_y = 0
 		max_x = 0
 		max_y = 0
-	min_x -= 1
-	min_y -= 1
-	max_x += 1
-	max_y += 1
+	min_x -= HULL_PAD
+	min_y -= HULL_PAD
+	max_x += HULL_PAD
+	max_y += HULL_PAD
 	var cols: int = max_x - min_x + 1
 	var rows: int = max_y - min_y + 1
 	var tile: int = InGameArt.ship_cell_px(cols, rows, area.size, InGameArt.SHIP_CELL_MIN, InGameArt.SHIP_CELL_MAX)

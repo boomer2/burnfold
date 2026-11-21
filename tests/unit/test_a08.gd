@@ -48,7 +48,8 @@ func test_both_ships_use_equal_panels_and_current_deck_zoom() -> void:
 	var ids: Dictionary = {}
 	_collect_sheets(map._player_world, ids)
 	assert_true(ids.has("hatch_open"), "current-deck hatch uses the open well")
-	assert_true(ids.has("hull_corner"), "convex hull corners use hull_corner")
+	# A-10: convex corners are painted chamfers; the hull_corner stack is no longer placed.
+	assert_not_null(map._player_world.get_node_or_null("Painted"), "painted hull with chamfered corners")
 	assert_true(ids.has("prop_pdc") or ids.has("prop_bridge"))
 
 
