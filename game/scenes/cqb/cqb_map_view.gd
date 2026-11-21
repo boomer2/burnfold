@@ -2,6 +2,8 @@ extends Control
 ## A-09 playable CQB map: 32px stacked warship tiles and 8-dir character sheets.
 ## The screen owns battle state; this node paints and reports pointer cells.
 ## `--placeholder` (or `use_placeholder`) falls back to the 16px ArtCatalog path.
+## ISO-5: by default the map is a 2:1 iso board (CqbIsoBoard); `--topdown` (or `iso = false`)
+## keeps the A-09 top-down stacks. The placeholder path wins over both.
 
 const TILE_16: int = 16
 const COL_PATH := Color(0.45, 0.7, 1.0, 0.4)
@@ -15,6 +17,15 @@ var visible_now: Dictionary = {}
 var font: Font
 var icon_for: Callable  # func(u: CqbUnit) -> String
 var use_placeholder: bool = false
+## ISO-5: iso board on/off. Changing it after the battle is bound rebuilds the view.
+var iso: bool = true:
+	set(v):
+		if v == iso:
+			return
+		iso = v
+		_teardown()
+		if battle != null and is_inside_tree():
+			sync_size()
 ## World-space cursor / path from A-04, parented under `_world`.
 var cell_cursor: CqbCellCursor
 var path_preview: CqbPathPreview
@@ -35,6 +46,7 @@ var _built: bool = false
 var _last_cells: Dictionary = {}  # id -> Vector2i
 var _walk_left: Dictionary = {}   # id -> seconds of walk anim
 var _selected_id: String = ""
+var _iso_board: CqbIsoBoard
 
 
 func _ready() -> void:
@@ -43,11 +55,20 @@ func _ready() -> void:
 	clip_contents = true
 	if _has_arg("--placeholder"):
 		use_placeholder = true
+	if _has_arg("--topdown"):
+		iso = false
 	set_process(true)
 
 
 func sync_size() -> void:
 	if battle == null:
+		return
+	if is_iso():
+		custom_minimum_size = Vector2.ZERO
+		_ensure_iso()
+		_iso_board.build(battle)
+		_sync_iso()
+		queue_redraw()
 		return
 	if use_placeholder:
 		custom_minimum_size = Vector2(battle.grid.width * TILE_16, battle.grid.height * TILE_16)
@@ -67,6 +88,13 @@ func sync_view() -> void:
 	if use_placeholder:
 		queue_redraw()
 		return
+	if is_iso():
+		_ensure_iso()
+		if not _iso_board.is_built():
+			_iso_board.build(battle)
+		_sync_iso()
+		queue_redraw()
+		return
 	_ensure_world()
 	if not _built:
 		_rebuild()
@@ -78,11 +106,100 @@ func sync_view() -> void:
 
 func set_selected(unit_id: String) -> void:
 	_selected_id = unit_id
+	if is_iso():
+		return
 	_refresh_markers()
+
+
+## True when the ISO-5 board draws the map (not placeholder, not --topdown).
+func is_iso() -> bool:
+	return iso and not use_placeholder
+
+
+func iso_board() -> CqbIsoBoard:
+	return _iso_board
+
+
+func _ensure_iso() -> void:
+	if _iso_board != null:
+		return
+	_iso_board = CqbIsoBoard.new()
+	_iso_board.font = font
+	add_child(_iso_board)
+
+
+func _sync_iso() -> void:
+	if _iso_board == null or battle == null:
+		return
+	_iso_board.font = font
+	_iso_board.sync(seen, visible_now, cursor, path, _selected_id)
+	_apply_iso_camera()
+
+
+func _apply_iso_camera() -> void:
+	if _iso_board == null:
+		return
+	var view: Vector2 = size if size.x > 1.0 else Vector2(InGameArt.VIEW)
+	_iso_board.position = _iso_board.camera_offset(_iso_board.focus_point(), view)
+
+
+## Free whichever world is built so the other renderer can start clean.
+func _teardown() -> void:
+	if _iso_board != null:
+		_iso_board.free()
+		_iso_board = null
+	var host: Node = get_node_or_null("ViewportHost")
+	if host != null:
+		host.free()
+	_world = null
+	_viewport = null
+	_fog = null
+	_lights = null
+	cell_cursor = null
+	path_preview = null
+	_floors.clear()
+	_walls.clear()
+	_props.clear()
+	_occluders.clear()
+	_units.clear()
+	_markers.clear()
+	_bounces.clear()
+	_flashes.clear()
+	_last_cells.clear()
+	_walk_left.clear()
+	_built = false
+
+
+## ISO-5: finish walks now (screenshots); the top-down path is left as it was.
+func settle() -> void:
+	if is_iso() and _iso_board != null:
+		_iso_board.settle()
+		_apply_iso_camera()
+
+
+## Screen-relative cursor step: iso remaps arrow / stick directions, top-down keeps them.
+func plan_step(from: Vector2i, d: Vector2i) -> Vector2i:
+	if is_iso():
+		return CqbIsoBoard.key_step(from, d)
+	return d
+
+
+## A cell's centre in this control's space (tooltips).
+func cell_to_view(c: Vector2i) -> Vector2:
+	if is_iso() and _iso_board != null:
+		return _iso_board.position + Iso.cell_center(c, _iso_board.tw)
+	var cc: Vector2 = InGameArt.cell_center(c)
+	if _world != null:
+		return _world.to_global(cc)
+	return cc
 
 
 func play_action(unit_id: String, action: Dictionary, res: Dictionary) -> void:
 	if use_placeholder or not bool(res.get("ok", false)):
+		return
+	if is_iso():
+		_ensure_iso()
+		_iso_board.play_action(unit_id, action, res, path)
 		return
 	_ensure_world()
 	var spr: CharacterSprite = _units.get(unit_id, null) as CharacterSprite
@@ -129,6 +246,8 @@ func play_action(unit_id: String, action: Dictionary, res: Dictionary) -> void:
 
 @warning_ignore("integer_division")
 func cell_at(local: Vector2) -> Vector2i:
+	if is_iso() and _iso_board != null:
+		return _iso_board.cell_at(local - _iso_board.position)
 	if use_placeholder or _world == null:
 		return Vector2i(int(local.x) / TILE_16, int(local.y) / TILE_16)
 	return InGameArt.cell_at(local, _world.position, InGameArt.TILE)
@@ -151,6 +270,10 @@ signal cell_clicked(cell: Vector2i)
 
 
 func _process(delta: float) -> void:
+	if is_iso():
+		if battle != null:
+			_apply_iso_camera()
+		return
 	if use_placeholder or battle == null or _world == null:
 		return
 	var done: Array[String] = []

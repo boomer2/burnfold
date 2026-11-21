@@ -1,9 +1,12 @@
 extends Control
-## CQB play screen (M1-09 / A-09). 640×360: stacked 32px map, A-04 HUD, path and AP preview.
+## CQB play screen (M1-09 / A-09). 640×360: iso board (ISO-5; `--topdown` keeps the stacked 32px
+## map), A-04 HUD, path and AP preview.
 ## Calls only CqbBattle.apply / previews and CqbAi (T1). Keyboard, mouse and gamepad share one input map.
 ## Command-line (after "--"), same pattern as the boot screen:
 ##   --seed=N  --locale=ko  --screenshot=/abs/path.png  --screenshot-scale=N  --screenshot-window
 ##   --contract=capture_only|dead_or_alive|kill_only   --cqb-demo  (open a door before a screenshot)
+##   --topdown (A-09 top-down map)  --placeholder (16px fallback)
+##   --cqb-preview (ISO-5 preview squad)  --cqb-cursor=X,Y|enemy
 
 const MAP_ID: String = "m1_three_rooms"
 const ACTIONS: Array[String] = [
@@ -18,6 +21,17 @@ const CURSOR_DIR: Dictionary = {
 const STANCE_BY_ACTION: Dictionary = {
 	"cqb_stance_stealth": "stealth", "cqb_stance_normal": "normal", "cqb_stance_sprint": "sprint",
 }
+
+## `--cqb-preview` (ISO-5 art previews only; never used by play or tests of the sim).
+const PREVIEW_SQUAD: Array = [
+	{"id": "cap", "species": "human", "weapon": "stun_pistol", "captain": true},
+	{"id": "gun", "species": "human", "weapon": "carbine"},
+	{"id": "doc", "species": "human", "weapon": "pistol"},
+]
+const PREVIEW_ENEMIES: Array = [
+	{"enemy": "syndicate_thug", "cell": [5, 3]},
+	{"enemy": "turgan_bruiser", "cell": [7, 5]},
+]
 
 const MODE_CURSOR: String = "cursor"
 const MODE_MENU: String = "menu"
@@ -85,9 +99,16 @@ func _ready() -> void:
 			var contract: String = _arg("--contract=")
 			if contract == "":
 				contract = CqbPlay.contract
-			start_battle(data.registry, MAP_ID, seed_value, CqbPlay.default_squad(), {"contract": contract})
+			if _has_arg("--cqb-preview") or _arg("--cqb-preview=") != "":
+				# ISO-5 art previews: a three-man squad in the airlock, two hostiles behind cover.
+				start_battle(data.registry, MAP_ID, seed_value, PREVIEW_SQUAD, {"contract": contract, "enemies": PREVIEW_ENEMIES})
+				if _arg("--cqb-preview=") == "cutaway":
+					_preview_cutaway()
+			else:
+				start_battle(data.registry, MAP_ID, seed_value, CqbPlay.default_squad(), {"contract": contract})
 			if _has_arg("--cqb-demo"):
 				_run_demo()
+			_apply_cursor_arg(_arg("--cqb-cursor="))
 	var l10n: Node = get_node_or_null("/root/L10n")
 	if l10n != null:
 		l10n.locale_changed.connect(func(_l: String) -> void: refresh())
@@ -366,7 +387,9 @@ func _move_cursor(d: Vector2i) -> void:
 			menu_index = (menu_index + d.y + d.x + n) % n
 		refresh()
 		return
-	var ncell: Vector2i = cursor + d
+	# ISO-5: on the iso board the keys follow the screen (see CqbIsoBoard.key_step).
+	var step: Vector2i = _map.plan_step(cursor, d) if _map.has_method("plan_step") else d
+	var ncell: Vector2i = cursor + step
 	if battle.grid.in_bounds(ncell):
 		cursor = ncell
 		refresh()
@@ -617,9 +640,41 @@ func _run_demo() -> void:
 			_apply(CqbAction.move("cap", step))
 
 
+## ISO-5 cutaway preview: crew against the closed door and the front sill (positions only).
+func _preview_cutaway() -> void:
+	var spots: Dictionary = {"cap": Vector2i(8, 3), "gun": Vector2i(6, 6), "doc": Vector2i(7, 1),
+			"syndicate_thug_0": Vector2i(12, 2), "turgan_bruiser_0": Vector2i(13, 5)}
+	for id: Variant in spots.keys():
+		var u: CqbUnit = battle.unit(str(id))
+		if u != null:
+			u.cell = spots[id]
+	seen_cells.clear()
+	_reveal()
+	cursor = battle.unit("cap").cell
+
+
+## ISO-5 previews: `--cqb-cursor=X,Y` or `--cqb-cursor=enemy` (first seen hostile). Visual only.
+func _apply_cursor_arg(v: String) -> void:
+	if v == "" or battle == null:
+		return
+	if v == "enemy":
+		for u: CqbUnit in battle.units:
+			if u.side == CqbUnit.Side.ENEMY and not u.dead and is_seen(u.cell):
+				cursor = u.cell
+				return
+		return
+	var parts: PackedStringArray = v.split(",")
+	if parts.size() == 2:
+		var c: Vector2i = Vector2i(parts[0].to_int(), parts[1].to_int())
+		if battle.grid.in_bounds(c):
+			cursor = c
+
+
 func _take_screenshot(path: String, scale: int, whole_window: bool) -> void:
 	for i: int in 3:
 		await get_tree().process_frame
+	if _map.has_method("settle"):
+		_map.settle()
 	await RenderingServer.frame_post_draw
 	var img: Image = null
 	if whole_window:
@@ -807,9 +862,13 @@ func _place_tooltip() -> void:
 	if _tooltip == null or not _tooltip.visible:
 		return
 	var cell_center: Vector2 = InGameArt.cell_center(cursor)
-	if _map._world != null:
+	if _map.has_method("cell_to_view"):
+		cell_center = _map.cell_to_view(cursor)
+	elif _map._world != null:
 		cell_center = _map._world.to_global(InGameArt.cell_center(cursor))
 	var pos: Vector2 = cell_center + Vector2(18, -36)
+	if _map.has_method("is_iso") and _map.is_iso():
+		pos = cell_center + Vector2(26, -44)  # ISO-5: clear of the target's body and line of fire
 	pos.x = clampf(pos.x, 8.0, 640.0 - _tooltip.size.x - 140.0)
 	pos.y = clampf(pos.y, 24.0, 360.0 - CqbUnitPanel.H - 8.0 - _tooltip.size.y)
 	_tooltip.position = pos

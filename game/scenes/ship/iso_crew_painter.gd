@@ -33,6 +33,16 @@ const PAL_ENEMY: Dictionary = {
 	"stencil": Color8(40, 34, 30), "gun": Color8(44, 42, 40), "tool": Color8(255, 200, 70),
 	"pad": Color8(236, 146, 40), "lamp": Color8(255, 214, 90),
 }
+## ISO-5: Turgan boarders (option A) on the shared model: big grey-green hardsuit, hazard-yellow
+## pads and bands, amber visor. Picked with variant "turgan" (enemies only).
+const PAL_TURGAN: Dictionary = {
+	"suit": Color8(120, 132, 106), "limb": Color8(86, 96, 78), "joint": Color8(50, 56, 48),
+	"boot": Color8(38, 42, 36), "pack": Color8(78, 86, 70), "band": Color8(226, 178, 44),
+	"visor": Color8(255, 176, 64), "glint": Color8(255, 236, 170), "plate": Color8(226, 178, 44),
+	"stencil": Color8(30, 30, 26), "gun": Color8(44, 42, 40), "tool": Color8(255, 200, 70),
+	"pad": Color8(214, 168, 40), "lamp": Color8(255, 200, 80),
+}
+const VARIANTS: Array[String] = ["", "turgan"]
 ## Colour keys drawn without toon shading (they glow).
 const EMISSIVE: Array[String] = ["glint", "lamp", "tool"]
 
@@ -66,14 +76,16 @@ static func body_rect(tw: int) -> Rect2:
 	return Rect2(-w * 0.5, -h, w, h + 2.0)
 
 
-static func frame(is_enemy: bool, tw: int, d: int, anim: String, f: int) -> Dictionary:
+static func frame(is_enemy: bool, tw: int, d: int, anim: String, f: int, variant: String = "") -> Dictionary:
 	var n: int = int(ANIMS.get(anim, 1))
 	var fi: int = posmod(f, n)
 	var dd: int = posmod(d, DIRS)
 	var key: String = "%d|%d|%d|%s|%d" % [int(is_enemy), tw, dd, anim, fi]
+	if variant != "":
+		key += "|" + variant
 	if _cache.has(key):
 		return _cache[key]
-	var out: Dictionary = {"image": _render(is_enemy, tw, dd, anim, fi), "anchor": anchor(tw)}
+	var out: Dictionary = {"image": _render(is_enemy, tw, dd, anim, fi, variant), "anchor": anchor(tw)}
 	_cache[key] = out
 	return out
 
@@ -157,11 +169,13 @@ static func _parts(anim: String, f: int, is_enemy: bool) -> Array:
 
 # ---------------------------------------------------------------- raster ----
 
-static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int) -> Image:
+static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, variant: String = "") -> Image:
 	var fs: Vector2i = frame_size(tw)
 	var an: Vector2 = Vector2(anchor(tw))
 	var img: Image = Image.create(fs.x, fs.y, false, Image.FORMAT_RGBA8)
 	var pal: Dictionary = PAL_ENEMY if is_enemy else PAL_PLAYER
+	if is_enemy and variant == "turgan":
+		pal = PAL_TURGAN
 	var k: float = float(tw) / 28.0
 	var dead: bool = anim == "dead"
 	var parts: Array = _parts("idle" if dead else anim, 0 if dead else f, is_enemy)

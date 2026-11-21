@@ -103,6 +103,7 @@ func test_cqb_map_uses_32px_tiles_and_character_sheets() -> void:
 			]})
 	var map: Control = screen.get_node("%MapView")
 	assert_false(map.use_placeholder)
+	map.iso = false  # ISO-5: checks the A-09 top-down look (kept behind --topdown)
 	assert_eq(InGameArt.TILE, 32)
 	# World exists and units are real character sprites with the right sheets.
 	assert_not_null(map._world)

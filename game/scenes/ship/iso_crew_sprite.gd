@@ -8,6 +8,10 @@ const WALK_SEC: float = 0.45
 const FPS: Dictionary = {"idle": 2.0, "walk": 8.0, "work": 4.0, "dead": 1.0}
 
 var is_enemy: bool = false
+## ISO-5: palette variant ("" or "turgan"); see IsoCrewPainter.VARIANTS.
+var variant: String = ""
+## ISO-5: seconds per walk segment (CQB walks cell by cell, a little faster than room moves).
+var walk_sec: float = WALK_SEC
 var tw: int = 28
 var dir8: int = 1
 var anim: String = "idle"
@@ -51,6 +55,15 @@ func go_to(pos: Vector2) -> void:
 	_t = 0.0
 
 
+## ISO-5: end any walk and stand at `pos` now (screenshots, tests).
+func snap_to(pos: Vector2) -> void:
+	position = pos
+	target_pos = pos
+	_from = pos
+	_t = 1.0
+	_placed = true
+
+
 func is_walking() -> bool:
 	return _t < 1.0
 
@@ -63,7 +76,7 @@ func _process(delta: float) -> void:
 func step(delta: float) -> void:
 	_clock += delta
 	if _t < 1.0:
-		_t = minf(1.0, _t + delta / WALK_SEC)
+		_t = minf(1.0, _t + delta / maxf(0.01, walk_sec))
 		position = _from.lerp(target_pos, _t).round()
 	refresh()
 
@@ -84,12 +97,12 @@ func refresh() -> void:
 	var a: String = str(c["anim"])
 	var n: int = int(IsoCrewPainter.ANIMS.get(a, 1))
 	var f: int = int(_clock * float(FPS.get(a, 2.0))) % n
-	var key: String = "%d|%d|%d|%s|%d" % [int(is_enemy), tw, int(c["dir"]), a, f]
+	var key: String = "%d|%d|%d|%s|%d|%s" % [int(is_enemy), tw, int(c["dir"]), a, f, variant]
 	if key == _shown:
 		return
 	_shown = key
 	if not _tex.has(key):
-		var fr: Dictionary = IsoCrewPainter.frame(is_enemy, tw, int(c["dir"]), a, f)
+		var fr: Dictionary = IsoCrewPainter.frame(is_enemy, tw, int(c["dir"]), a, f, variant)
 		_tex[key] = {"tex": ImageTexture.create_from_image(fr["image"]), "anchor": fr["anchor"]}
 	var t: Dictionary = _tex[key]
 	texture = t["tex"]
