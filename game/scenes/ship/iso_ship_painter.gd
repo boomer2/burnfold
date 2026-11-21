@@ -93,7 +93,7 @@ static func hull_cells(plan: Dictionary) -> Dictionary:
 		for y: int in range(r.position.y, r.end.y):
 			for x: int in range(r.position.x, r.end.x):
 				out[Vector2i(x, y)] = rv
-	var ext: Dictionary = ShipPainter.exterior_of(plan)
+	var ext: Dictionary = ShipExterior.exterior_of(plan)
 	if not ext.is_empty():
 		var poly: PackedVector2Array = PackedVector2Array()
 		for pv: Variant in ext["outline"]:
@@ -140,7 +140,7 @@ static func door_edges(plan: Dictionary) -> Dictionary:
 
 static func _modules(plan: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var ext: Dictionary = ShipPainter.exterior_of(plan)
+	var ext: Dictionary = ShipExterior.exterior_of(plan)
 	for mv: Variant in ext.get("modules", []):
 		if typeof(mv) == TYPE_DICTIONARY:
 			out.append(mv)
@@ -163,7 +163,7 @@ static func extent(plan: Dictionary, tw: int) -> Rect2:
 	for m: Dictionary in _modules(plan):
 		if TINT_KINDS.has(str(m.get("kind", ""))):
 			continue
-		var mr: Rect2 = ShipPainter._module_rect(m, true)
+		var mr: Rect2 = ShipExterior.module_rect(m, true)
 		pts.append(mr.position)
 		pts.append(mr.end)
 		pts.append(Vector2(mr.position.x, mr.end.y))
@@ -284,7 +284,7 @@ static func paint(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_ene
 	var cells: Dictionary = hull_cells(plan)
 	var doors: Dictionary = door_edges(plan)
 	var mods: Array[Dictionary] = _modules(plan)
-	var ext: Dictionary = ShipPainter.exterior_of(plan)
+	var ext: Dictionary = ShipExterior.exterior_of(plan)
 	var livery: Color = Color.html(str(ext.get("livery", "#b0342e")))
 	var tints: Array[Dictionary] = []
 	for m: Dictionary in mods:
@@ -307,7 +307,7 @@ static func paint(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_ene
 		if OVERLAY_KINDS.has(kind):
 			overlay.append(m2)
 			continue
-		var mr: Rect2 = ShipPainter._module_rect(m2, radiators_deployed)
+		var mr: Rect2 = ShipExterior.module_rect(m2, radiators_deployed)
 		var idx: int = -1
 		for i: int in order.size():
 			var c: Vector2i = order[i]
@@ -337,8 +337,8 @@ static func paint(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_ene
 	for room: Dictionary in machines:
 		_draw_machine(cv, room, tw, o, h, is_enemy)
 	overlay.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var ra: Rect2 = ShipPainter._module_rect(a, false)
-		var rb: Rect2 = ShipPainter._module_rect(b, false)
+		var ra: Rect2 = ShipExterior.module_rect(a, false)
+		var rb: Rect2 = ShipExterior.module_rect(b, false)
 		return ra.get_center().x + ra.get_center().y < rb.get_center().x + rb.get_center().y)
 	for m5: Dictionary in overlay:
 		_draw_module(cv, m5, tw, o, h, pal, is_enemy, radiators_deployed)
@@ -527,7 +527,7 @@ static func _draw_module(cv: _Canvas, m: Dictionary, tw: int, o: Vector2i, h: Di
 	var slab: float = float(h["slab"])
 	var mh: float = float(h["module"])
 	var glow: Color = GLOW_ENEMY if is_enemy else GLOW_PLAYER
-	var r: Rect2 = ShipPainter._module_rect(m, kind == "radiator" and radiators_deployed)
+	var r: Rect2 = ShipExterior.module_rect(m, kind == "radiator" and radiators_deployed)
 	match kind:
 		"nacelle":
 			_tube(cv, r, -slab + 1.0, mh, tw, o, pal["deck_a"])
@@ -576,7 +576,7 @@ static func _draw_module(cv: _Canvas, m: Dictionary, tw: int, o: Vector2i, h: Di
 			var th2: float = float(h["turret"])
 			var steel: Color = Color8(96, 102, 112) if not is_enemy else Color8(108, 96, 84)
 			_box(cv, Rect2(c - Vector2(rr, rr) * 0.8, Vector2(rr, rr) * 1.6), 0.0, th2, tw, o, steel.lightened(0.2), steel, steel.darkened(0.3))
-			var dv: Vector2 = ShipPainter._dir_vec(str(m.get("dir", "e")))
+			var dv: Vector2 = ShipExterior.dir_vec(str(m.get("dir", "e")))
 			var tip: Vector2 = c + dv * float(m.get("len", 1.0))
 			var barrels: int = int(m.get("barrels", 1))
 			var perp: Vector2 = Vector2(-dv.y, dv.x) * 0.12
@@ -920,7 +920,7 @@ static func dir8_vec(d: int) -> Vector2:
 
 
 static func data_dir8(m: Dictionary) -> int:
-	return dir8(ShipPainter._dir_vec(str(m.get("dir", "e"))))
+	return dir8(ShipExterior.dir_vec(str(m.get("dir", "e"))))
 
 
 static var _turret_cache: Dictionary = {}

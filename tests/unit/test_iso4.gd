@@ -69,17 +69,14 @@ func test_radiators_deployed_are_not_clipped() -> void:
 			assert_eq(img.get_pixel(w - 1, y).a, 0.0)
 
 
-func test_placeholder_and_topdown_keep_the_a08_layout() -> void:
+func test_placeholder_keeps_the_a08_layout() -> void:
 	var screen: Control = _screen()
 	var map: ShipMapView = screen._map
 	map.use_placeholder = true
 	assert_false(map.iso_layout())
 	assert_eq(map.area_for(false), ShipHudLayout.ship_tile_area(false))
-	map.use_placeholder = false
-	map.iso = false
-	assert_false(map.iso_layout())
 	assert_eq(map.area_for(true), ShipHudLayout.ship_tile_area(true))
-	map.iso = true
+	map.use_placeholder = false
 	assert_eq(map.area_for(false), ShipHudLayout.ISO_PLAYER)
 
 

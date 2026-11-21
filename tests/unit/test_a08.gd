@@ -24,36 +24,27 @@ func test_both_ships_use_equal_panels_and_whole_ship_zoom() -> void:
 	screen.live = false
 	screen.start_combat(_registry(), "sparrow", "smuggler_runner", 5)
 	var map: ShipMapView = screen._map
-	map.iso = false  # ISO-1: checks the A-08 top-down look (kept behind --topdown)
+	# ISO-7: the A-08 equal panels live on in `--placeholder`; the iso boards use ISO-4 panels.
+	map.use_placeholder = true
 	map.focus_enemy = false
-	map._rebuild()
 	var player_area: Rect2 = map.area_for(false)
 	var enemy_area: Rect2 = map.area_for(true)
 	assert_eq(player_area.size, enemy_area.size, "focus_enemy must not swap panel size")
 	map.focus_enemy = true
 	assert_eq(map.area_for(false).size, map.area_for(true).size)
 	assert_eq(map.area_for(false).position, player_area.position)
-	# A-11/A-12: the whole ship (exterior included) fits its panel at 16–32px cells.
-	for pair: Array in [[screen.combat.player, player_area], [screen.combat.enemy, enemy_area]]:
+	map.use_placeholder = false
+	map.focus_enemy = false
+	map._rebuild()
+	# The whole iso board (exterior included) fits its panel.
+	for pair: Array in [[screen.combat.player, map.area_for(false)], [screen.combat.enemy, map.area_for(true)]]:
 		var m: Dictionary = map.view_metrics(pair[0], pair[1])
-		var cell: int = int(m["cell"])
-		assert_gte(cell, 16)
-		assert_lte(cell, 32)
-		# A-12: the painted exterior bounds (radiators fully out) are what must fit.
-		var b: Rect2 = m["bounds"]
-		var top_left: Vector2 = (m["origin"] as Vector2) + b.position * float(cell)
-		var bottom_right: Vector2 = (m["origin"] as Vector2) + b.end * float(cell)
+		var e: Rect2 = m["extent"]
 		var panel: Rect2 = pair[1]
-		assert_gte(top_left.x, panel.position.x - 0.01, "whole ship inside the panel (left)")
-		assert_gte(top_left.y, panel.position.y - 0.01, "whole ship inside the panel (top)")
-		assert_lte(bottom_right.x, panel.end.x + 0.01, "whole ship inside the panel (right)")
-		assert_lte(bottom_right.y, panel.end.y + 0.01, "whole ship inside the panel (bottom)")
-	var ids: Dictionary = {}
-	_collect_sheets(map._player_world, ids)
-	assert_false(ids.has("hatch_open"), "A-11: no hatches on a one-deck ship")
-	# A-10: convex corners are painted chamfers; the hull_corner stack is no longer placed.
-	assert_not_null(map._player_world.get_node_or_null("Painted"), "painted hull with chamfered corners")
-	assert_true(ids.has("prop_pdc") or ids.has("prop_bridge"))
+		var board: Rect2 = Rect2((m["origin"] as Vector2) + e.position, e.size)
+		assert_true(panel.grow(0.5).encloses(board), "whole ship inside the panel: %s in %s" % [board, panel])
+	assert_not_null(map._player_world.get_node_or_null("Painted"), "painted iso board")
+	assert_not_null(map._player_world.get_node_or_null("Machine_bridge"), "bridge machine sprite")
 
 
 func test_chrome_and_hidden_labels_stay_bound() -> void:
@@ -116,9 +107,3 @@ func _registry() -> DataRegistry:
 	reg.load_dir("res://data")
 	return reg
 
-
-func _collect_sheets(node: Node, ids: Dictionary) -> void:
-	if node is StackSprite:
-		ids[(node as StackSprite).sheet_id] = true
-	for c: Node in node.get_children():
-		_collect_sheets(c, ids)

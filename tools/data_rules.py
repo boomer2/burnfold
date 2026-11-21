@@ -348,7 +348,7 @@ ROOM_FIELDS = ["id", "name_key", "x", "y", "w", "h", "links"]
 SHIP_GRID_MAX_W = 20
 SHIP_GRID_MAX_H = 10
 # A-12 optional `exterior`: outline polygon + external modules, in cells (floats ok).
-# Keep in sync with game/core/data_registry.gd and ShipPainter.EXT_KINDS.
+# Keep in sync with game/core/data_registry.gd and ShipExterior.EXT_KINDS (game/scenes/ship/ship_exterior.gd).
 EXT_MARGIN = 6
 EXT_DIRS = ["n", "s", "e", "w"]
 EXT_RECT_KINDS = ["nacelle", "truss", "engine", "radiator", "pod", "armor", "patch", "crate", "livery"]

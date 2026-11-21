@@ -104,18 +104,6 @@ func test_board_uses_iso_crew_at_board_tile_width() -> void:
 		assert_not_null(spr.texture)
 		n += 1
 	assert_gt(n, 1)
-	for ch: Node in map._player_world.get_children():
-		assert_false(ch is CharacterSprite, "no 2D CQB sprites on the iso board")
-
-
-func test_topdown_keeps_character_sprites() -> void:
-	var screen: Control = _screen()
-	var map: ShipMapView = screen._map
-	map.iso = false
-	map._rebuild()
-	map._process(0.0)
-	for k: Variant in map._crew_nodes.keys():
-		assert_true(map._crew_nodes[k] is CharacterSprite)
 
 
 func test_walk_faces_the_move_then_rests() -> void:

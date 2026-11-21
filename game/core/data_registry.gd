@@ -39,7 +39,7 @@ const ROOM_FIELDS: Array[String] = ["id", "name_key", "x", "y", "w", "h", "links
 ## 640x360 screen at 1x. Rooms are x,y,w,h in cells.
 const SHIP_GRID_MAX_W: int = 20
 const SHIP_GRID_MAX_H: int = 10
-## A-12 optional `exterior` (keep in sync with tools/data_rules.py and ShipPainter.EXT_KINDS).
+## A-12 optional `exterior` (keep in sync with tools/data_rules.py and ShipExterior.EXT_KINDS).
 const EXT_MARGIN: int = 6
 const EXT_DIRS: Array[String] = ["n", "s", "e", "w"]
 const EXT_RECT_KINDS: Array[String] = ["nacelle", "truss", "engine", "radiator", "pod", "armor", "patch", "crate", "livery"]
@@ -799,7 +799,7 @@ func _check_ship_exterior(name: String, ext_v: Variant, rects: Dictionary, order
 			continue
 		var m: Dictionary = mods[i2]
 		var kind: String = str(m.get("kind", "None"))
-		if not ShipPainter.EXT_KINDS.has(kind) or typeof(m.get("kind")) != TYPE_STRING:
+		if not ShipExterior.EXT_KINDS.has(kind) or typeof(m.get("kind")) != TYPE_STRING:
 			_ship_err(name, "%s.kind" % key, "unknown kind '%s'" % kind)
 			continue
 		var need: Array = [["x", false], ["y", false], ["w", true], ["h", true]]

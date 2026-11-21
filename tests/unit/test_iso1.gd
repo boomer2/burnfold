@@ -105,7 +105,7 @@ func test_board_paints_slab_floor_walls_and_machines() -> void:
 func test_ship_screen_defaults_to_iso_boards_that_fit() -> void:
 	var screen: Control = _screen()
 	var map: ShipMapView = screen._map
-	assert_true(map.iso, "ISO-1 is the default ship view")
+	assert_true(map.iso_layout(), "ISO-1 is the default ship view")
 	map._rebuild()
 	var tws: Array[int] = []
 	for pair: Array in [[screen.combat.player, false], [screen.combat.enemy, true]]:
@@ -124,8 +124,6 @@ func test_ship_screen_defaults_to_iso_boards_that_fit() -> void:
 	var painted: Sprite2D = map._player_world.get_node_or_null("Painted") as Sprite2D
 	assert_not_null(painted)
 	assert_eq(painted.texture.get_size(), map.area_for(false).size)
-	for ch: Node in map._player_world.get_children():
-		assert_false(ch is StackSprite, "no stacks on the iso board")
 
 
 func test_picking_uses_the_inverse_projection() -> void:
@@ -170,9 +168,9 @@ func test_arrows_follow_the_screen_on_the_iso_board() -> void:
 	var screen: Control = _screen()
 	var map: ShipMapView = screen._map
 	var iso_c: Dictionary = map.room_centers(screen.combat.player, false)
-	map.iso = false
+	map.use_placeholder = true
 	var top_c: Dictionary = map.room_centers(screen.combat.player, false)
-	map.iso = true
+	map.use_placeholder = false
 	assert_eq(iso_c.size(), top_c.size())
 	# In iso the bridge (prow) is lower on screen than the pod (aft, top-left).
 	assert_gt((iso_c["bridge"] as Vector2).y, (iso_c["pod"] as Vector2).y)
