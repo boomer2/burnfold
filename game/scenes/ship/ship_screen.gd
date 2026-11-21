@@ -1,6 +1,7 @@
 extends Control
-## M2-09 ship-combat screen. Mutates combat only through ShipCombat.apply (T1).
+## M2-09 / A-08 ship-combat screen. Mutates combat only through ShipCombat.apply (T1).
 ##   --seed=N  --locale=ko  --screenshot=/abs/path.png  --screenshot-scale=N --screenshot-window
+##   --demo-battle  --screenshot-ticks=N   mid-battle snapshot (visual only; sim numbers unchanged for play)
 
 const ACTIONS: Array[String] = [
 	"ship_cursor_up", "ship_cursor_down", "ship_cursor_left", "ship_cursor_right",
@@ -25,6 +26,7 @@ var _hud: Label
 var _log: Label
 var _prompt: Label
 var _paused_badge: Label
+var _ship_hud: ShipHud
 
 
 func _ready() -> void:
@@ -40,6 +42,11 @@ func _ready() -> void:
 		if reg != null:
 			var seed_value: int = _arg("--seed=").to_int() if _arg("--seed=") != "" else ShipPlay.seed_value
 			start_combat(reg, ShipPlay.PLAYER_ID, ShipPlay.ENEMY_ID, seed_value)
+	if combat != null and (_has_arg("--demo-battle") or _arg("--screenshot-ticks=") != ""):
+		var ticks: int = 20
+		if _arg("--screenshot-ticks=") != "":
+			ticks = maxi(0, _arg("--screenshot-ticks=").to_int())
+		prepare_demo_battle(ticks)
 	var shot: String = _arg("--screenshot=")
 	if shot != "":
 		live = false
@@ -81,6 +88,9 @@ func _build() -> void:
 	_map.set_anchors_preset(PRESET_FULL_RECT)
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_map)
+	_ship_hud = ShipHud.new()
+	add_child(_ship_hud)
+	# Hidden labels stay updated so existing HUD-string tests keep working.
 	_paused_badge = _make_label(Vector2(8, 4), Vector2(200, 16))
 	_hud = _make_label(Vector2(168, 4), Vector2(280, 16))
 	_log = _make_label(Vector2(8, 292), Vector2(400, 44))
@@ -100,6 +110,10 @@ func _make_label(pos: Vector2, size: Vector2) -> Label:
 		l.add_theme_font_override("font", font)
 		if _map != null:
 			_map.font = font
+		if _ship_hud != null:
+			_ship_hud.font = font
+	l.visible = false
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(l)
 	return l
 
@@ -354,6 +368,27 @@ func _deck_fallback(ship: ShipState, room_id: String, dir: Vector2i) -> String:
 
 
 func _click(pos: Vector2) -> bool:
+	if _ship_hud != null:
+		var tab: Dictionary = _ship_hud.tab_at(pos)
+		if not tab.is_empty() and combat != null:
+			var is_enemy: bool = str(tab.get("ship", "")) == "enemy"
+			var ship: ShipState = combat.enemy if is_enemy else combat.player
+			var rid: String = _map.first_room_on_deck(ship, int(tab.get("deck", 0))) if _map != null else ""
+			if rid != "":
+				if is_enemy:
+					aim_cursor = rid
+					focus_enemy = true
+				else:
+					player_cursor = rid
+					focus_enemy = false
+				refresh()
+				return true
+		var sys: String = _ship_hud.system_at(pos)
+		if sys != "":
+			player_cursor = sys
+			focus_enemy = false
+			refresh()
+			return true
 	if _map == null:
 		return false
 	var hit: Dictionary = _map.room_at(pos)
@@ -416,8 +451,18 @@ func refresh() -> void:
 		_prompt.text = tr("UI_SHIP_PROMPT")
 	var loc: String = Localization.match_supported(TranslationServer.get_locale())
 	var font: FontFile = UiFonts.load_font(loc)
-	if font != null and _map != null:
-		_map.font = font
+	if font != null:
+		if _map != null:
+			_map.font = font
+		if _ship_hud != null:
+			_ship_hud.font = font
+	if _ship_hud != null:
+		_ship_hud.combat = combat
+		_ship_hud.player_cursor = player_cursor
+		_ship_hud.aim_cursor = aim_cursor
+		_ship_hud.focus_enemy = focus_enemy
+		_ship_hud.log_lines = PackedStringArray(log_lines)
+		_ship_hud.queue_redraw()
 
 
 func _hud_line() -> String:
@@ -487,6 +532,47 @@ func _maybe_finish() -> void:
 		return
 	if is_inside_tree() and get_tree().current_scene == self:
 		get_tree().change_scene_to_file(ShipPlay.RESULT)
+
+## Steps a mid-battle snapshot for screenshots. Play remains paused at start; this
+## path is opt-in via --demo-battle / --screenshot-ticks and does not change sim rules.
+func prepare_demo_battle(ticks: int = 20) -> void:
+	if combat == null or combat.player == null:
+		return
+	combat.apply({"op": "resume"})
+	combat.apply({"op": "set_auto_pause", "enabled": false})
+	for rid: String in ["rail_a", "pdc", "reactor", "drive"]:
+		if combat.player.rooms.has(rid):
+			var cap: int = int(combat.player.rooms[rid].get("power_cap", 0))
+			if cap > 0:
+				combat.apply({"op": "set_power", "room": rid, "amount": cap})
+	combat.apply({"op": "set_radiators", "deployed": true})
+	var ph: int = maxi(1, combat.player.hull / 4)
+	combat.apply({"op": "damage_hull", "ship": "player", "amount": ph})
+	if combat.enemy != null:
+		var eh: int = maxi(1, combat.enemy.hull / 3)
+		combat.apply({"op": "damage_hull", "ship": "enemy", "amount": eh})
+		if combat.enemy.rooms.has("drive"):
+			combat.apply({"op": "damage_room", "ship": "enemy", "room": "drive", "amount": 1})
+	if combat.player.rooms.has("drive"):
+		combat.apply({"op": "damage_room", "ship": "player", "room": "drive", "amount": 1})
+	if combat.player_heat != null:
+		combat.player_heat.add_heat(45.0)
+	var rail: String = "rail_a" if combat.player.rooms.has("rail_a") else ""
+	if rail != "":
+		combat.apply({"op": "begin_charge", "room": rail, "target": aim_cursor})
+	combat.apply({"op": "assign_crew", "crew": "crew_a", "task": "repair", "room": "drive"})
+	if combat.player.rooms.has("life"):
+		player_cursor = "life"
+	elif combat.player.rooms.has("reactor"):
+		player_cursor = "reactor"
+	if ticks > 0:
+		combat.step(ticks)
+	combat.apply({"op": "pause"})
+	_note("UI_SHIP_LOG_POWER")
+	_note("UI_SHIP_LOG_RADIATORS")
+	_note("UI_SHIP_LOG_CREW")
+	refresh()
+
 
 func _take_screenshot(path: String, scale: int, whole_window: bool) -> void:
 	for _i: int in 3:
