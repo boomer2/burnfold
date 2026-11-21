@@ -707,6 +707,7 @@ func _draw_ship_hud_iso(ship: ShipState, plan: Dictionary, origin: Vector2, tw: 
 	var hz: ShipHazards = null
 	if combat != null:
 		hz = combat.enemy_hazards if is_enemy else combat.player_hazards
+	var danger: Dictionary = {} if is_enemy else danger_rooms()
 	for rid: String in ship.rooms.keys():
 		var room: Dictionary = ship.rooms[rid]
 		var src: Dictionary = _room_src(plan, rid)
@@ -718,6 +719,8 @@ func _draw_ship_hud_iso(ship: ShipState, plan: Dictionary, origin: Vector2, tw: 
 				_draw_hatch(src, origin, tw, ISO_TARGET)
 			else:
 				_draw_cell_tiles(src, origin, tw, ISO_PLAYER_CURSOR)
+		if not is_enemy and danger.has(rid):
+			_draw_danger(q)
 		if int(room["damaged"]) > 0:
 			_draw_quad_outline(q, Color(0.85, 0.2, 0.12), 1.0)
 		# Power pips just inside the room's front (S) corner, left to right.
@@ -757,6 +760,39 @@ func _draw_hatch(src: Dictionary, origin: Vector2, tw: int, col: Color) -> void:
 		draw_line(origin + Iso.to_screen(Vector2(x, rc.position.y), tw), origin + Iso.to_screen(Vector2(x, rc.end.y), tw), Color(col, 0.85), 1.0)
 		x += step * 2.0
 	_draw_quad_outline(q, col, 1.0)
+
+
+const ISO_DANGER: Color = Color(1.0, 0.5, 0.12)
+
+
+## ISO-4: player rooms an enemy gun is locked on (or a shot is flying at). Read from the sim
+## state only; nothing new is simulated.
+func danger_rooms() -> Dictionary:
+	var out: Dictionary = {}
+	if combat == null or combat.enemy_weapons == null:
+		return out
+	var st: Dictionary = combat.enemy_weapons.state_dict()
+	for mv: Variant in st.get("mounts", []):
+		if typeof(mv) == TYPE_DICTIONARY and str((mv as Dictionary).get("target", "")) != "":
+			out[str((mv as Dictionary)["target"])] = true
+	for sv: Variant in st.get("shots", []):
+		if typeof(sv) == TYPE_DICTIONARY and str((sv as Dictionary).get("target", "")) != "":
+			out[str((sv as Dictionary)["target"])] = true
+	return out
+
+
+## Orange dashed room outline plus a small warning wedge on the room's back (N) corner.
+func _draw_danger(q: PackedVector2Array) -> void:
+	for i: int in q.size():
+		var a: Vector2 = q[i]
+		var b: Vector2 = q[(i + 1) % q.size()]
+		var n: int = maxi(2, int(a.distance_to(b) / 4.0))
+		for k: int in n:
+			if k % 2 == 0:
+				draw_line(a.lerp(b, float(k) / float(n)), a.lerp(b, float(k + 1) / float(n)), ISO_DANGER, 2.0)
+	var t: Vector2 = q[0] + Vector2(0, -3)
+	draw_colored_polygon(PackedVector2Array([t + Vector2(0, -7), t + Vector2(4, 0), t + Vector2(-4, 0)]), CqbHudStyle.INK)
+	draw_colored_polygon(PackedVector2Array([t + Vector2(0, -6), t + Vector2(3, -1), t + Vector2(-3, -1)]), ISO_DANGER)
 
 
 func _draw_quad_outline(q: PackedVector2Array, col: Color, w: float) -> void:
@@ -917,8 +953,13 @@ func _room_src(plan: Dictionary, rid: String) -> Dictionary:
 
 
 func area_for(is_enemy: bool) -> Rect2:
-	# Equal panels. focus_enemy is a highlight, not a size swap.
-	return ShipHudLayout.ship_tile_area(is_enemy)
+	# Equal panels in the A-08 layout; ISO-4 gives the player board the big panel.
+	return ShipHudLayout.ship_tile_area(is_enemy, iso_layout())
+
+
+## ISO-4: the iso boards use their own layout; placeholder and top-down keep A-08.
+func iso_layout() -> bool:
+	return iso and not use_placeholder
 
 
 ## Area of the plan (in cells) a panel must show: the painted exterior (A-12, radiators counted
@@ -981,7 +1022,8 @@ func _iso_metrics(ship: ShipState, area: Rect2) -> Dictionary:
 	var plan: Dictionary = _plan(ship)
 	var avail: Vector2 = area.size - Vector2(4, 4)
 	var tw: int = IsoShipPainter.fit_tw(plan, avail)
-	if shared_cell and combat != null and combat.enemy != null and combat.player != null:
+	# ISO-4: each iso board takes its own largest fit (player 28px, enemy 20px today).
+	if shared_cell and not iso_layout() and combat != null and combat.enemy != null and combat.player != null:
 		var other: ShipState = combat.enemy if ship == combat.player else combat.player
 		if other != ship:
 			tw = mini(tw, IsoShipPainter.fit_tw(_plan(other), avail))

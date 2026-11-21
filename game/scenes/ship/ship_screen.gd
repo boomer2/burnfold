@@ -79,6 +79,15 @@ func _ready() -> void:
 			elif parts[2] == "breach":
 				hz.breach(parts[1])
 		refresh()
+	# ISO-4 screenshot-only: lock the first enemy gun on a player room (shows the danger marker).
+	if combat != null and combat.enemy_weapons != null and _arg("--danger=") != "" and combat.player.rooms.has(_arg("--danger=")):
+		var ids: Array[String] = combat.enemy_weapons.mount_ids()
+		if not ids.is_empty():
+			var cap: int = int(combat.enemy.rooms[ids[0]].get("power_cap", 1))
+			combat.enemy.reactor_power += cap  # screenshot only: spare power so the gun can lock
+			combat.enemy.set_power(ids[0], cap)
+			combat.enemy_weapons.begin_charge(ids[0], _arg("--danger="))
+		refresh()
 	var shot: String = _arg("--screenshot=")
 	if shot != "":
 		live = false
@@ -453,6 +462,7 @@ func refresh() -> void:
 			_ship_hud.font = font
 	if _ship_hud != null:
 		_ship_hud.combat = combat
+		_ship_hud.iso_layout = _map != null and _map.iso_layout()
 		_ship_hud.player_cursor = player_cursor
 		_ship_hud.aim_cursor = aim_cursor
 		_ship_hud.focus_enemy = focus_enemy

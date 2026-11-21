@@ -156,9 +156,23 @@ func test_tall_machines_and_badges_are_clickable() -> void:
 	var m: Dictionary = map.view_metrics(screen.combat.player, map.area_for(false))
 	var tw: int = int(m["cell"])
 	var origin: Vector2 = m["origin"]
-	# The floor of rail_a at (8, 0) sits behind the bridge badge: the badge wins.
-	var hit: Dictionary = map.room_at(origin + Iso.cell_center(Vector2i(8, 0), tw))
-	assert_eq(str(hit.get("room", "")), "bridge")
+	# Somewhere the bridge machine/badge covers another room's floor (or space): the machine wins.
+	var bridge: Dictionary = {}
+	for rv0: Variant in reg.ship("sparrow").get("rooms", []):
+		if str((rv0 as Dictionary).get("id", "")) == "bridge":
+			bridge = rv0
+	var br: Rect2 = IsoShipPainter.machine_screen_rect(bridge, tw, origin)
+	var covered: int = 0
+	for yy: int in range(int(br.position.y), int(br.end.y)):
+		for xx: int in range(int(br.position.x), int(br.end.x)):
+			var pt: Vector2 = Vector2(xx, yy) + Vector2(0.5, 0.5)
+			if not IsoShipPainter.machine_hit(bridge, tw, pt - origin):
+				continue
+			var floor_room: String = str(ShipLayout.room_at(reg.ship("sparrow"), Iso.cell_at(pt - origin, tw)).get("id", ""))
+			if floor_room != "bridge":
+				covered += 1
+				assert_eq(str(map.room_at(pt).get("room", "")), "bridge")
+	assert_gt(covered, 0, "bridge machine overlaps floor that is not the bridge")
 	# Every machine is clickable somewhere above the deck (its own room).
 	var plan: Dictionary = reg.ship("sparrow")
 	for rv: Variant in plan.get("rooms", []):

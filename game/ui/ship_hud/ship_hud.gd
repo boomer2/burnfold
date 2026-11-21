@@ -8,6 +8,8 @@ var aim_cursor: String = ""
 var focus_enemy: bool = false
 var log_lines: PackedStringArray = PackedStringArray()
 var font: Font
+## ISO-4: iso boards use the ISO layout (big player board, target read-out).
+var iso_layout: bool = false
 
 
 ## Weapon charge fill (A-10): brighter than the A-04 amber so a partial charge reads.
@@ -21,10 +23,13 @@ func _ready() -> void:
 
 func _draw() -> void:
 	# Space between the two ship panels so the world doesn't peek through.
-	draw_rect(Rect2(316, 22, 8, 234), CqbHudStyle.INK)
+	for g: Rect2 in ShipHudLayout.gutters(iso_layout):
+		draw_rect(g, CqbHudStyle.INK)
 	_draw_top()
 	_draw_titles(false)
 	_draw_titles(true)
+	if iso_layout:
+		_draw_target()
 	_draw_systems()
 	_draw_log()
 	_draw_hint()
@@ -80,7 +85,7 @@ func _draw_top() -> void:
 
 
 func _draw_titles(is_enemy: bool) -> void:
-	var r: Rect2 = ShipHudLayout.title_area(is_enemy)
+	var r: Rect2 = ShipHudLayout.title_area(is_enemy, iso_layout)
 	CqbHudStyle.draw_panel(self, r, false)
 	if combat == null:
 		return
@@ -92,6 +97,62 @@ func _draw_titles(is_enemy: bool) -> void:
 	if is_enemy == focus_enemy:
 		tcol = CqbHudStyle.TEXT
 	_text(Vector2(r.position.x + 4.0, r.position.y + 1.0), title, tcol, 56.0)
+
+
+## ISO-4: under the enemy board: the aimed room (name, hull pips, damage, power) and the enemy
+## guns with their charge and what they are locked on.
+func _draw_target() -> void:
+	var r: Rect2 = ShipHudLayout.ISO_TARGET
+	CqbHudStyle.draw_panel(self, r, false)
+	if combat == null or combat.enemy == null:
+		return
+	var x: float = r.position.x + 5.0
+	var y: float = r.position.y + 3.0
+	var label: String = tr("UI_SHIP_TARGET")
+	if combat.enemy.rooms.has(aim_cursor):
+		var room: Dictionary = combat.enemy.rooms[aim_cursor]
+		label = "%s  %s" % [tr("UI_SHIP_TARGET"), _short_system(str(room.get("system", "")), aim_cursor)]
+		_text(Vector2(x, y), label, CqbHudStyle.AMBER, r.size.x - 10.0)
+		# Room hull pips: lit = intact, red = damaged.
+		var mx: int = int(room.get("max_hp", 0))
+		var hp: int = int(room.get("hp", mx))
+		var px: float = x
+		for i: int in mini(mx, 16):
+			var col: Color = CqbHudStyle.CRT if i < hp else CqbHudStyle.RED
+			draw_rect(Rect2(px, y + 15.0, 5.0, 5.0), CqbHudStyle.INK)
+			draw_rect(Rect2(px + 1.0, y + 16.0, 3.0, 3.0), col)
+			px += 6.0
+	else:
+		_text(Vector2(x, y), label, CqbHudStyle.TEXT_DIM, r.size.x - 10.0)
+	# Enemy guns: name, charge bar, and the room they are locked on.
+	y += 25.0
+	_text(Vector2(x, y), tr("UI_SHIP_ENEMY_GUNS"), CqbHudStyle.TEXT_DIM, r.size.x - 10.0)
+	y += 14.0
+	if combat.enemy_weapons == null:
+		return
+	var col_w: float = floorf((r.size.x - 10.0) / 2.0)
+	var k: int = 0
+	for mv: Variant in combat.enemy_weapons.state_dict().get("mounts", []):
+		if typeof(mv) != TYPE_DICTIONARY or k >= 2:
+			continue
+		var m: Dictionary = mv
+		var rid: String = str(m.get("room", ""))
+		var sys: String = str(combat.enemy.rooms.get(rid, {}).get("system", "")) if combat.enemy.rooms.has(rid) else ""
+		var cx: float = x + col_w * float(k)
+		_text(Vector2(cx, y - 2.0), _fit_text(_short_system(sys, rid), 34.0), CqbHudStyle.TEXT, 36.0)
+		var bar: Rect2 = Rect2(cx + 36.0, y + 2.0, col_w - 42.0, 6.0)
+		draw_rect(bar, CqbHudStyle.INK)
+		draw_rect(bar, CqbHudStyle.PANEL_EDGE, false)
+		var c: float = clampf(float(int(m.get("charge_milli", 0))) / 1000.0, 0.0, 1.0)
+		var fw: float = floorf((bar.size.x - 2.0) * c)
+		if fw > 0.0:
+			draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(fw, bar.size.y - 2.0)), CqbHudStyle.RED if c >= 1.0 else CqbHudStyle.AMBER)
+		# What the gun is locked on (the orange-dashed room on our board).
+		var tgt: String = str(m.get("target", ""))
+		if tgt != "" and combat.player != null and combat.player.rooms.has(tgt):
+			var tname: String = _short_system(str(combat.player.rooms[tgt].get("system", "")), tgt)
+			_text(Vector2(cx, y + 12.0), "→ " + tname, Color(1.0, 0.5, 0.12), col_w - 4.0)
+		k += 1
 
 
 func _draw_systems() -> void:

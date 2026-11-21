@@ -119,7 +119,8 @@ func test_ship_screen_defaults_to_iso_boards_that_fit() -> void:
 		var e: Rect2 = m["extent"]
 		var on_screen: Rect2 = Rect2((m["origin"] as Vector2) + e.position, e.size)
 		assert_true(area.encloses(on_screen), "board inside its panel: %s in %s" % [on_screen, area])
-	assert_eq(tws[0], tws[1], "both boards share one tile size")
+	# ISO-4 (amended rule 7): each board takes its own fit; the player board is never smaller.
+	assert_gte(tws[0], tws[1], "player board tiles >= enemy board tiles")
 	var painted: Sprite2D = map._player_world.get_node_or_null("Painted") as Sprite2D
 	assert_not_null(painted)
 	assert_eq(painted.texture.get_size(), map.area_for(false).size)
