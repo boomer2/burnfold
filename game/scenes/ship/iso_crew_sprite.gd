@@ -12,6 +12,17 @@ var tw: int = 28
 var dir8: int = 1
 var anim: String = "idle"
 var target_pos: Vector2 = Vector2.ZERO
+## ISO-4b: roster number shown on a small plate over the helmet (0 = none, e.g. enemies).
+var tag: int = 0:
+	set(v):
+		if v != tag:
+			tag = v
+			queue_redraw()
+var tag_selected: bool = false:
+	set(v):
+		if v != tag_selected:
+			tag_selected = v
+			queue_redraw()
 var _from: Vector2 = Vector2.ZERO
 var _t: float = 1.0
 var _clock: float = 0.0
@@ -92,3 +103,23 @@ func body_rect() -> Rect2:
 		# ISO-3b: a fallen body lies flat, so it only covers a low, wide strip.
 		r = Rect2(-float(tw) * 0.5, -float(tw) * 0.4, float(tw), float(tw) * 0.4 + 2.0)
 	return Rect2(position + r.position, r.size)
+
+
+## Top-left of the number plate in local space (feet at the origin).
+func tag_pos() -> Vector2:
+	var lift: float = float(IsoCrewPainter.body_h(tw)) if anim != "dead" else float(tw) * 0.4
+	return Vector2(-3.0, -lift - 11.0)
+
+
+func _draw() -> void:
+	if tag <= 0:
+		return
+	var at: Vector2 = tag_pos()
+	IsoHudStyle.draw_tag(self, at, tag, IsoHudStyle.tag_color(tag - 1), anim == "dead")
+	if tag_selected:
+		# Selected in the roster: a cyan chevron over the plate.
+		var c: Color = CqbHudStyle.CYAN
+		draw_rect(Rect2(at + Vector2(0, -4), Vector2(7, 1)), CqbHudStyle.INK)
+		draw_rect(Rect2(at + Vector2(1, -3), Vector2(5, 1)), c)
+		draw_rect(Rect2(at + Vector2(2, -2), Vector2(3, 1)), c)
+		draw_rect(Rect2(at + Vector2(3, -1), Vector2(1, 1)), c)

@@ -13,6 +13,8 @@ const PLACEHOLDER_LEFT := Rect2(8, 28, 232, 260)
 const PLACEHOLDER_MID := Rect2(248, 28, 144, 260)
 const PLACEHOLDER_RIGHT := Rect2(400, 28, 232, 260)
 
+## ISO-4b: roster selection (player crew id) for the board tag highlight.
+var selected_crew: String = ""
 var combat: ShipCombat
 var player_cursor: String = "bridge"
 var aim_cursor: String = "fold"
@@ -1034,6 +1036,13 @@ func _sync_iso_crew(md: Dictionary, key: String, side: String, plan: Dictionary,
 	spr.is_enemy = side == "enemy"
 	spr.tw = tile
 	spr.set_meta("room", room_id)
+	# ISO-4b: player crew carry a small number tag (roster order) over the helmet.
+	if side == "player":
+		var ids: Array[String] = crew_ids_of(side)
+		spr.tag = ids.find(str(md.get("id", ""))) + 1
+		spr.tag_selected = str(md.get("id", "")) == selected_crew
+	else:
+		spr.tag = 0
 	var alive: bool = bool(md.get("alive", true))
 	var src: Dictionary = _room_src(plan, room_id)
 	if src.is_empty():
@@ -1058,6 +1067,16 @@ func _sync_iso_crew(md: Dictionary, key: String, side: String, plan: Dictionary,
 		spr.dir8 = ISO_CREW_REST_ENEMY if side == "enemy" else ISO_CREW_REST_PLAYER
 		spr.anim = "idle"
 	spr.refresh()
+
+
+func crew_ids_of(side: String) -> Array[String]:
+	var out: Array[String] = []
+	if combat == null:
+		return out
+	var crew: ShipCrew = combat.player_crew if side == "player" else combat.enemy_crew
+	if crew != null:
+		out = crew.member_ids()
+	return out
 
 
 func _plan(ship: ShipState) -> Dictionary:

@@ -4,6 +4,7 @@ extends Control
 ##   --cursor=room --aim=room   view-only room cursors for shots
 ##   --demo-battle  --screenshot-ticks=N   mid-battle snapshot (visual only; sim numbers unchanged for play)
 ##   --radiators=on|off  --per-panel-cell   A-12 view-only shots (fins out/in, per-panel zoom)
+##   --crew=ID   ISO-4b: crew member picked in the roster (view only)
 ##   --topdown   ISO-1 comparison shots: the A-10..A-12 top-down ship view instead of the iso boards
 
 const ACTIONS: Array[String] = [
@@ -17,6 +18,8 @@ var combat: ShipCombat
 var player_cursor: String = "bridge"
 var aim_cursor: String = "fold"
 var focus_enemy: bool = false
+## ISO-4b: crew member picked in the roster (empty = none). Crew assignment prefers them.
+var selected_crew: String = ""
 var live: bool = true
 var auto_transition: bool = true
 var last_apply: Dictionary = {}
@@ -88,6 +91,9 @@ func _ready() -> void:
 			combat.enemy.set_power(ids[0], cap)
 			combat.enemy_weapons.begin_charge(ids[0], _arg("--danger="))
 		refresh()
+	# ISO-4b screenshot-only: a crew member picked in the roster, e.g. --crew=crew_b
+	if combat != null and _arg("--crew=") != "":
+		select_crew(_arg("--crew="))
 	var shot: String = _arg("--screenshot=")
 	if shot != "":
 		live = false
@@ -296,7 +302,27 @@ func _assign_crew() -> bool:
 	return bool(last_apply.get("ok", false))
 
 
+## ISO-4b: pick a crew member from the roster; the room cursor jumps to where they are.
+func select_crew(cid: String) -> bool:
+	if combat == null or combat.player_crew == null:
+		return false
+	var m: Dictionary = combat.player_crew.member(cid)
+	if m.is_empty():
+		return false
+	selected_crew = cid
+	focus_enemy = false
+	var room: String = str(m.get("room", ""))
+	if combat.player.rooms.has(room):
+		player_cursor = room
+	refresh()
+	return true
+
+
 func _idle_crew() -> String:
+	if selected_crew != "":
+		var sm: Dictionary = combat.player_crew.member(selected_crew)
+		if not sm.is_empty() and bool(sm.get("alive", true)):
+			return selected_crew
 	var st: Dictionary = combat.player_crew.state_dict()
 	var members: Array = st.get("members", [])
 	for m_v: Variant in members:
@@ -387,6 +413,10 @@ func _neighbor(ship: ShipState, room_id: String, dir: Vector2i) -> String:
 
 func _click(pos: Vector2) -> bool:
 	if _ship_hud != null:
+		var cid: String = _ship_hud.crew_at(pos)
+		if cid != "":
+			return select_crew(cid)
+	if _ship_hud != null:
 		var sys: String = _ship_hud.system_at(pos)
 		if sys != "":
 			player_cursor = sys
@@ -442,6 +472,7 @@ func refresh() -> void:
 		_map.player_cursor = player_cursor
 		_map.aim_cursor = aim_cursor
 		_map.focus_enemy = focus_enemy
+		_map.selected_crew = selected_crew
 		_map.queue_redraw()
 	if combat == null:
 		return
@@ -466,6 +497,7 @@ func refresh() -> void:
 		_ship_hud.player_cursor = player_cursor
 		_ship_hud.aim_cursor = aim_cursor
 		_ship_hud.focus_enemy = focus_enemy
+		_ship_hud.selected_crew = selected_crew
 		_ship_hud.log_lines = PackedStringArray(log_lines)
 		_ship_hud.queue_redraw()
 
