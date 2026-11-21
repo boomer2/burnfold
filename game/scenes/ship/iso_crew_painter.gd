@@ -36,8 +36,8 @@ const PAL_ENEMY: Dictionary = {
 	"stencil": Color8(40, 34, 30), "gun": Color8(44, 42, 40), "tool": Color8(255, 200, 70),
 	"pad": Color8(236, 146, 40), "lamp": Color8(255, 214, 90),
 }
-## ISO-5: Turgan boarders (option A) on the shared model: big grey-green hardsuit, hazard-yellow
-## pads and bands, amber visor. Picked with variant "turgan" (enemies only).
+## ISO-5: Turgan boarders (option A): big grey-green hardsuit, hazard-yellow pads and bands, amber
+## visor. Picked with variant "turgan" (enemies only); ISO-8 gives them their own silhouette.
 const PAL_TURGAN: Dictionary = {
 	"suit": Color8(120, 132, 106), "limb": Color8(86, 96, 78), "joint": Color8(50, 56, 48),
 	"boot": Color8(38, 42, 36), "pack": Color8(78, 86, 70), "band": Color8(226, 178, 44),
@@ -112,7 +112,7 @@ static func sheet(is_enemy: bool, tw: int) -> Image:
 # Part: [kind ("e" ellipsoid | "c" capsule), a: Vector3 (centre / end 1), b: Vector3 (radii /
 # end 2), r (capsule radius), colour key, group id (for inner lines)].
 
-static func _parts(anim: String, f: int, is_enemy: bool) -> Array:
+static func _parts(anim: String, f: int, is_enemy: bool, variant: String = "") -> Array:
 	var p: Array = []
 	var swing: float = 0.0
 	var bob: float = 0.0
@@ -207,7 +207,80 @@ static func _parts(anim: String, f: int, is_enemy: bool) -> Array:
 	p.append(["e", Vector3(3.6, 0, 25.4) + up, Vector3(2.2, 3.7, 2.0), 0.0, "visor", 9])
 	p.append(["e", Vector3(5.5, -1.4, 26.2) + up, Vector3(0.5, 0.7, 0.6), 0.0, "glint", 9])
 	p.append(["e", Vector3(-0.8, 0, 30.3) + up, Vector3(1.2 if is_enemy else 0.8, 1.0, 0.9), 0.0, "lamp", 9])
+	if is_enemy and variant == "turgan":
+		return _turganize(p, anim, up)
 	return p
+
+
+## ISO-8: Turgan boarders (option A) get their own silhouette on the shared rig: a broad,
+## hunched torso with a back hump, huge hazard pads, thick limbs, a low small helmet sunk
+## between the shoulders with a slit visor and jaw guards (tusks), and a stubby shotgun.
+static func _turganize(src: Array, anim: String, up: Vector3) -> Array:
+	var out: Array = []
+	for pr: Array in src:
+		var q: Array = pr.duplicate()
+		var g: int = int(q[5])
+		var key: String = str(q[4])
+		match g:
+			1, 2:
+				if str(q[0]) == "c":
+					q[3] = float(q[3]) * 1.22
+				else:
+					q[2] = (q[2] as Vector3) * Vector3(1.1, 1.2, 1.0)
+				q[1] = (q[1] as Vector3) * Vector3(1.0, 1.15, 1.0)
+				if str(q[0]) == "c":
+					q[2] = (q[2] as Vector3) * Vector3(1.0, 1.15, 1.0)
+			3:
+				# Broad, hunched chest: wider, deeper, leaning forward.
+				var c: Vector3 = q[1]
+				q[1] = Vector3(c.x * 1.15 + 0.9, c.y * 1.2, c.z)
+				q[2] = (q[2] as Vector3) * Vector3(1.18, 1.24, 1.0)
+			4:
+				# Back hump (armoured pack).
+				q[1] = (q[1] as Vector3) + Vector3(-0.6, 0, 1.4)
+				q[2] = (q[2] as Vector3) * Vector3(1.25, 1.25, 1.2)
+			5, 6:
+				var y_scale: float = 1.18
+				q[1] = (q[1] as Vector3) * Vector3(1.0, y_scale, 1.0)
+				if str(q[0]) == "c":
+					q[2] = (q[2] as Vector3) * Vector3(1.0, y_scale, 1.0)
+					q[3] = float(q[3]) * 1.3
+				else:
+					q[2] = (q[2] as Vector3) * 1.3
+			7:
+				# Huge hazard pads.
+				q[1] = (q[1] as Vector3) * Vector3(1.0, 1.2, 1.0)
+				if str(q[0]) == "c":
+					q[2] = (q[2] as Vector3) * Vector3(1.0, 1.2, 1.0)
+					q[3] = float(q[3]) * 1.25
+				else:
+					q[2] = (q[2] as Vector3) * Vector3(1.3, 1.3, 1.25)
+			8:
+				pass
+			9:
+				# Low, small helmet sunk between the pads, pushed forward.
+				if key == "lamp":
+					continue
+				var hc: Vector3 = q[1]
+				q[1] = Vector3(hc.x + 1.4, hc.y, hc.z - 3.4)
+				if key == "suit":
+					q[2] = (q[2] as Vector3) * Vector3(0.92, 0.88, 0.8)
+				elif key == "visor":
+					# Slit visor.
+					q[1] = (q[1] as Vector3) + Vector3(0.4, 0, 0.4)
+					q[2] = Vector3(1.6, 3.4, 0.9)
+		if g == 8 and not ["work", "kneel", "reload"].has(anim) and key == "gun":
+			continue
+		out.append(q)
+	# Jaw guards ("tusks") under the visor.
+	for s: int in [-1, 1]:
+		out.append(["c", Vector3(4.4, 1.9 * float(s), 20.4) + up, Vector3(5.6, 2.3 * float(s), 22.0) + up, 0.75, "band", 9])
+	if not ["work", "kneel", "reload", "dead", "bound"].has(anim):
+		# Stubby shotgun across the chest: thick short barrel, pump grip, stock.
+		out.append(["c", Vector3(3.6, -3.6, 12.6) + up, Vector3(7.4, 2.6, 14.6) + up, 1.45, "gun", 8])
+		out.append(["c", Vector3(5.4, -0.6, 12.4) + up, Vector3(6.6, 1.2, 13.0) + up, 1.6, "joint", 8])
+		out.append(["c", Vector3(2.4, -4.6, 12.0) + up, Vector3(0.8, -5.4, 11.2) + up, 1.3, "gun", 8])
+	return out
 
 
 # ---------------------------------------------------------------- raster ----
@@ -221,9 +294,9 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, varia
 		pal = PAL_TURGAN
 	var k: float = float(tw) / 28.0
 	var dead: bool = anim == "dead"
-	var parts: Array = _parts("idle" if dead else anim, 0 if dead else f, is_enemy)
+	var parts: Array = _parts("idle" if dead else anim, 0 if dead else f, is_enemy, variant)
 	if dead:
-		parts = _parts("dead", 0, is_enemy)
+		parts = _parts("dead", 0, is_enemy, variant)
 	# Camera basis in world space (x, y plan, z up): right R, screen-down Y, toward-camera V.
 	var R: Vector3 = Vector3(1, -1, 0).normalized()
 	var Y: Vector3 = Vector3(sin(ELEV) / sqrt(2.0), sin(ELEV) / sqrt(2.0), -cos(ELEV))

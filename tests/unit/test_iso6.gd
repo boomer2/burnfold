@@ -220,7 +220,7 @@ func test_camera_eases_and_keeps_the_hud_column_clear() -> void:
 			s.seen_cells[Vector2i(x, y)] = true
 	s.cursor = Vector2i(25, 4)
 	s.refresh()
-	var target: Vector2 = board.camera_offset(board.focus_point(), view)
+	var target: Vector2 = board.follow_target(view)
 	assert_ne(target, start)
 	var p1: Vector2 = board.update_camera(view, 0.016)
 	assert_gt(p1.distance_to(start), 0.0)

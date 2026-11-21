@@ -216,13 +216,15 @@ func test_keys_follow_the_screen() -> void:
 				assert_eq(signf(sv.y), float(d.y), "moves the way the key points %s %s" % [start, d])
 			var back: Vector2i = CqbIsoBoard.key_step(start + step, -d)
 			assert_eq(start + step + back, start, "the opposite key undoes it")
-	# Two presses = one exact screen-direction diagonal.
+	# ISO-8: no zigzag. A key always takes the same plan axis, so two presses run straight
+	# along one screen diagonal (rotated 45 degrees clockwise: right = down-right).
 	var a: Vector2i = Vector2i(4, 4)
 	var b: Vector2i = a + CqbIsoBoard.key_step(a, Vector2i(1, 0))
 	b += CqbIsoBoard.key_step(b, Vector2i(1, 0))
+	assert_eq(b - a, Vector2i(2, 0))
 	var sv2: Vector2 = Iso.to_screen(Vector2(b - a), tw)
-	assert_eq(sv2.y, 0.0)
 	assert_gt(sv2.x, 0.0)
+	assert_gt(sv2.y, 0.0)
 	# Every cell is reachable with the four keys.
 	var seen: Dictionary = {a: true}
 	var todo: Array[Vector2i] = [a]
