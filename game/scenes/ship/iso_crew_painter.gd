@@ -1,47 +1,57 @@
 class_name IsoCrewPainter
 extends RefCounted
-## ISO-3: iso crew sprites, painted in code at the board's tile width (no fractional scaling).
+## ISO-3b: chunky iso crew, painted in code at the board's tile width (no fractional scaling).
 ##
-## Each crew member is a small set of boxes in a body frame (forward, right, up): boots, legs,
-## torso, belt, pack, arms, helmet, visor. The model is turned to one of 8 plan directions,
-## projected 2:1 iso, flat-shaded per face (lit from screen-left) and given a bold 1px ink outline.
-## All art is original (Burnfold navy hardsuits); nothing is traced from another game.
+## Each crew member is a small 3D model of rounded parts (ellipsoids and capsules: boots, short
+## thick legs, hips, chest, pack, big shoulder pads, arms, gloves, an oversized helmet with a
+## visor, and a carbine or a repair tool). For every pixel an orthographic ray is cast along the
+## board's 2:1 iso view (30 degree elevation); the nearest part gives colour and a normal, which
+## is toon-shaded in 3 tones. A bold 1px ink outline goes around the silhouette and thin dark
+## lines where overlapping parts jump in depth. All art is original (Burnfold navy hardsuits).
 
 const DIRS: int = 8
-const ANIMS: Dictionary = {"idle": 2, "walk": 4, "work": 2}
+const ANIMS: Dictionary = {"idle": 2, "walk": 4, "work": 2, "dead": 1}
 const INK: Color = Color8(14, 16, 22)
 const SHADOW: Color = Color(0.0, 0.0, 0.0, 0.32)
+## Model height in model units at tw 28 (helmet top); one unit is one screen pixel at tw 28.
+const MODEL_TOP: float = 31.0
 
-## Player EVA trooper: cool-white hardsuit, red arm bands, dark visor with a cyan glint.
+## Player EVA trooper: cool-white hardsuit, red arm bands, dark visor with a cyan glint,
+## dark chest plate with a light "04" stencil.
 const PAL_PLAYER: Dictionary = {
-	"suit": Color8(228, 234, 240), "suit2": Color8(104, 112, 126), "joint": Color8(78, 86, 98),
-	"boot": Color8(58, 64, 74), "pack": Color8(150, 158, 168), "band": Color8(200, 46, 40),
-	"visor": Color8(34, 52, 72), "glint": Color8(130, 214, 240), "mark": Color8(40, 44, 52),
-	"belt": Color8(96, 104, 116),
+	"suit": Color8(222, 228, 236), "limb": Color8(150, 158, 170), "joint": Color8(70, 78, 92),
+	"boot": Color8(52, 58, 70), "pack": Color8(140, 148, 160), "band": Color8(206, 44, 38),
+	"visor": Color8(30, 46, 66), "glint": Color8(140, 222, 246), "plate": Color8(46, 52, 64),
+	"stencil": Color8(232, 236, 240), "gun": Color8(58, 62, 70), "tool": Color8(240, 168, 52),
+	"pad": Color8(232, 236, 242), "lamp": Color8(140, 222, 246),
 }
-## Enemy crew: dark suits with amber / orange / yellow accents, no red bands.
+## Enemy crew: dark suits with strong amber / orange accents, bright amber visor, no red bands.
 const PAL_ENEMY: Dictionary = {
-	"suit": Color8(104, 96, 86), "suit2": Color8(58, 54, 50), "joint": Color8(44, 40, 38),
-	"boot": Color8(36, 32, 30), "pack": Color8(62, 58, 54), "band": Color8(236, 150, 40),
-	"visor": Color8(255, 196, 64), "glint": Color8(255, 236, 150), "mark": Color8(220, 110, 40),
-	"belt": Color8(220, 110, 40),
+	"suit": Color8(112, 102, 92), "limb": Color8(76, 70, 64), "joint": Color8(48, 44, 42),
+	"boot": Color8(38, 34, 32), "pack": Color8(70, 64, 58), "band": Color8(240, 150, 36),
+	"visor": Color8(255, 200, 70), "glint": Color8(255, 240, 170), "plate": Color8(226, 112, 36),
+	"stencil": Color8(40, 34, 30), "gun": Color8(44, 42, 40), "tool": Color8(255, 200, 70),
+	"pad": Color8(236, 146, 40), "lamp": Color8(255, 214, 90),
 }
+## Colour keys drawn without toon shading (they glow).
+const EMISSIVE: Array[String] = ["glint", "lamp", "tool"]
 
 static var _cache: Dictionary = {}
+
+const ELEV: float = PI / 6.0  # 2:1 iso = 30 degree camera elevation
 
 
 static func clear_cache() -> void:
 	_cache.clear()
 
 
-## Height of a crew member in screen pixels for a tile width (28 -> 22, 20 -> 16).
+## Crew height in screen pixels (helmet top to the soles) for a tile width.
 static func body_h(tw: int) -> int:
-	return int(round(float(tw) * 0.75))
+	return int(round(MODEL_TOP * cos(ELEV) * float(tw) / 28.0)) + 1
 
 
-## Image size and feet anchor for a tile width.
 static func frame_size(tw: int) -> Vector2i:
-	return Vector2i(tw + 4, body_h(tw) + tw / 2 + 6)
+	return Vector2i(tw + 16, body_h(tw) + tw / 2 + 8)
 
 
 static func anchor(tw: int) -> Vector2i:
@@ -51,13 +61,11 @@ static func anchor(tw: int) -> Vector2i:
 
 ## Body rect relative to the feet (for picking).
 static func body_rect(tw: int) -> Rect2:
-	var w: float = float(tw) * 0.42
-	var h: float = float(body_h(tw)) + 1.0
+	var w: float = float(tw) * 0.55
+	var h: float = float(body_h(tw))
 	return Rect2(-w * 0.5, -h, w, h + 2.0)
 
 
-## One frame: {"image": Image, "anchor": Vector2i}. `d` is the plan direction index (0 = +x,
-## counting toward +y in 45 degree steps, as IsoShipPainter.dir8).
 static func frame(is_enemy: bool, tw: int, d: int, anim: String, f: int) -> Dictionary:
 	var n: int = int(ANIMS.get(anim, 1))
 	var fi: int = posmod(f, n)
@@ -65,80 +73,85 @@ static func frame(is_enemy: bool, tw: int, d: int, anim: String, f: int) -> Dict
 	var key: String = "%d|%d|%d|%s|%d" % [int(is_enemy), tw, dd, anim, fi]
 	if _cache.has(key):
 		return _cache[key]
-	var img: Image = _render(is_enemy, tw, dd, anim, fi)
-	var out: Dictionary = {"image": img, "anchor": anchor(tw)}
+	var out: Dictionary = {"image": _render(is_enemy, tw, dd, anim, fi), "anchor": anchor(tw)}
 	_cache[key] = out
 	return out
 
 
-## Sheet: rows = animations (idle, walk, work), columns = 8 directions x frames.
+## Sheet: rows = idle, walk, work, dead; columns = 8 directions x 4 frame slots.
 static func sheet(is_enemy: bool, tw: int) -> Image:
 	var fs: Vector2i = frame_size(tw)
-	var cols: int = DIRS * 4
-	var img: Image = Image.create(cols * fs.x, 3 * fs.y, false, Image.FORMAT_RGBA8)
+	var img: Image = Image.create(DIRS * 4 * fs.x, 4 * fs.y, false, Image.FORMAT_RGBA8)
 	var row: int = 0
-	for anim: String in ["idle", "walk", "work"]:
-		var col: int = 0
+	for anim: String in ["idle", "walk", "work", "dead"]:
 		for d: int in DIRS:
 			for fi: int in int(ANIMS[anim]):
 				var fr: Image = frame(is_enemy, tw, d, anim, fi)["image"]
-				img.blend_rect(fr, Rect2i(Vector2i.ZERO, fs), Vector2i(col * fs.x, row * fs.y))
-				col += 1
-			col += 4 - int(ANIMS[anim])  # keep directions aligned across rows
+				img.blend_rect(fr, Rect2i(Vector2i.ZERO, fs), Vector2i((d * 4 + fi) * fs.x, row * fs.y))
 		row += 1
 	return img
 
 
 # ---------------------------------------------------------------- model ----
+# Body frame: +x forward, +y the crew member's left, +z up; units = screen px at tw 28.
+# Part: [kind ("e" ellipsoid | "c" capsule), a: Vector3 (centre / end 1), b: Vector3 (radii /
+# end 2), r (capsule radius), colour key, group id (for inner lines)].
 
-## Boxes in the body frame: [centre_f, centre_r, half_f, half_r, z0, z1 (fractions of body_h),
-## colour key, flags]. Returned per animation frame.
 static func _parts(anim: String, f: int, is_enemy: bool) -> Array:
+	var p: Array = []
 	var swing: float = 0.0
-	var lift_l: float = 0.0
-	var lift_r: float = 0.0
 	var bob: float = 0.0
 	if anim == "walk":
 		swing = [1.0, 0.0, -1.0, 0.0][f]
-		lift_l = 0.06 if f == 1 else 0.0
-		lift_r = 0.06 if f == 3 else 0.0
-		bob = 0.03 if f % 2 == 1 else 0.0
+		bob = 0.8 if f % 2 == 1 else 0.0
 	elif anim == "idle":
-		bob = 0.03 if f == 1 else 0.0
-	var p: Array = []
-	# Legs (dark undersuit) + boots; a walking stride moves them along forward.
-	for side: int in [-1, 1]:
-		var st: float = swing * float(side) * 0.09
-		var lift: float = lift_l if side < 0 else lift_r
-		p.append([st, 0.085 * float(side), 0.06, 0.042, lift, 0.12 + lift, "boot", 0])
-		p.append([st * 0.8, 0.085 * float(side), 0.048, 0.04, 0.12 + lift, 0.42, "suit2", 0])
-	var tz: float = -bob
-	# Hips/belt, torso, chest mark (stencil plate), back pack.
-	p.append([0.0, 0.0, 0.07, 0.12, 0.40 + tz, 0.47 + tz, "belt", 0])
-	p.append([0.0, 0.0, 0.08, 0.12, 0.47 + tz, 0.74 + tz, "suit", 0])
-	p.append([0.072, 0.035, 0.012, 0.035, 0.58 + tz, 0.67 + tz, "mark", 0])
-	p.append([-0.115, 0.0, 0.045, 0.10, 0.48 + tz, 0.78 + tz, "pack", 0])
-	# Arms: swing opposite the legs; work = both forearms forward at chest height.
-	for side2: int in [-1, 1]:
-		var r: float = 0.215 * float(side2)
-		var a: float = 0.0 if anim == "work" else -swing * float(side2) * 0.08
+		bob = 0.7 if f == 1 else 0.0
+	var up: Vector3 = Vector3(0, 0, -bob)
+	# Boots and short thick legs.
+	for s: int in [-1, 1]:
+		var st: float = swing * float(s) * 2.6
+		var lift: float = 1.2 if (anim == "walk" and ((f == 1 and s < 0) or (f == 3 and s > 0))) else 0.0
+		p.append(["e", Vector3(st + 1.0, 3.0 * s, 1.8 + lift), Vector3(3.4, 2.3, 1.9), 0.0, "boot", 1 + (s + 1) / 2])
+		p.append(["c", Vector3(st * 0.9, 3.0 * s, 3.0 + lift), Vector3(st * 0.35, 3.0 * s, 9.5), 2.3, "limb", 1 + (s + 1) / 2])
+	# Hips, chest, chest plate + stencil, pack.
+	p.append(["e", Vector3(0, 0, 10.5) + up, Vector3(3.2, 4.6, 2.4), 0.0, "joint", 3])
+	p.append(["e", Vector3(0, 0, 15.5) + up, Vector3(3.9, 5.4, 5.0), 0.0, "suit", 3])
+	p.append(["e", Vector3(3.3, 0, 15.0) + up, Vector3(1.0, 2.6, 2.4), 0.0, "plate", 3])
+	p.append(["e", Vector3(4.1, 0.9, 15.4) + up, Vector3(0.35, 0.45, 1.2), 0.0, "stencil", 3])
+	p.append(["e", Vector3(4.1, -0.9, 15.4) + up, Vector3(0.35, 0.45, 1.2), 0.0, "stencil", 3])
+	p.append(["e", Vector3(-4.0, 0, 16.5) + up, Vector3(2.4, 4.2, 4.6), 0.0, "pack", 4])
+	# Arms, gloves, shoulder pads with the band, and the carbine or the tool.
+	for s2: int in [-1, 1]:
+		var sh: Vector3 = Vector3(0, 6.0 * s2, 18.5) + up
+		var hand: Vector3
 		if anim == "work":
-			var reach: float = 0.13 + (0.025 if f == 1 else 0.0)
-			p.append([0.02, r, 0.042, 0.038, 0.52 + tz, 0.72 + tz, "suit2", 0])
-			p.append([0.05 + reach * 0.5, r * 0.8, reach * 0.5 + 0.03, 0.034, 0.52 + tz, 0.59 + tz, "suit2", 0])
-			p.append([0.07 + reach, r * 0.75, 0.03, 0.034, 0.50 + tz, 0.58 + tz, "joint", 0])
+			var reach: float = 1.0 if f == 1 else 0.0
+			hand = Vector3(6.2 + reach, 2.6 * s2, 14.0 - reach)
+		elif anim == "walk":
+			hand = Vector3(-swing * float(s2) * 2.4 + 1.0, 6.4 * s2, 11.5) + up
 		else:
-			p.append([a, r, 0.042, 0.038, 0.45 + tz, 0.72 + tz, "suit2", 0])
-			p.append([a * 1.2, r, 0.038, 0.036, 0.39 + tz, 0.46 + tz, "joint", 0])
-		# Shoulder pad with the arm band (player red, enemy amber).
-		p.append([a * 0.5, r * 0.95, 0.06, 0.05, 0.70 + tz, 0.79 + tz, "suit", 0])
-		p.append([a * 0.6, r * 1.0, 0.05, 0.045, 0.63 + tz, 0.70 + tz, "band", 0])
-	# Neck ring, big helmet, visor on the front face; enemy crest lamp.
-	p.append([0.0, 0.0, 0.05, 0.05, 0.74 + tz, 0.78 + tz, "joint", 0])
-	p.append([0.01, 0.0, 0.11, 0.105, 0.78 + tz, 1.0 + tz, "suit", 0])
-	p.append([0.115, 0.0, 0.012, 0.08, 0.83 + tz, 0.94 + tz, "visor", 1])
-	if is_enemy:
-		p.append([-0.02, 0.0, 0.03, 0.03, 1.0 + tz, 1.06 + tz, "band", 0])
+			# Carbine at the ready: both hands in front of the chest.
+			hand = Vector3(4.2, (3.6 if s2 > 0 else -1.6), 13.2) + up
+		var elbow: Vector3 = sh.lerp(hand, 0.5) + Vector3(-0.6, 0.9 * s2, -0.5)
+		p.append(["c", sh, elbow, 2.0, "limb", 5 + (s2 + 1) / 2])
+		p.append(["c", elbow, hand, 1.8, "limb", 5 + (s2 + 1) / 2])
+		p.append(["e", hand, Vector3(1.6, 1.6, 1.6), 0.0, "joint", 5 + (s2 + 1) / 2])
+		p.append(["e", sh + Vector3(0, 0.4 * s2, 0.6), Vector3(3.3, 3.0, 2.7), 0.0, "pad", 7])
+		p.append(["c", sh + Vector3(0, 0.3 * s2, -2.2), sh + Vector3(0, 0.3 * s2, -3.6), 2.25, "band", 7])
+	if anim == "work":
+		# Repair tool (cutter): body in the hands, bright tip forward; the tip flickers.
+		p.append(["c", Vector3(5.4, 0, 13.6), Vector3(9.0, 0, 13.0), 1.2, "gun", 8])
+		p.append(["e", Vector3(9.8, 0, 12.9), Vector3(1.0 + 0.4 * float(f), 1.0, 1.0), 0.0, "tool", 8])
+	elif anim != "dead":
+		# Carbine across the chest, muzzle forward-left.
+		p.append(["c", Vector3(2.8, -3.4, 12.6) + up, Vector3(6.6, 3.8, 15.6) + up, 1.05, "gun", 8])
+		p.append(["c", Vector3(4.0, -0.6, 12.2) + up, Vector3(4.0, -0.6, 10.6) + up, 0.9, "gun", 8])
+	# Neck ring, oversized helmet, visor with a glint, crest lamp.
+	p.append(["e", Vector3(0, 0, 21.0) + up, Vector3(2.6, 2.6, 1.4), 0.0, "joint", 9])
+	p.append(["e", Vector3(0.2, 0, 25.6) + up, Vector3(5.0, 4.9, 4.9), 0.0, "suit", 9])
+	p.append(["e", Vector3(3.6, 0, 25.4) + up, Vector3(2.2, 3.7, 2.0), 0.0, "visor", 9])
+	p.append(["e", Vector3(5.5, -1.4, 26.2) + up, Vector3(0.5, 0.7, 0.6), 0.0, "glint", 9])
+	p.append(["e", Vector3(-0.8, 0, 30.3) + up, Vector3(1.2 if is_enemy else 0.8, 1.0, 0.9), 0.0, "lamp", 9])
 	return p
 
 
@@ -149,120 +162,138 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int) -> Im
 	var an: Vector2 = Vector2(anchor(tw))
 	var img: Image = Image.create(fs.x, fs.y, false, Image.FORMAT_RGBA8)
 	var pal: Dictionary = PAL_ENEMY if is_enemy else PAL_PLAYER
-	var hgt: float = float(body_h(tw))
-	# Widths read better a touch chunkier than true scale.
-	var k: float = 1.45
-	var ang: float = float(d) * PI / 4.0
-	var fwd: Vector2 = Vector2(cos(ang), sin(ang))
-	var rgt: Vector2 = Vector2(-fwd.y, fwd.x)
-	var view: Vector2 = Vector2(1, 1).normalized()  # plan direction toward the viewer
-	var light: Vector2 = Vector2(-1, 1).normalized()  # screen-left in plan space
-	# Shadow ellipse under the feet.
-	var rx: float = float(tw) * 0.22
-	var ry: float = float(tw) * 0.11
+	var k: float = float(tw) / 28.0
+	var dead: bool = anim == "dead"
+	var parts: Array = _parts("idle" if dead else anim, 0 if dead else f, is_enemy)
+	if dead:
+		parts = _parts("dead", 0, is_enemy)
+	# Camera basis in world space (x, y plan, z up): right R, screen-down Y, toward-camera V.
+	var R: Vector3 = Vector3(1, -1, 0).normalized()
+	var Y: Vector3 = Vector3(sin(ELEV) / sqrt(2.0), sin(ELEV) / sqrt(2.0), -cos(ELEV))
+	var V: Vector3 = Vector3(cos(ELEV) / sqrt(2.0), cos(ELEV) / sqrt(2.0), sin(ELEV))
+	var L: Vector3 = (V * 0.55 - R * 0.65 + Vector3(0, 0, 0.55)).normalized()
+	# World -> body: undo yaw (and the fall for the dead pose: lying on the back, feet forward).
+	var yaw: float = float(d) * PI / 4.0
+	var to_world: Basis = Basis(Vector3(0, 0, 1), yaw)
+	if dead:
+		to_world = to_world * Basis(Vector3(0, 1, 0), -PI / 2.0)
+	var to_body: Basis = to_world.inverse()
+	var dir_b: Vector3 = to_body * (-V)
+	var lift: Vector3 = Vector3(6.0, 0, -15.0) if dead else Vector3.ZERO  # dead: lie on the back, centred on the cell
+	# Shadow under the feet.
+	var rx: float = float(tw) * (0.42 if dead else 0.26)
+	var ry: float = rx * 0.5
 	for y: int in range(int(an.y - ry) - 1, int(an.y + ry) + 2):
 		for x: int in range(int(an.x - rx) - 1, int(an.x + rx) + 2):
 			var dx: float = (float(x) + 0.5 - an.x) / rx
 			var dy: float = (float(y) + 0.5 - an.y) / ry
 			if dx * dx + dy * dy <= 1.0 and x >= 0 and y >= 0 and x < fs.x and y < fs.y:
 				img.set_pixel(x, y, SHADOW)
-	var parts: Array = _parts(anim, f, is_enemy)
-	# Painter's order: far parts first (depth toward the viewer), then low before high.
-	var order: Array = []
-	for i: int in parts.size():
-		var pr: Array = parts[i]
-		var c: Vector2 = fwd * float(pr[0]) + rgt * float(pr[1])
-		order.append([c.dot(view), float(pr[4]), i])
-	order.sort_custom(func(a: Array, b: Array) -> bool:
-		if absf(float(a[0]) - float(b[0])) > 0.01:
-			return float(a[0]) < float(b[0])
-		return float(a[1]) < float(b[1]))
-	var body: Dictionary = {}  # opaque pixels (for the outline)
-	for o: Array in order:
-		var pr2: Array = parts[int(o[2])]
-		var centre: Vector2 = fwd * float(pr2[0]) + rgt * float(pr2[1])
-		var hf: Vector2 = fwd * float(pr2[2]) * k
-		var hr: Vector2 = rgt * float(pr2[3]) * k
-		var z0: float = float(pr2[4]) * hgt
-		var z1: float = float(pr2[5]) * hgt
-		var base: Color = pal[str(pr2[6])]
-		# Side faces: +f, -f, +r, -r. Draw the ones facing the viewer, then the top.
-		var faces: Array = [[hf, hr], [-hf, hr], [hr, hf], [-hr, hf]]
-		for fc: Array in faces:
-			var nrm: Vector2 = (fc[0] as Vector2)
-			if nrm.normalized().dot(view) <= 0.02:
+	var depth: Dictionary = {}
+	var group: Dictionary = {}
+	for py: int in fs.y:
+		for px: int in fs.x:
+			var sx: float = (float(px) + 0.5 - an.x) / k
+			var sy: float = (float(py) + 0.5 - an.y) / k
+			var o_w: Vector3 = R * sx + Y * sy + V * 80.0
+			var o: Vector3 = to_body * o_w - lift
+			var best_t: float = INF
+			var best: int = -1
+			var best_n: Vector3 = Vector3.ZERO
+			for i: int in parts.size():
+				var pr: Array = parts[i]
+				var hit: Vector4 = _hit_e(o, dir_b, pr[1], pr[2]) if str(pr[0]) == "e" else _hit_c(o, dir_b, pr[1], pr[2], float(pr[3]))
+				if hit.w > 0.0 and hit.w < best_t:
+					best_t = hit.w
+					best = i
+					best_n = Vector3(hit.x, hit.y, hit.z)
+			if best < 0:
 				continue
-			var along: Vector2 = fc[1]
-			var c0: Vector2 = centre + nrm
-			var q: Array[Vector2] = [
-				_proj(c0 - along, z0, tw, an), _proj(c0 + along, z0, tw, an),
-				_proj(c0 + along, z1, tw, an), _proj(c0 - along, z1, tw, an)]
-			var lit: float = nrm.normalized().dot(light)
-			var col: Color = base.darkened(0.30 - 0.18 * lit) if lit < 0.5 else base.darkened(0.06)
-			_fill(img, q, col, body)
-		var top: Array[Vector2] = [
-			_proj(centre - hf - hr, z1, tw, an), _proj(centre + hf - hr, z1, tw, an),
-			_proj(centre + hf + hr, z1, tw, an), _proj(centre - hf + hr, z1, tw, an)]
-		_fill(img, top, base.lightened(0.12), body)
-	# Visor glint: one bright pixel on the visor when it faces the viewer.
-	if fwd.dot(view) > 0.3:
-		var g: Vector2 = _proj(fwd * (0.115 + 0.012 * k) + rgt * -0.04, 0.91 * hgt, tw, an)
-		var gp: Vector2i = Vector2i(g.floor())
-		if body.has(gp):
-			img.set_pixelv(gp, pal["glint"])
-	# Bold 1px ink outline around the body (not the shadow).
-	var edge: Array[Vector2i] = []
-	for kv: Variant in body.keys():
+			var key: String = str(parts[best][4])
+			var base: Color = pal[key]
+			var col: Color = base
+			if not EMISSIVE.has(key) and not (is_enemy and key == "visor"):
+				var nw: Vector3 = (to_world * best_n).normalized()
+				var ndl: float = nw.dot(L)
+				if ndl > 0.55:
+					col = base.lightened(0.16)
+				elif ndl < 0.08:
+					col = base.darkened(0.32)
+			img.set_pixel(px, py, col)
+			depth[Vector2i(px, py)] = best_t
+			group[Vector2i(px, py)] = int(parts[best][5])
+	# Inner lines: where neighbouring pixels belong to different parts and jump in depth,
+	# darken the farther one.
+	var dark: Array[Vector2i] = []
+	for kv: Variant in depth.keys():
 		var p: Vector2i = kv
-		for nb: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			var qn: Vector2i = p + nb
-			if not body.has(qn) and qn.x >= 0 and qn.y >= 0 and qn.x < fs.x and qn.y < fs.y:
-				edge.append(qn)
+		for nb: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+			var q: Vector2i = p + nb
+			if depth.has(q) and int(group[q]) != int(group[p]) and float(depth[p]) - float(depth[q]) > 2.2:
+				dark.append(p)
+				break
+	for p2: Vector2i in dark:
+		img.set_pixelv(p2, img.get_pixelv(p2).darkened(0.5))
+	# Bold 1px ink outline around the silhouette.
+	var edge: Array[Vector2i] = []
+	for kv2: Variant in depth.keys():
+		var p3: Vector2i = kv2
+		for nb2: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var q2: Vector2i = p3 + nb2
+			if not depth.has(q2) and q2.x >= 0 and q2.y >= 0 and q2.x < fs.x and q2.y < fs.y:
+				edge.append(q2)
 	for e: Vector2i in edge:
 		img.set_pixelv(e, INK)
 	return img
 
 
-static func _proj(p: Vector2, z: float, tw: int, an: Vector2) -> Vector2:
-	return an + Iso.to_screen(p, tw) - Vector2(0.0, z)
+## Ray / axis-aligned ellipsoid. Returns (normal.xyz, t) with t < 0 on a miss.
+static func _hit_e(o: Vector3, d: Vector3, c: Vector3, r: Vector3) -> Vector4:
+	var oc: Vector3 = (o - c) / r
+	var dd: Vector3 = d / r
+	var a: float = dd.dot(dd)
+	var b: float = oc.dot(dd)
+	var cc: float = oc.dot(oc) - 1.0
+	var h: float = b * b - a * cc
+	if h < 0.0:
+		return Vector4(0, 0, 0, -1)
+	var t: float = (-b - sqrt(h)) / a
+	var p: Vector3 = o + d * t - c
+	var n: Vector3 = Vector3(p.x / (r.x * r.x), p.y / (r.y * r.y), p.z / (r.z * r.z)).normalized()
+	return Vector4(n.x, n.y, n.z, t)
 
 
-## Convex quad fill at pixel centres.
-static func _fill(img: Image, q: Array[Vector2], col: Color, body: Dictionary) -> void:
-	var lo: Vector2 = q[0]
-	var hi: Vector2 = q[0]
-	for v: Vector2 in q:
-		lo = Vector2(minf(lo.x, v.x), minf(lo.y, v.y))
-		hi = Vector2(maxf(hi.x, v.x), maxf(hi.y, v.y))
-	var area: float = 0.0
-	for i: int in 4:
-		area += q[i].cross(q[(i + 1) % 4])
-	if absf(area) < 0.05:
-		# Degenerate (edge-on) face: draw its outline points so thin parts don't vanish.
-		for i2: int in 4:
-			var a: Vector2 = q[i2]
-			var b: Vector2 = q[(i2 + 1) % 4]
-			var steps: int = maxi(1, int(maxf(absf(b.x - a.x), absf(b.y - a.y))))
-			for s: int in steps + 1:
-				_put(img, Vector2i(a.lerp(b, float(s) / float(steps)).floor()), col, body)
-		return
-	var sgn: float = signf(area)
-	for y: int in range(floori(lo.y), ceili(hi.y) + 1):
-		for x: int in range(floori(lo.x), ceili(hi.x) + 1):
-			var pt: Vector2 = Vector2(float(x) + 0.5, float(y) + 0.5)
-			var inside: bool = true
-			for j: int in 4:
-				var e0: Vector2 = q[j]
-				var e1: Vector2 = q[(j + 1) % 4]
-				if (e1 - e0).cross(pt - e0) * sgn < -0.001:
-					inside = false
-					break
-			if inside:
-				_put(img, Vector2i(x, y), col, body)
-
-
-static func _put(img: Image, p: Vector2i, col: Color, body: Dictionary) -> void:
-	if p.x < 0 or p.y < 0 or p.x >= img.get_width() or p.y >= img.get_height():
-		return
-	img.set_pixelv(p, col)
-	body[p] = true
+## Ray / capsule (segment a-b, radius ra). Returns (normal.xyz, t) with t < 0 on a miss.
+static func _hit_c(ro: Vector3, rd: Vector3, pa: Vector3, pb: Vector3, ra: float) -> Vector4:
+	var ba: Vector3 = pb - pa
+	var oa: Vector3 = ro - pa
+	var baba: float = ba.dot(ba)
+	var bard: float = ba.dot(rd)
+	var baoa: float = ba.dot(oa)
+	var rdoa: float = rd.dot(oa)
+	var oaoa: float = oa.dot(oa)
+	var a: float = baba - bard * bard
+	var b: float = baba * rdoa - baoa * bard
+	var c: float = baba * oaoa - baoa * baoa - ra * ra * baba
+	var h: float = b * b - a * c
+	var t: float = -1.0
+	if h >= 0.0 and absf(a) > 1e-6:
+		t = (-b - sqrt(h)) / a
+		var y: float = baoa + t * bard
+		if y > 0.0 and y < baba:
+			var p: Vector3 = ro + rd * t
+			var n: Vector3 = (p - pa - ba * clampf((p - pa).dot(ba) / baba, 0.0, 1.0)) / ra
+			return Vector4(n.x, n.y, n.z, t)
+	# Caps.
+	var best: Vector4 = Vector4(0, 0, 0, -1)
+	for cp: Vector3 in [pa, pb]:
+		var oc: Vector3 = ro - cp
+		var bb: float = rd.dot(oc)
+		var cc: float = oc.dot(oc) - ra * ra
+		var hh: float = bb * bb - cc
+		if hh > 0.0:
+			var tt: float = -bb - sqrt(hh)
+			if best.w < 0.0 or tt < best.w:
+				var n2: Vector3 = (ro + rd * tt - cp) / ra
+				best = Vector4(n2.x, n2.y, n2.z, tt)
+	return best

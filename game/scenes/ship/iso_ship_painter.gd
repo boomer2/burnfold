@@ -797,7 +797,48 @@ static func draw_machine_at(cv: _Canvas, sys: String, p: Vector2, room_size: Vec
 			top_z = mh * 1.05
 		_:
 			_box(cv, Rect2(p + Vector2(0.18, 0.18), Vector2(0.64, 0.64)), 0.0, mh, tw, o, z, steel, dark)
-	_badge(cv, sys, _p(p + Vector2(0.5, 0.5), top_z + 4.0 + float(tw) / 8.0, tw, o), z)
+	_badge(_badge_cv if _badge_cv != null else cv, sys, _p(p + Vector2(0.5, 0.5), top_z + 4.0 + float(tw) / 8.0, tw, o), z)
+
+
+## ISO-3b: while set, machine badges go to this canvas instead (see badge_layer).
+static var _badge_cv: _Canvas = null
+
+
+## ISO-3b: only the room badges, at the same pixels as in paint(), so the map can lay them over
+## the bigger crew (a crew member standing in front of a machine must not hide its badge).
+static func badge_layer(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_enemy: bool) -> Image:
+	var key: String = "badges|%s|%d|%d,%d|%d,%d|%s" % [str(plan.get("id", "")), tw, o.x, o.y, size.x, size.y, is_enemy]
+	if _cache.has(key):
+		return _cache[key]
+	var scratch: _Canvas = _Canvas.new(maxi(1, size.x), maxi(1, size.y))
+	var out: _Canvas = _Canvas.new(maxi(1, size.x), maxi(1, size.y))
+	var h: Dictionary = heights(tw)
+	_badge_cv = out
+	for rv: Variant in plan.get("rooms", []):
+		if typeof(rv) == TYPE_DICTIONARY:
+			_draw_machine(scratch, rv, tw, o, h, is_enemy)
+	_badge_cv = null
+	var img: Image = out.image()
+	_cache[key] = img
+	return img
+
+
+## ISO-3b: one room's machine alone (same pixels as in paint()), cropped to its used rect, for a
+## y-sorted sprite so taller crew standing behind it are covered. "rect" is in image coords.
+static func machine_layer(room: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_enemy: bool) -> Dictionary:
+	var key: String = "machine|%s|%d|%d,%d|%d,%d|%s" % [str(room.get("id", "")), tw, o.x, o.y, size.x, size.y, is_enemy]
+	if _cache.has(key):
+		return _cache[key]
+	var cv: _Canvas = _Canvas.new(maxi(1, size.x), maxi(1, size.y))
+	var scratch: _Canvas = _Canvas.new(1, 1)
+	_badge_cv = scratch  # badges have their own top layer
+	_draw_machine(cv, room, tw, o, heights(tw), is_enemy)
+	_badge_cv = null
+	var full: Image = cv.image()
+	var used: Rect2i = full.get_used_rect()
+	var out: Dictionary = {"image": full.get_region(used) if used.has_area() else null, "rect": used}
+	_cache[key] = out
+	return out
 
 
 ## 7x7 room badge: zone border, dark plate, our own 5x5 glyph.

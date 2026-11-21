@@ -5,7 +5,7 @@ extends Sprite2D
 ## Moves between rooms are eased on screen (visual only; the sim moves crew room to room).
 
 const WALK_SEC: float = 0.45
-const FPS: Dictionary = {"idle": 2.0, "walk": 8.0, "work": 4.0}
+const FPS: Dictionary = {"idle": 2.0, "walk": 8.0, "work": 4.0, "dead": 1.0}
 
 var is_enemy: bool = false
 var tw: int = 28
@@ -59,7 +59,7 @@ func step(delta: float) -> void:
 
 ## Current animation and facing: walking overrides the resting pose and faces the move.
 func current() -> Dictionary:
-	if is_walking():
+	if is_walking() and anim != "dead":
 		var mv: Vector2 = target_pos - _from
 		var d: int = dir8
 		if mv.length() > 0.5:
@@ -88,4 +88,7 @@ func refresh() -> void:
 ## Body rect in the parent's space (for picking).
 func body_rect() -> Rect2:
 	var r: Rect2 = IsoCrewPainter.body_rect(tw)
+	if anim == "dead":
+		# ISO-3b: a fallen body lies flat, so it only covers a low, wide strip.
+		r = Rect2(-float(tw) * 0.5, -float(tw) * 0.4, float(tw), float(tw) * 0.4 + 2.0)
 	return Rect2(position + r.position, r.size)
