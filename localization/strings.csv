@@ -219,7 +219,7 @@ UI_SHIP_ENEMY,Smuggler,밀수선,密輸船,走私船
 UI_SHIP_RANGE,Range,거리,距離,距离
 UI_SHIP_DV,Delta-v,속도 차,速度差,速度差
 UI_SHIP_HEAT,Heat,열,熱,热量
-UI_SHIP_FOLD,Fold,점프,フォールド,折跃
+UI_SHIP_FOLD,Fold,점프,跳躍,折跃
 UI_SHIP_PROMPT,WASD ± Enter Space,WASD ± Enter Space,WASD ± Enter Space,WASD ± Enter Space
 UI_SHIP_POWER,Power,전력,電力,电力
 UI_SHIP_REPAIR,Repair,수리,修理,修理
@@ -233,10 +233,10 @@ UI_SHIP_SLOT_PDC,PDC,PDC,PDC,近防炮
 UI_SHIP_SLOT_REACTOR,Rx,원자,炉心,反应
 UI_SHIP_SLOT_DRIVE,Dv,추진,推進,推进
 UI_SHIP_SLOT_RAD,Rad,방열,放熱,散热
-UI_SHIP_SLOT_FOLD,Fold,점프,折跃,折跃
+UI_SHIP_SLOT_FOLD,Fold,점프,跳躍,折跃
 UI_SHIP_SLOT_LIFE,Life,생명,生命,生命
 UI_SHIP_SLOT_BRIG,Brig,영창,営倉,禁闭
-UI_SHIP_SLOT_POD,Pod,포드,ポッド,逃生舱
+UI_SHIP_SLOT_POD,Pod,포드,脱出,逃生
 UI_SHIP_HUD_HULL,Hull {hp} / foe {max_hp},선체 {hp} / 적 {max_hp},船体 {hp} / 敵 {max_hp},船体 {hp} / 敌 {max_hp}
 UI_SHIP_HUD_RANGE_HEAT,Range {delta}  Heat {pct}%,거리 {delta}  열 {pct}%,距離 {delta}  熱 {pct}%,距离 {delta}  热量 {pct}%
 UI_SHIP_LOG_PAUSE,Paused.,일시 정지.,一時停止。,已暂停。

@@ -83,13 +83,13 @@ func _draw_top(framed: bool = false) -> void:
 		heat_col = CqbHudStyle.RED
 	elif heat >= 50:
 		heat_col = CqbHudStyle.AMBER
-	_text(Vector2(x, y), "%s %d" % [tr("UI_SHIP_RANGE"), range_u], CqbHudStyle.TEXT, 78.0)
+	_label_value(Vector2(x, y), tr("UI_SHIP_RANGE"), "%d" % range_u, CqbHudStyle.TEXT, 78.0)
 	x += 80.0
-	_text(Vector2(x, y), "%s %d%%" % [tr("UI_SHIP_HEAT"), heat], heat_col, 72.0)
+	_label_value(Vector2(x, y), tr("UI_SHIP_HEAT"), "%d%%" % heat, heat_col, 72.0)
 	x += 74.0
-	_text(Vector2(x, y), "%s %d" % [tr("UI_SHIP_DV"), dv], CqbHudStyle.TEXT_DIM, 70.0)
+	_label_value(Vector2(x, y), tr("UI_SHIP_DV"), "%d" % dv, CqbHudStyle.TEXT_DIM, 70.0)
 	x += 72.0
-	_text(Vector2(x, y), "%s %d%%" % [tr("UI_SHIP_FOLD"), fold_pct], CqbHudStyle.TEXT, 70.0)
+	_label_value(Vector2(x, y), tr("UI_SHIP_FOLD"), "%d%%" % fold_pct, CqbHudStyle.TEXT, 70.0)
 
 
 func _draw_titles(is_enemy: bool) -> void:
@@ -127,12 +127,20 @@ func _draw_systems() -> void:
 	var slots: Array[Dictionary] = system_slots()
 	if slots.is_empty():
 		return
-	var inner: Rect2 = ShipHudLayout.sys_inner(iso_layout)
-	var sw: float = inner.size.x / float(slots.size())
 	for i in range(slots.size()):
-		var slot: Dictionary = slots[i]
-		var sr: Rect2 = Rect2(inner.position.x + sw * float(i), inner.position.y, sw - 2.0, inner.size.y)
-		_draw_system_slot(sr, slot)
+		_draw_system_slot(slot_rect(i, slots.size()), slots[i])
+
+
+## Room for a system's short name in a power-bar slot (tests use it with the same slot rect).
+static func slot_name_width(sr: Rect2) -> float:
+	return sr.size.x - 4.0
+
+
+## Power-bar slot rect `i` of `n` (the same split _draw uses).
+func slot_rect(i: int, n: int) -> Rect2:
+	var inner: Rect2 = ShipHudLayout.sys_inner(iso_layout)
+	var sw: float = inner.size.x / float(maxi(1, n))
+	return Rect2(inner.position.x + sw * float(i), inner.position.y, sw - 2.0, inner.size.y)
 
 
 func _draw_system_slot(sr: Rect2, slot: Dictionary) -> void:
@@ -142,7 +150,7 @@ func _draw_system_slot(sr: Rect2, slot: Dictionary) -> void:
 	if selected:
 		draw_rect(sr, Color(CqbHudStyle.CYAN, 0.16))
 		draw_rect(sr, CqbHudStyle.CYAN, false)
-	var name: String = _fit_text(str(slot.get("short", "")), sr.size.x - 4.0)
+	var name: String = _fit_text(str(slot.get("short", "")), slot_name_width(sr))
 	var ncol: Color = CqbHudStyle.TEXT
 	if offline:
 		ncol = CqbHudStyle.RED
@@ -191,7 +199,32 @@ func _draw_hint() -> void:
 
 func _text(pos: Vector2, s: String, col: Color, width: float = -1.0) -> void:
 	var f: Font = font if font != null else CqbHudStyle.font(self)
-	draw_string(f, pos + Vector2(0, 10), s, HORIZONTAL_ALIGNMENT_LEFT, width, CqbHudStyle.FONT_SIZE, col)
+	draw_string(f, pos + Vector2(0, 10), _elide(s, width), HORIZONTAL_ALIGNMENT_LEFT, width, CqbHudStyle.FONT_SIZE, col)
+
+
+## ISO-8 (playtest): text wider than `width` ends in "…" (same rule as the CQB HUD).
+func _elide(s: String, width: float) -> String:
+	if width <= 0.0 or _width(s) <= width:
+		return s
+	var dots: String = "\u2026"
+	var n: int = s.length()
+	while n > 0 and _width(s.substr(0, n).strip_edges(false, true) + dots) > width:
+		n -= 1
+	return s.substr(0, n).strip_edges(false, true) + dots if n > 0 else dots
+
+
+## ISO-8 (playtest): "label value" in `width`; when it does not fit the label is cut, never
+## the number (the JA fold gauge used to lose its percent).
+func label_value_text(label: String, value: String, width: float) -> String:
+	var full: String = "%s %s" % [label, value]
+	if width <= 0.0 or _width(full) <= width:
+		return full
+	var room: float = width - _width(" " + value)
+	return "%s %s" % [_elide(label, room), value] if room > 0.0 else value
+
+
+func _label_value(pos: Vector2, label: String, value: String, col: Color, width: float) -> void:
+	_text(pos, label_value_text(label, value, width), col, width)
 
 
 func _width(s: String) -> float:
