@@ -18,6 +18,8 @@ var player_cursor: String = "bridge"
 var aim_cursor: String = "fold"
 var focus_enemy: bool = false
 var use_placeholder: bool = false
+## A-12: both panels use the same cell size (the smaller fit) so ship sizes compare honestly.
+var shared_cell: bool = true
 
 var _room_tex: Texture2D
 var _sys_tex: Dictionary = {}
@@ -38,12 +40,16 @@ var _light_cache: Texture2D
 const PAINT_LIGHT_LAYER: int = 4
 ## Cells of hull around the rooms in zoom-to-fit (A-10: 2 so prow/engines show).
 const HULL_PAD: int = 2
+## A-12: margin (cells) around a painted exterior when fitting it to a panel.
+const EXT_PAD: float = 0.25
 
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	if _has_arg("--placeholder"):
 		use_placeholder = true
+	if _has_arg("--per-panel-cell"):
+		shared_cell = false  # A-12 comparison shots only
 	_room_tex = load("res://art/placeholder/ship_room.png") as Texture2D
 	_fire_tex = load("res://art/placeholder/hazard_fire.png") as Texture2D
 	_breach_tex = load("res://art/placeholder/hazard_breach.png") as Texture2D
@@ -321,7 +327,18 @@ func _ensure_world() -> void:
 func _build_key() -> String:
 	if combat == null or combat.player == null:
 		return ""
-	return "%s:%s:%s" % [combat.player.ship_id, combat.enemy.ship_id if combat.enemy else "", "e" if focus_enemy else "p"]
+	return "%s:%s:%s:%s" % [combat.player.ship_id, combat.enemy.ship_id if combat.enemy else "", "e" if focus_enemy else "p", _radiator_key()]
+
+
+func _radiators_out(is_enemy: bool) -> bool:
+	if combat == null:
+		return false
+	var heat: ShipHeat = combat.enemy_heat if is_enemy else combat.player_heat
+	return heat != null and heat.radiators_deployed
+
+
+func _radiator_key() -> String:
+	return "%d%d" % [int(_radiators_out(false)), int(_radiators_out(true))]
 
 
 func _rebuild() -> void:
@@ -397,9 +414,13 @@ func _build_ship(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: bool) -
 		var sys: String = str(ship.rooms[rid3].get("system", ""))
 		var prop_id: String = InGameArt.prop_for_system(sys)
 		var cx: float = float(int(src3["x"])) + float(int(src3["w"])) * 0.5
-		var cy: float = float(int(src3["y"])) + maxf(0.55, float(int(src3["h"])) * 0.62)
 		if prop_id != "":
-			var prop: StackSprite = _stack(parent, prop_id, origin + Vector2(cx, cy) * float(tile), true, false, sc)
+			# A-12: the machine is scaled down until its footprint plus stack height fits inside
+			# the room (minus the painted wall), then its visual box is centred in the room.
+			var fit: Dictionary = prop_fit(prop_id, Vector2(float(int(src3["w"])), float(int(src3["h"]))), tile)
+			var psc: float = float(fit["scale"])
+			var cy: float = float(int(src3["y"])) + float(int(src3["h"])) * 0.5 + float(fit["lift"]) / float(tile)
+			var prop: StackSprite = _stack(parent, prop_id, origin + Vector2(cx, cy) * float(tile), true, false, psc)
 			if sys == "railgun_mount" and cx < float(ShipLayout.grid_size(plan).x) * 0.5:
 				prop.set_yaw(180.0)
 		var icon_id: String = InGameArt.icon_for_system(sys)
@@ -420,13 +441,28 @@ func _build_ship(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: bool) -
 		fill.color = Color(1.0, 0.8, 0.6)
 		fill.energy = 0.75
 
+## Largest scale (<= tile/32) at which a machine stack fits inside a room of `room_cells`,
+## and how far below the room centre its anchor sits so the whole visual box is centred.
+static func prop_fit(prop_id: String, room_cells: Vector2, tile: int) -> Dictionary:
+	var meta: Dictionary = StackSprite.sheet_meta(prop_id)
+	var sw: float = float(meta.get("slice_w", 32))
+	var sh: float = float(meta.get("slice_h", 32))
+	var stack_h: float = float(maxi(0, int(meta.get("slices", 1)) - 1)) * StackSprite.SLICE_GAP * float(meta.get("squash", StackSprite.DEFAULT_SQUASH))
+	var margin: float = maxf(2.0, float(tile) * 0.22)
+	var room_px: Vector2 = room_cells * float(tile) - Vector2(margin, margin) * 2.0
+	var sc: float = float(tile) / float(InGameArt.TILE)
+	sc = minf(sc, minf(room_px.x / sw, room_px.y / (sh + stack_h)))
+	sc = maxf(sc, 0.2)
+	return {"scale": sc, "lift": stack_h * sc * 0.5, "size": Vector2(sw, sh + stack_h) * sc}
+
+
 ## The painted hull + floor image for one panel (cached in ShipPainter).
 func paint_panel(ship: ShipState, area: Rect2, is_enemy: bool) -> Image:
 	var plan: Dictionary = _plan(ship)
 	var metrics: Dictionary = view_metrics(ship, area)
 	var origin: Vector2 = metrics["origin"]
 	var img_origin: Vector2i = Vector2i(int(origin.x - area.position.x), int(origin.y - area.position.y))
-	return ShipPainter.paint(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy)
+	return ShipPainter.paint(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy, _radiators_out(is_enemy))
 
 
 func _light_tex() -> Texture2D:
@@ -527,9 +563,13 @@ func area_for(is_enemy: bool) -> Rect2:
 	return ShipHudLayout.ship_tile_area(is_enemy)
 
 
-## Zoom-to-fit the whole ship (all rooms plus a HULL_PAD-cell hull margin) into `area`.
-func view_metrics(ship: ShipState, area: Rect2) -> Dictionary:
+## Area of the plan (in cells) a panel must show: the painted exterior (A-12, radiators counted
+## fully deployed so the zoom never jumps) or, without one, all rooms plus a HULL_PAD-cell margin.
+func view_bounds(ship: ShipState) -> Rect2:
 	var plan: Dictionary = _plan(ship)
+	var ext_r: Rect2 = ShipPainter.exterior_bounds(plan)
+	if ext_r.size != Vector2.ZERO:
+		return ext_r.grow(EXT_PAD)
 	var min_x: int = 99
 	var min_y: int = 99
 	var max_x: int = -99
@@ -549,18 +589,30 @@ func view_metrics(ship: ShipState, area: Rect2) -> Dictionary:
 		min_y = 0
 		max_x = 0
 		max_y = 0
-	min_x -= HULL_PAD
-	min_y -= HULL_PAD
-	max_x += HULL_PAD
-	max_y += HULL_PAD
-	var cols: int = max_x - min_x + 1
-	var rows: int = max_y - min_y + 1
-	var tile: int = InGameArt.ship_cell_px(cols, rows, area.size, InGameArt.SHIP_CELL_MIN, InGameArt.SHIP_CELL_MAX)
-	var w: float = float(cols * tile)
-	var h: float = float(rows * tile)
-	var x: float = area.position.x + maxf(0.0, (area.size.x - w) * 0.5) - float(min_x * tile)
-	var y: float = area.position.y + maxf(0.0, (area.size.y - h) * 0.5) - float(min_y * tile)
-	return {"origin": Vector2(x, y), "cell": tile, "min_c": Vector2i(min_x, min_y), "cols": cols, "rows": rows}
+	return Rect2(min_x - HULL_PAD, min_y - HULL_PAD, max_x - min_x + 1 + 2 * HULL_PAD, max_y - min_y + 1 + 2 * HULL_PAD)
+
+
+func _fit_cell(b: Rect2, area: Rect2) -> int:
+	var fx: int = int(floorf(area.size.x / maxf(1.0, b.size.x)))
+	var fy: int = int(floorf(area.size.y / maxf(1.0, b.size.y)))
+	return clampi(mini(fx, fy), InGameArt.SHIP_CELL_MIN, InGameArt.SHIP_CELL_MAX)
+
+
+## Zoom-to-fit the whole ship into `area`. With `shared_cell`, both panels take the smaller fit.
+func view_metrics(ship: ShipState, area: Rect2) -> Dictionary:
+	var b: Rect2 = view_bounds(ship)
+	var tile: int = _fit_cell(b, area)
+	if shared_cell and combat != null and combat.enemy != null and combat.player != null:
+		var other_enemy: bool = ship == combat.player
+		var other: ShipState = combat.enemy if other_enemy else combat.player
+		if other != ship:
+			tile = mini(tile, _fit_cell(view_bounds(other), area_for(other_enemy)))
+	var x: float = floorf(area.position.x + maxf(0.0, (area.size.x - b.size.x * float(tile)) * 0.5) - b.position.x * float(tile))
+	var y: float = floorf(area.position.y + maxf(0.0, (area.size.y - b.size.y * float(tile)) * 0.5) - b.position.y * float(tile))
+	var min_c: Vector2i = Vector2i(floori(b.position.x), floori(b.position.y))
+	var cols: int = ceili(b.end.x) - min_c.x
+	var rows: int = ceili(b.end.y) - min_c.y
+	return {"origin": Vector2(x, y), "cell": tile, "min_c": min_c, "cols": cols, "rows": rows, "bounds": b}
 
 
 func _door_cells(plan: Dictionary) -> Dictionary:

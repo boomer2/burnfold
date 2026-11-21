@@ -107,8 +107,41 @@ class TestShipLayout(unittest.TestCase):
         joined = "\n".join(errors)
         for text in ("overlaps room 'rail_a'", "extends outside the 10x5 grid",
                      "shares no wall", "removed field: a ship is one deck",
-                     "must be an integer >= 0", "must be an integer >= 1", "missing field 'w'"):
+                     "must be an integer >= 0", "must be an integer >= 1", "missing field 'w'",
+                     "does not cover room 'bridge'", "unknown kind 'laser'", "must be one of n, s, e, w"):
             self.assertIn(text, joined)
+
+
+class ExteriorRules(unittest.TestCase):
+    """A-12: optional `exterior` silhouette block (outline polygon + external modules)."""
+
+    def _errs(self, ext, rects=None, gw=14, gh=7):
+        out = []
+        data_rules._check_ship_exterior(ext, rects or {"bridge": (10, 2, 4, 3)}, gw, gh,
+                                        lambda k, r: out.append(f"{k}: {r}"))
+        return out
+
+    def test_real_ships_have_valid_exteriors(self):
+        for name in ("sparrow", "smuggler_runner"):
+            doc = json.loads((DATA / "ships" / f"{name}.json").read_text(encoding="utf-8"))
+            self.assertIn("exterior", doc)
+            rects = {r["id"]: (r["x"], r["y"], r["w"], r["h"]) for r in doc["rooms"]}
+            self.assertEqual(self._errs(doc["exterior"], rects, doc["grid"]["w"], doc["grid"]["h"]), [])
+
+    def test_outline_must_cover_rooms_and_modules_are_checked(self):
+        ext = {"livery": "red", "outline": [[0, 0], [12, 0], [12, 8]],
+               "modules": [{"kind": "radiator", "x": 1, "y": 1, "w": 1, "h": 0, "dir": "n"},
+                           {"kind": "pod", "x": 30, "y": 0, "w": 1, "h": 1, "struts": 9},
+                           {"kind": "patch", "x": 0, "y": 0, "w": 1, "h": 1, "tone": "gold"}]}
+        errs = self._errs(ext)
+        self.assertIn("exterior.livery: must be a #rrggbb colour", errs)
+        self.assertIn("exterior.outline: does not cover room 'bridge'", errs)
+        self.assertIn("exterior.modules[0].h: must be a number > 0", errs)
+        self.assertIn("exterior.modules[0].reach: must be a number > 0", errs)
+        self.assertIn("exterior.modules[1].struts: must be an integer 1..4", errs)
+        self.assertIn("exterior.modules[1]: lies more than 6 cells outside the grid", errs)
+        self.assertIn("exterior.modules[2].tone: must be one of rust, primer, bare, navy", errs)
+        self.assertEqual(self._errs({"outline": [[0, 0], [1, 1]]}, {}), ["exterior.outline: needs at least 3 points"])
 
 
 if __name__ == "__main__":

@@ -58,7 +58,8 @@ func test_ship_view_uses_a06_pieces_and_zooms_to_fit() -> void:
 	assert_not_null(map._viewport)
 	var metrics: Dictionary = map.view_metrics(screen.combat.player, map.area_for(false))
 	var tile: int = int(metrics["cell"])
-	assert_gt(tile, 16, "the whole one-deck sparrow should still be larger than the old 16px overview")
+	# A-12: the exterior (nacelles, fins, nose) is wider than the room box, so the shared cell is 16px.
+	assert_gte(tile, 16, "the whole sparrow, exterior included, stays at a readable 16px+ cell")
 	assert_lte(tile, 32)
 	# One deck: machines, 1-cell doors and the painted hull. No hatches (A-11).
 	var ids: Dictionary = {}
