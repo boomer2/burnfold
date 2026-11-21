@@ -153,8 +153,10 @@ func test_ship_map_builds_a_floor_plan_from_a05_data() -> void:
 	assert_not_null(map._world)
 	assert_gt(map._player_world.get_child_count(), 8)
 	# Click the player bridge on deck 2 (sparrow bridge is at (3,2) 10x3).
-	var origin: Vector2 = map._deck_origin(screen.combat.player, ShipMapView.PLAYER_AREA, 2)
-	var bridge_px: Vector2 = origin + InGameArt.cell_center(Vector2i(5, 3), InGameArt.SHIP_TILE)
+	var metrics: Dictionary = map.deck_metrics(screen.combat.player, map.area_for(false), 2)
+	var origin: Vector2 = metrics["origin"]
+	var tile: int = int(metrics["cell"])
+	var bridge_px: Vector2 = origin + InGameArt.cell_center(Vector2i(5, 3), tile)
 	var hit: Dictionary = map.room_at(bridge_px)
 	assert_eq(str(hit.get("ship", "")), "player")
 	assert_eq(str(hit.get("room", "")), "bridge")
