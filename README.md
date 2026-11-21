@@ -3,7 +3,7 @@
 우주 바운티헌터 커리어 로그라이트 — 함선전(FTL식) × 근접 전술(CQB) × 던전.
 A space bounty-hunter career roguelite: FTL-style ship combat × tactical close-quarters boarding × dungeons.
 
-> 상태 / Status: **M0 (기반 공사 / foundation) 완료 / done** — 게임은 아직 플레이할 수 없어요. Not playable yet. 첫 업로드 / first upload: `docs/UPLOAD_GUIDE.md`
+> 상태 / Status: **CQB 시험과 함선전 시험은 부트 화면에서 플레이할 수 있어요.** The CQB and ship-combat test slices are playable from the boot screen. 커리어 런은 아직 없어요. There is no career run yet. 플레이 안내는 `docs/playtests/M2.md`. 첫 업로드 / first upload: `docs/UPLOAD_GUIDE.md`
 
 ## 구조 / Layout
 | 경로 Path | 내용 Contents |
@@ -43,6 +43,7 @@ GODOT=/path/to/godot tools/sim.sh short   # 시드 시뮬(PR용, 결정론 확�
 GODOT=/path/to/godot tools/sim.sh long    # 야간용 긴 시뮬 / nightly long sim
 tools/ci_local.sh                         # 워크플로를 act로 로컬 실행 / run the workflows locally with act
 GODOT=/path/to/godot tools/export_check.sh  # Linux 내보내기 후 데이터 포함 확인 / export Linux and check packed data
+GODOT=/path/to/godot tools/export_mac.sh    # macOS universal .app zip, 데이터 포함 확인 / export macOS zip and check packed data
 ```
 엔진 / Engine: Godot **4.7.2-stable 고정 / pinned**, **GDScript만 / GDScript only** (C# 없음, 정적 타입 필수 / static typing required). 테스트 / Tests: GUT 9.7.1. 부트 화면 / boot screen: `godot --path .`
 
