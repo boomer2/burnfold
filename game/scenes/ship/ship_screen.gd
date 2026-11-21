@@ -65,6 +65,20 @@ func _ready() -> void:
 		if combat.enemy_heat != null:
 			combat.enemy_heat.radiators_deployed = out
 		refresh()
+	# ISO-2 screenshot-only: light fires / open breaches, e.g. --hazards=player:life:fire,enemy:reactor:breach
+	if combat != null and _arg("--hazards=") != "":
+		for spec: String in _arg("--hazards=").split(","):
+			var parts: PackedStringArray = spec.split(":")
+			if parts.size() != 3:
+				continue
+			var hz: ShipHazards = combat.enemy_hazards if parts[0] == "enemy" else combat.player_hazards
+			if hz == null:
+				continue
+			if parts[2] == "fire":
+				hz.ignite(parts[1])
+			elif parts[2] == "breach":
+				hz.breach(parts[1])
+		refresh()
 	var shot: String = _arg("--screenshot=")
 	if shot != "":
 		live = false
