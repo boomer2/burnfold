@@ -74,7 +74,7 @@ func _icon_for(system_id: String) -> Texture2D:
 	return _sys_tex.get(key, _sys_tex.get("bridge", null)) as Texture2D
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if use_placeholder or combat == null:
 		return
 	_ensure_world()
@@ -88,7 +88,24 @@ func _process(_delta: float) -> void:
 	_sync_crew()
 	_sync_turrets()
 	_warm_step()
+	shot_fx.observe(combat, fx_pos, delta)
 	queue_redraw()
+
+
+## ISO-8d: shot effects (muzzle flash, tracer, hit burst / miss) read from the sim state.
+var shot_fx: ShipShotFx = ShipShotFx.new()
+var fx_pos: Callable = _fx_room_pos
+
+
+## Screen position of a room on its board for shot effects (Vector2.INF when unknown).
+func _fx_room_pos(side: String, room: String) -> Vector2:
+	if combat == null or room == "":
+		return Vector2.INF
+	var ship: ShipState = combat.player if side == "player" else combat.enemy
+	if ship == null:
+		return Vector2.INF
+	var c: Dictionary = room_centers(ship, side == "enemy")
+	return (c[room] as Vector2) if c.has(room) else Vector2.INF
 
 
 ## ISO-8: looks (side|tile|variant) of crew on the board whose frames are still being painted.
@@ -128,6 +145,7 @@ func _draw() -> void:
 	if combat.enemy != null:
 		_draw_ship_hud(combat.enemy, area_for(true), true, aim_cursor)
 		_draw_attack_arrow()
+		shot_fx.draw(self, fx_pos)
 
 
 func _draw_placeholder() -> void:
