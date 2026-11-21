@@ -103,10 +103,26 @@ func refresh() -> void:
 	_shown = key
 	if not _tex.has(key):
 		var fr: Dictionary = IsoCrewPainter.frame(is_enemy, tw, int(c["dir"]), a, f, variant)
-		_tex[key] = {"tex": ImageTexture.create_from_image(fr["image"]), "anchor": fr["anchor"]}
+		_tex[key] = {"tex": ImageTexture.create_from_image(fr["image"]), "anchor": fr["anchor"], "image": fr["image"]}
 	var t: Dictionary = _tex[key]
 	texture = t["tex"]
 	offset = -Vector2(t["anchor"])
+	shown_image = t["image"]
+
+
+## ISO-8: the frame image on screen now (cached, shared), for pixel tests such as the CQB
+## board's hidden-overlay check.
+var shown_image: Image
+
+
+## Is `p` (parent space) on an opaque pixel of the frame shown now?
+func covers(p: Vector2) -> bool:
+	if shown_image == null or not visible:
+		return false
+	var li: Vector2i = Vector2i((p - position - offset).floor())
+	if li.x < 0 or li.y < 0 or li.x >= shown_image.get_width() or li.y >= shown_image.get_height():
+		return false
+	return shown_image.get_pixelv(li).a > 0.5
 
 
 ## Body rect in the parent's space (for picking).

@@ -65,6 +65,18 @@ static func text_width(ci: CanvasItem, s: String) -> float:
 	return font(ci).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
 
 
+## ISO-8: `s` cut to fit `width` px, ending in an ellipsis when cut (long names / KO-JA-ZH
+## labels no longer stop mid-glyph at the box edge). Unchanged when it fits or width <= 0.
+static func elide(ci: CanvasItem, s: String, width: float) -> String:
+	if width <= 0.0 or text_width(ci, s) <= width:
+		return s
+	var dots: String = "\u2026"
+	var n: int = s.length()
+	while n > 0 and text_width(ci, s.substr(0, n).strip_edges(false, true) + dots) > width:
+		n -= 1
+	return s.substr(0, n).strip_edges(false, true) + dots if n > 0 else dots
+
+
 ## Row of AP pips: filled = available, hollow = spent this turn, hatched = would be spent by the preview.
 static func draw_pips(ci: CanvasItem, pos: Vector2, total: int, filled: int, preview: int = 0,
 		col: Color = CRT) -> float:

@@ -226,7 +226,7 @@ func _frame(r: Rect2, accent: Color, opts: Dictionary = {}) -> void:
 
 
 func _text(p: Vector2, s: String, col: Color, width: float = -1.0, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	CqbHudStyle.text(self, p, s, col, width, align)
+	CqbHudStyle.text(self, p, CqbHudStyle.elide(self, s, width), col, width, align)
 
 
 func _tw(s: String) -> float:

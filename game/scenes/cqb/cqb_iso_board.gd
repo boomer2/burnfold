@@ -25,6 +25,8 @@ const CAM_BOTTOM: float = 92.0
 const CAM_RIGHT: float = 152.0
 ## ISO-6: camera easing rate (1/s); the board glides when the seen area grows or focus moves.
 const CAM_RATE: float = 7.0
+## ISO-8: share of the free area on each side the focus may drift into before the camera follows.
+const CAM_COMFORT: float = 0.2
 const RELOAD_SEC: float = 0.6
 
 var tw: int = IsoCqbPainter.TW
@@ -439,27 +441,21 @@ func cell_at(local: Vector2) -> Vector2i:
 	return Iso.cell_at(local, tw)
 
 
-## Arrow keys follow the screen. A screen direction lies between two plan axes (45 degrees
-## each way); the step alternates between them by cell parity, so every cell is reachable,
-## two presses make one exact screen-direction diagonal, and opposite keys undo each other.
-static func key_step(from: Vector2i, d: Vector2i) -> Vector2i:
+## ISO-8: one key press = one cell along one plan axis, no zigzag. The four arrows are the
+## four screen diagonals of the 2:1 board turned 45 degrees clockwise: up = up-right (-y),
+## right = down-right (+x), down = down-left (+y), left = up-left (-x). A diagonal input (stick,
+## or two keys together) is taken as that screen diagonal directly (right+up = up-right = -y).
+## Every cell is reachable and the opposite key undoes a step.
+static func key_step(_from: Vector2i, d: Vector2i) -> Vector2i:
 	if d == Vector2i.ZERO:
 		return d
-	var v: Vector2 = Iso.screen_dir_to_plan(Vector2(d))
-	var a: Vector2i = Vector2i(signi(roundi(v.x * 2.0)), 0)
-	var b: Vector2i = Vector2i(0, signi(roundi(v.y * 2.0)))
-	if a == Vector2i.ZERO:
-		return b
-	if b == Vector2i.ZERO:
-		return a
-	var odd: bool = posmod(from.x + from.y, 2) == 1
-	# Pairs: right (1,0)/(0,-1), left (0,1)/(-1,0), up (-1,0)/(0,-1), down (0,1)/(1,0).
-	var first: Vector2i = a
-	var second: Vector2i = b
-	if (d.x < 0 and d.y == 0) or (d.x == 0 and d.y > 0):
-		first = b
-		second = a
-	return second if odd else first
+	var sd: Vector2i = d
+	if d.x == 0 or d.y == 0:
+		sd = Vector2i(d.x - d.y, d.x + d.y)
+	sd = Vector2i(signi(sd.x), signi(sd.y))
+	# Screen diagonal -> plan axis: (1,1) +x, (-1,-1) -x, (1,-1) -y, (-1,1) +y.
+	@warning_ignore("integer_division")
+	return Vector2i((sd.x + sd.y) / 2, (sd.y - sd.x) / 2)
 
 
 ## Camera: board offset that keeps `focus` (board px) in view inside the free area (the view
@@ -485,15 +481,42 @@ static func free_rect(view: Vector2) -> Rect2:
 ## ISO-6: eased camera. `delta` > 0 moves toward the target; `delta` < 0 keeps the current
 ## position (snaps only the first time). Returns the board position to use.
 func update_camera(view: Vector2, delta: float) -> Vector2:
-	var target: Vector2 = camera_offset(focus_point(), view)
 	if not _cam_ready:
-		_cam_pos = target
+		_cam_pos = camera_offset(focus_point(), view)
 		_cam_ready = true
 	elif delta > 0.0:
+		var target: Vector2 = follow_target(view)
 		_cam_pos = _cam_pos.lerp(target, 1.0 - exp(-CAM_RATE * delta))
 		if _cam_pos.distance_to(target) < 0.5:
 			_cam_pos = target
 	return _cam_pos.round()
+
+
+## ISO-8: dead-zone follow. From where the camera is now, the smallest move that (a) keeps the
+## focus inside the middle of the free area (CAM_COMFORT of it on each side is slack) and
+## (b) keeps the seen area framed (whole seen area on screen when it fits, no dark void past
+## its edges when it does not). Seeing a new room no longer re-centres the whole view.
+func follow_target(view: Vector2) -> Vector2:
+	if not _cam_ready:
+		return camera_offset(focus_point(), view)
+	var b: Rect2 = seen_bounds().grow(8.0)
+	var free: Rect2 = free_rect(view)
+	var comfort: Rect2 = free.grow_individual(-free.size.x * CAM_COMFORT, -free.size.y * CAM_COMFORT,
+			-free.size.x * CAM_COMFORT, -free.size.y * CAM_COMFORT)
+	var f: Vector2 = focus_point()
+	var o: Vector2 = _cam_pos
+	for axis: int in 2:
+		var lo: float
+		var hi: float
+		if b.size[axis] <= free.size[axis]:
+			lo = free.position[axis] - b.position[axis]
+			hi = free.end[axis] - b.end[axis]
+		else:
+			lo = free.end[axis] - b.end[axis]
+			hi = free.position[axis] - b.position[axis]
+			o[axis] = clampf(o[axis], comfort.position[axis] - f[axis], comfort.end[axis] - f[axis])
+		o[axis] = clampf(o[axis], lo, hi)
+	return o.round()
 
 
 func snap_camera(view: Vector2) -> Vector2:
@@ -503,7 +526,7 @@ func snap_camera(view: Vector2) -> Vector2:
 
 
 func camera_settled(view: Vector2) -> bool:
-	return _cam_ready and _cam_pos.distance_to(camera_offset(focus_point(), view)) < 0.5
+	return _cam_ready and _cam_pos.distance_to(follow_target(view)) < 0.5
 
 
 ## Screen bounds of the cells seen so far (walls' full height included); the whole board
@@ -882,7 +905,7 @@ static func draw_shot_fx(ci: CanvasItem, e: Dictionary) -> void:
 
 
 ## ISO-6: is board point `p` (on the deck of a cell whose sort y is `ground_y`) hidden by an
-## opaque pixel of a wall / door / cover piece standing in front of it?
+## opaque pixel of a wall / door / cover piece (ISO-8: or a unit body) standing in front of it?
 func occluded(p: Vector2, ground_y: float) -> bool:
 	for k: Variant in _pieces.keys():
 		var spr: Sprite2D = _pieces[k] as Sprite2D
@@ -896,6 +919,13 @@ func occluded(p: Vector2, ground_y: float) -> bool:
 		if li.x < 0 or li.y < 0 or li.x >= img.get_width() or li.y >= img.get_height():
 			continue
 		if img.get_pixelv(li).a > 0.5:
+			return true
+	# ISO-8: unit bodies standing in front hide the deck too (their 32% shadow does not count).
+	for id: Variant in _units.keys():
+		var us: IsoCrewSprite = _units[id] as IsoCrewSprite
+		if us == null or not us.visible or us.position.y <= ground_y + 0.5:
+			continue
+		if us.covers(p):
 			return true
 	return false
 
