@@ -570,8 +570,12 @@ func _tall_hit(ship: ShipState, plan: Dictionary, origin: Vector2, tw: int, pos:
 		var spr: Node2D = _crew_nodes[k] as Node2D
 		if spr == null or not is_instance_valid(spr) or not spr.visible:
 			continue
-		var sc: float = spr.scale.x
-		var body: Rect2 = Rect2(spr.position + Vector2(-6.0, -26.0) * sc, Vector2(12.0, 27.0) * sc)
+		var body: Rect2
+		if spr is IsoCrewSprite:
+			body = (spr as IsoCrewSprite).body_rect()
+		else:
+			var sc: float = spr.scale.x
+			body = Rect2(spr.position + Vector2(-6.0, -26.0) * sc, Vector2(12.0, 27.0) * sc)
 		if body.has_point(pos) and spr.position.y > best_y:
 			best_y = spr.position.y
 			crew_room = str(spr.get_meta("room", ""))
@@ -898,8 +902,14 @@ func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, parent: Node2
 		var room_id: String = str(md.get("room", ""))
 		var key: String = "%s:%s" % [side, cid]
 		seen[key] = true
+		if iso:
+			_sync_iso_crew(md, key, side, plan, origin, tile, parent, slot_in_room)
+			continue
 		var spr: CharacterSprite = _crew_nodes.get(key, null) as CharacterSprite
 		if spr == null:
+			var stale: Node = _crew_nodes.get(key, null) as Node
+			if stale != null and is_instance_valid(stale):
+				stale.queue_free()
 			spr = CharacterSprite.new()
 			spr.setup("soldier", true)
 			spr.scale = Vector2(1.0, 1.0)
@@ -940,6 +950,50 @@ func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, parent: Node2
 		if node != null and is_instance_valid(node):
 			node.queue_free()
 		_crew_nodes.erase(g)
+
+
+## ISO-3: crew are IsoCrewSprite nodes drawn at the board's tile width. They face the move while
+## walking, the room's machine while repairing / fighting a fire / sealing, and otherwise the
+## side's resting direction (player: toward the prow, screen down-right; enemy: toward us).
+const ISO_CREW_REST_PLAYER: int = 1
+const ISO_CREW_REST_ENEMY: int = 2
+const ISO_WORK_TASKS: Array[String] = ["repair", "extinguish", "seal"]
+
+
+func _sync_iso_crew(md: Dictionary, key: String, side: String, plan: Dictionary, origin: Vector2, tile: int, parent: Node2D, slot_in_room: Dictionary) -> void:
+	var room_id: String = str(md.get("room", ""))
+	var spr: IsoCrewSprite = _crew_nodes.get(key, null) as IsoCrewSprite
+	if spr == null:
+		var stale: Node = _crew_nodes.get(key, null) as Node
+		if stale != null and is_instance_valid(stale):
+			stale.queue_free()
+		spr = IsoCrewSprite.new()
+		spr.name = "Crew_" + key.replace(":", "_")
+		parent.add_child(spr)
+		_crew_nodes[key] = spr
+	spr.is_enemy = side == "enemy"
+	spr.tw = tile
+	spr.set_meta("room", room_id)
+	spr.visible = bool(md.get("alive", true))
+	var src: Dictionary = _room_src(plan, room_id)
+	if src.is_empty():
+		return
+	var n: int = int(slot_in_room.get(room_id, 0))
+	slot_in_room[room_id] = n + 1
+	var slots: Array[Vector2i] = _iso_slots(src)
+	var cell: Vector2i = slots[n % slots.size()] if not slots.is_empty() else ShipLayout.rect(src).position
+	var feet: Vector2 = (origin + Iso.cell_center(cell, tile)).floor() + Vector2(0.0, float(Iso.half_h(tile)) * 0.3).floor()
+	spr.go_to(feet)
+	var task: String = str(md.get("task", "idle"))
+	if ISO_WORK_TASKS.has(task) and str(md.get("target", room_id)) == room_id:
+		# Face the machine in the room's back corner.
+		var mc: Vector2 = Vector2(ShipLayout.rect(src).position) + Vector2(0.5, 0.5)
+		spr.dir8 = IsoShipPainter.dir8(mc - (Vector2(cell) + Vector2(0.5, 0.5)))
+		spr.anim = "work"
+	else:
+		spr.dir8 = ISO_CREW_REST_ENEMY if side == "enemy" else ISO_CREW_REST_PLAYER
+		spr.anim = "idle"
+	spr.refresh()
 
 
 func _plan(ship: ShipState) -> Dictionary:
