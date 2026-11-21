@@ -1,5 +1,5 @@
 extends GutTest
-## A-05: ship floor plans (room x,y,w,h in 32px cells): ShipLayout geometry, link anchors,
+## A-05/A-11: one-deck ship floor plans (room x,y,w,h in 32px cells): ShipLayout geometry, link anchors,
 ## the old link graph kept, and the bad-layout fixture matching the Python golden list.
 
 const FIXTURES: String = "res://tests/fixtures"
@@ -43,16 +43,14 @@ func test_touches_needs_a_shared_wall_cell() -> void:
 	assert_false(ShipLayout.overlaps(Rect2i(0, 0, 2, 2), Rect2i(2, 0, 2, 2)), "edge only")
 
 
-func test_room_counts_and_decks() -> void:
+func test_room_counts_and_one_deck() -> void:
 	var reg: DataRegistry = _registry()
 	for id: String in ROOM_COUNTS.keys():
 		var ship: Dictionary = reg.ship(id)
 		assert_eq((ship["rooms"] as Array).size(), int(ROOM_COUNTS[id]), id)
-		assert_eq(ShipLayout.decks(ship), [0, 1, 2] as Array[int], id)
-		var total: int = 0
-		for d: int in ShipLayout.decks(ship):
-			total += ShipLayout.rooms_on_deck(ship, d).size()
-		assert_eq(total, int(ROOM_COUNTS[id]), id)
+		for r: Dictionary in ship["rooms"]:
+			assert_false(r.has("deck"), "%s.%s: A-11 removed the deck field" % [id, r["id"]])
+		assert_false(DataRegistry.ROOM_FIELDS.has("deck"))
 
 
 func test_old_links_are_kept() -> void:
@@ -70,16 +68,10 @@ func test_every_link_has_a_physical_anchor() -> void:
 				var anchor: Dictionary = ShipLayout.link_anchor(ship, str(r["id"]), str(link))
 				assert_false(anchor.is_empty(), "%s %s->%s" % [id, r["id"], link])
 				var other: Dictionary = ShipLayout.room(ship, str(link))
-				if anchor["kind"] == "door":
-					assert_eq(r["deck"], other["deck"])
-					assert_true(ShipLayout.rect(r).has_point(anchor["a_cell"]), "a_cell in room")
-					assert_true(ShipLayout.rect(other).has_point(anchor["b_cell"]), "b_cell in room")
-					var d: Vector2i = (anchor["b_cell"] as Vector2i) - (anchor["a_cell"] as Vector2i)
-					assert_eq(absi(d.x) + absi(d.y), 1, "door cells are neighbours")
-				else:
-					assert_eq(absi(int(r["deck"]) - int(other["deck"])), 1)
-					assert_true(ShipLayout.rect(r).has_point(anchor["cell"]), "hatch in room")
-					assert_true(ShipLayout.rect(other).has_point(anchor["cell"]), "hatch in linked room")
+				assert_true(ShipLayout.rect(r).has_point(anchor["a_cell"]), "a_cell in room")
+				assert_true(ShipLayout.rect(other).has_point(anchor["b_cell"]), "b_cell in room")
+				var d: Vector2i = (anchor["b_cell"] as Vector2i) - (anchor["a_cell"] as Vector2i)
+				assert_eq(absi(d.x) + absi(d.y), 1, "door cells are neighbours")
 
 
 func test_unlinked_rooms_have_no_anchor() -> void:
@@ -90,18 +82,18 @@ func test_unlinked_rooms_have_no_anchor() -> void:
 
 func test_room_at_and_grid_size() -> void:
 	var ship: Dictionary = _registry().ship("sparrow")
-	assert_eq(ShipLayout.grid_size(ship), Vector2i(16, 8))
-	assert_eq(ShipLayout.room_at(ship, 2, Vector2i(4, 3))["id"], "bridge")
-	assert_eq(ShipLayout.room_at(ship, 1, Vector2i(4, 3))["id"], "rail_a")
-	assert_true(ShipLayout.room_at(ship, 1, Vector2i(0, 0)).is_empty(), "open hull")
+	assert_eq(ShipLayout.grid_size(ship), Vector2i(14, 7))
+	assert_eq(ShipLayout.room_at(ship, Vector2i(11, 3))["id"], "bridge")
+	assert_eq(ShipLayout.room_at(ship, Vector2i(8, 1))["id"], "rail_a")
+	assert_true(ShipLayout.room_at(ship, Vector2i(13, 0)).is_empty(), "open hull")
 
 
 func test_door_cells_for_known_links() -> void:
 	var ship: Dictionary = _registry().ship("sparrow")
 	var door: Dictionary = ShipLayout.link_anchor(ship, "rail_a", "pdc")
-	assert_eq(door["kind"], "door")
-	assert_eq(door["a_cell"], Vector2i(2, 3))
-	assert_eq(door["b_cell"], Vector2i(2, 4))
-	var hatch: Dictionary = ShipLayout.link_anchor(ship, "bridge", "life")
-	assert_eq(hatch["kind"], "hatch")
-	assert_eq(hatch["cell"], Vector2i(7, 3))
+	assert_eq(door["a_cell"], Vector2i(7, 0))
+	assert_eq(door["b_cell"], Vector2i(6, 0))
+	var east: Dictionary = ShipLayout.link_anchor(ship, "bridge", "life")
+	assert_eq(east["a_cell"], Vector2i(10, 3))
+	assert_eq(east["b_cell"], Vector2i(9, 3))
+	assert_false(east.has("kind"), "no hatches on a one-deck ship")

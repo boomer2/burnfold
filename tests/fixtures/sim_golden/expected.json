@@ -1,11 +1,11 @@
 {
-  "_comment": "M0-13 golden: the short sim (seeds 1..5 x 50 contracts + 10-day economy + 100 CQB bot battles, M1-10, + 20 ship auto-battles, M2-10) on the frozen data copy in data/ must give exactly this summary_hash on every machine (box, CI runner, Windows, macOS). Change it only on purpose (sim code or RNG changed): tools/sim.sh golden prints the new value. M2-tune-escape: the player bot now strips guns after the fold is down, so frozen-data ship battles resolve disabled instead of timing out (frozen ship_rules still has no AI, so the enemy never jumps). A-05: the frozen ship files got the floor plan (grid, room x,y,w,h) because DataRegistry now requires it; data_sha256 and summary_hash changed with the bytes, every result (aggregate, CQB survival, ship outcomes) is identical.",
+  "_comment": "M0-13 golden: the short sim (seeds 1..5 x 50 contracts + 10-day economy + 100 CQB bot battles, M1-10, + 20 ship auto-battles, M2-10) on the frozen data copy in data/ must give exactly this summary_hash on every machine (box, CI runner, Windows, macOS). Change it only on purpose (sim code or RNG changed): tools/sim.sh golden prints the new value. M2-tune-escape: the player bot now strips guns after the fold is down, so frozen-data ship battles resolve disabled instead of timing out (frozen ship_rules still has no AI, so the enemy never jumps). A-05: the frozen ship files got the floor plan (grid, room x,y,w,h) because DataRegistry now requires it; data_sha256 and summary_hash changed with the bytes, every result (aggregate, CQB survival, ship outcomes) is identical. A-11: the frozen ship files lost `deck` and got the single-deck plan (new room x,y,w,h and grid, same links, same room order); again only data_sha256 and summary_hash changed, verified by diffing the full report (aggregate, cqb, results, ship) against the pre-change run.",
   "options": {
     "mode": "short",
     "data": "res://tests/fixtures/sim_golden/data"
   },
-  "data_sha256": "3473173dd6f36c57127b69183d0f44f5904f3b96da8a7a15932ad2738b93c95a",
-  "summary_hash": "bcb69f21c61af834681f9b73e966fccee113ea3d067aa08101540e025211b3bb",
+  "data_sha256": "9ce5752bb3fa73cc967d3fa2dfed52a6fbca1693d89d02eff325ddc63da22de6",
+  "summary_hash": "a05b7729bd3e8872357f279a8c9173b04b9ad3d533792fba8ed3d12b7c6f613d",
   "aggregate": {
     "economy_bankrupt_seeds": 0,
     "outcomes": {

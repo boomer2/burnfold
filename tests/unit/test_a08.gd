@@ -18,7 +18,7 @@ func test_hud_rects_do_not_overlap_and_ships_fit() -> void:
 		assert_lte(r.end.y, 360.0 + 0.01)
 
 
-func test_both_ships_use_equal_panels_and_current_deck_zoom() -> void:
+func test_both_ships_use_equal_panels_and_whole_ship_zoom() -> void:
 	var screen: Control = load("res://game/scenes/ship/ship_screen.tscn").instantiate()
 	add_child_autofree(screen)
 	screen.live = false
@@ -32,22 +32,23 @@ func test_both_ships_use_equal_panels_and_current_deck_zoom() -> void:
 	map.focus_enemy = true
 	assert_eq(map.area_for(false).size, map.area_for(true).size)
 	assert_eq(map.area_for(false).position, player_area.position)
-	# Bridge-only deck should zoom larger than the old 16px overview.
-	var bridge: Dictionary = map.deck_metrics(screen.combat.player, player_area, 2)
-	var tile: int = int(bridge["cell"])
-	assert_gt(tile, 16)
-	assert_lte(tile, 32)
-	# A larger mid deck should still fit, possibly at a smaller cell.
-	var mid: Dictionary = map.deck_metrics(screen.combat.player, player_area, 1)
-	assert_gte(int(mid["cell"]), 16)
-	assert_lte(int(mid["cell"]), 32)
-	# Both ships are at least as large as the old 10–12px inset.
-	var foe: Dictionary = map.deck_metrics(screen.combat.enemy, enemy_area, 1)
-	assert_gte(int(foe["cell"]), 16)
-	# Current-deck hatches are the open, brighter well; corners are placed.
+	# A-11: one deck, so the whole ship (rooms + hull margin) fits its panel at 16–32px cells.
+	for pair: Array in [[screen.combat.player, player_area], [screen.combat.enemy, enemy_area]]:
+		var m: Dictionary = map.view_metrics(pair[0], pair[1])
+		var cell: int = int(m["cell"])
+		assert_gte(cell, 16)
+		assert_lte(cell, 32)
+		var box_min: Vector2i = m["min_c"]
+		var top_left: Vector2 = (m["origin"] as Vector2) + Vector2(box_min) * float(cell)
+		var bottom_right: Vector2 = top_left + Vector2(int(m["cols"]), int(m["rows"])) * float(cell)
+		var panel: Rect2 = pair[1]
+		assert_gte(top_left.x, panel.position.x - 0.01, "whole ship inside the panel (left)")
+		assert_gte(top_left.y, panel.position.y - 0.01, "whole ship inside the panel (top)")
+		assert_lte(bottom_right.x, panel.end.x + 0.01, "whole ship inside the panel (right)")
+		assert_lte(bottom_right.y, panel.end.y + 0.01, "whole ship inside the panel (bottom)")
 	var ids: Dictionary = {}
 	_collect_sheets(map._player_world, ids)
-	assert_true(ids.has("hatch_open"), "current-deck hatch uses the open well")
+	assert_false(ids.has("hatch_open"), "A-11: no hatches on a one-deck ship")
 	# A-10: convex corners are painted chamfers; the hull_corner stack is no longer placed.
 	assert_not_null(map._player_world.get_node_or_null("Painted"), "painted hull with chamfered corners")
 	assert_true(ids.has("prop_pdc") or ids.has("prop_bridge"))
@@ -67,16 +68,8 @@ func test_chrome_and_hidden_labels_stay_bound() -> void:
 	assert_eq(screen._prompt.text, tr("UI_SHIP_PROMPT"))
 	assert_true(screen._paused_badge.text == tr("UI_PAUSE") or screen.combat.paused)
 	assert_true(screen._hud.text.contains(str(screen.combat.player.hull)))
-	# Tabs and system slots are clickable.
-	var tab: Dictionary = screen._ship_hud.tab_at(Vector2(80, 26))
-	# Walk the real tab boxes from the HUD helper if the heuristic misses padding.
-	if tab.is_empty():
-		for x: int in range(4, 316, 4):
-			tab = screen._ship_hud.tab_at(Vector2(float(x), 28.0))
-			if not tab.is_empty():
-				break
-	assert_false(tab.is_empty(), "a deck tab should be clickable on the player ship")
-	assert_eq(str(tab.get("ship", "")), "player")
+	# A-11: no deck tabs any more; the strip is a title only. System slots are clickable.
+	assert_false(screen._ship_hud.has_method("tab_at"), "deck tabs are gone")
 	var sys: String = screen._ship_hud.system_at(Vector2(20, 290))
 	if sys == "":
 		for x2: int in range(8, 400, 8):

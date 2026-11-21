@@ -34,8 +34,8 @@ const MAP_FIELDS: Array[String] = ["id", "name_key", "rows", "rooms", "spawns"]
 ## One ship layout per file in data/ships/ (M2-02).
 const SHIP_DIR: String = "ships"
 const SHIP_FIELDS: Array[String] = ["id", "name_key", "hull", "reactor_power", "crew_capacity", "weapon_slots", "grid", "rooms", "systems", "loadout"]
-const ROOM_FIELDS: Array[String] = ["id", "name_key", "deck", "x", "y", "w", "h", "links"]
-## A-05 floor plan: a deck is a top-down grid of 32px ship cells, at most 20x10 so it fits a
+const ROOM_FIELDS: Array[String] = ["id", "name_key", "x", "y", "w", "h", "links"]
+## A-05/A-11 floor plan: a ship is one deck, a top-down grid of 32px ship cells, at most 20x10 so it fits a
 ## 640x360 screen at 1x. Rooms are x,y,w,h in cells.
 const SHIP_GRID_MAX_W: int = 20
 const SHIP_GRID_MAX_H: int = 10
@@ -653,9 +653,8 @@ func _check_ship_rules() -> void:
 				_err("ship_rules", "outcomes.%s" % k, "missing field '%s' (confirmed v1.2.15)" % k)
 
 
-## A-05 floor plan: grid size, room rects, no overlap per deck, links stay physical.
-## Same-deck links must share a wall, links between decks must share a cell, a link reaches
-## one deck at most. Messages match tools/data_rules.py `_check_ship_layout`.
+## A-05/A-11 floor plan: grid size, room rects, no overlap, links stay physical.
+## A ship is one deck: every link must share a wall. Messages match tools/data_rules.py `_check_ship_layout`.
 func _check_ship_layout(name: String, doc: Dictionary, room_by_id: Dictionary) -> void:
 	var gw: int = -1
 	var gh: int = -1
@@ -688,7 +687,7 @@ func _check_ship_layout(name: String, doc: Dictionary, room_by_id: Dictionary) -
 				ok = false
 			elif not room.has(key):
 				ok = false
-		if not ok or not _is_num(room.get("deck")):
+		if not ok:
 			continue
 		var rect: Rect2i = ShipLayout.rect(room)
 		rects[rid] = rect
@@ -699,8 +698,8 @@ func _check_ship_layout(name: String, doc: Dictionary, room_by_id: Dictionary) -
 		var rid_j: String = order[j]
 		for k: int in j:
 			var other: String = order[k]
-			if int(room_by_id[rid_j]["deck"]) == int(room_by_id[other]["deck"]) and ShipLayout.overlaps(rects[rid_j], rects[other]):
-				_ship_err(name, "rooms.%s" % rid_j, "overlaps room '%s' on deck %d" % [other, int(room_by_id[rid_j]["deck"])])
+			if ShipLayout.overlaps(rects[rid_j], rects[other]):
+				_ship_err(name, "rooms.%s" % rid_j, "overlaps room '%s'" % other)
 	for rid: String in order:
 		var links_v: Variant = room_by_id[rid].get("links")
 		if typeof(links_v) != TYPE_ARRAY:
@@ -717,15 +716,8 @@ func _check_ship_layout(name: String, doc: Dictionary, room_by_id: Dictionary) -
 						back_has = true
 				if back_has:
 					continue  # the pair is reported once, from the smaller id
-			var gap: int = absi(int(room_by_id[rid]["deck"]) - int(room_by_id[lid]["deck"]))
-			if gap == 0:
-				if not ShipLayout.touches(rects[rid], rects[lid]):
-					_ship_err(name, "rooms.%s.links" % rid, "room '%s' is on the same deck but shares no wall" % lid)
-			elif gap == 1:
-				if not ShipLayout.overlaps(rects[rid], rects[lid]):
-					_ship_err(name, "rooms.%s.links" % rid, "room '%s' is on the next deck but shares no cell" % lid)
-			else:
-				_ship_err(name, "rooms.%s.links" % rid, "room '%s' is %d decks away (a link reaches 1 deck)" % [lid, gap])
+			if not ShipLayout.touches(rects[rid], rects[lid]):
+				_ship_err(name, "rooms.%s.links" % rid, "room '%s' shares no wall" % lid)
 
 
 func _check_ships() -> void:
@@ -796,8 +788,8 @@ func _check_ships() -> void:
 						_ship_err(name, "rooms.%s.%s" % [rid, field], "missing field '%s'" % field)
 				if room.has("name_key") and not _KEY_RE.search(str(room["name_key"])):
 					_ship_err(name, "rooms.%s.name_key" % rid, "'%s' must be UPPER_SNAKE_CASE" % str(room["name_key"]))
-				if room.has("deck") and not _is_num(room["deck"]):
-					_ship_err(name, "rooms.%s.deck" % rid, "must be a number")
+				if room.has("deck"):
+					_ship_err(name, "rooms.%s.deck" % rid, "removed field: a ship is one deck (A-11)")
 				if room.has("system") and not systems_by_id.has(str(room["system"])):
 					_ship_err(name, "rooms.%s.system" % rid, "unknown ship_systems id '%s'" % str(room["system"]))
 			for rid: String in room_by_id.keys():

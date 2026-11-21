@@ -84,16 +84,16 @@
     "ships/sparrow.json: systems[10].system: unknown ship_systems id 'no_such_system'"
   ],
   "data_bad_layout": [
-    "ships/smuggler_runner.json: rooms.drive: extends outside the 12x6 grid",
-    "ships/smuggler_runner.json: rooms.fold: extends outside the 12x6 grid",
+    "ships/smuggler_runner.json: rooms.drive: extends outside the 10x5 grid",
+    "ships/smuggler_runner.json: rooms.fold: extends outside the 10x5 grid",
     "ships/smuggler_runner.json: rooms.life.y: must be an integer >= 0",
     "ships/smuggler_runner.json: rooms.rail.w: missing field 'w'",
-    "ships/sparrow.json: rooms.bridge.links: room 'rail_b' is on the next deck but shares no cell",
-    "ships/sparrow.json: rooms.drive.links: room 'fold' is on the same deck but shares no wall",
-    "ships/sparrow.json: rooms.drive.links: room 'pod' is 2 decks away (a link reaches 1 deck)",
+    "ships/sparrow.json: rooms.bridge.links: room 'rail_b' shares no wall",
+    "ships/sparrow.json: rooms.drive.links: room 'fold' shares no wall",
     "ships/sparrow.json: rooms.life.h: must be an integer >= 1",
-    "ships/sparrow.json: rooms.pdc.links: room 'rail_a' is on the same deck but shares no wall",
-    "ships/sparrow.json: rooms.pdc: overlaps room 'rail_a' on deck 1",
+    "ships/sparrow.json: rooms.pdc.links: room 'rail_a' shares no wall",
+    "ships/sparrow.json: rooms.pdc: overlaps room 'rail_a'",
+    "ships/sparrow.json: rooms.pod.deck: removed field: a ship is one deck (A-11)",
     "ships/sparrow.json: rooms.radiators.x: must be an integer >= 0"
   ]
 }

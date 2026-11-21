@@ -15,17 +15,16 @@
   "brig_berths": 0,
   "armor_level": 1,
   "grid": {
-    "w": 12,
-    "h": 6
+    "w": 10,
+    "h": 5
   },
   "rooms": [
     {
       "id": "bridge",
       "name_key": "UI_ROOM_BRIDGE_NAME",
-      "deck": 2,
-      "x": 3,
+      "x": 0,
       "y": 2,
-      "w": 5,
+      "w": 3,
       "h": 2,
       "system": "bridge",
       "max_hp": 8,
@@ -37,9 +36,8 @@
     {
       "id": "pdc",
       "name_key": "UI_ROOM_PDC_NAME",
-      "deck": 1,
-      "x": 1,
-      "y": 3,
+      "x": 2,
+      "y": 0,
       "w": 4,
       "h": 2,
       "system": "pdc",
@@ -53,9 +51,8 @@
     {
       "id": "rail",
       "name_key": "UI_ROOM_RAIL_A_NAME",
-      "deck": 1,
-      "x": 1,
-      "y": 1,
+      "x": 0,
+      "y": 0,
       "h": 2,
       "system": "railgun_mount",
       "max_hp": 6,
@@ -66,11 +63,10 @@
     {
       "id": "life",
       "name_key": "UI_ROOM_LIFE_NAME",
-      "deck": 1,
-      "x": 5,
+      "x": 3,
       "y": 2.5,
-      "w": 4,
-      "h": 3,
+      "w": 2,
+      "h": 2,
       "system": "life_support",
       "max_hp": 6,
       "links": [
@@ -81,10 +77,9 @@
     {
       "id": "drive",
       "name_key": "UI_ROOM_DRIVE_NAME",
-      "deck": 0,
-      "x": 2,
-      "y": 5,
-      "w": 5,
+      "x": 8,
+      "y": 2,
+      "w": 3,
       "h": 2,
       "system": "main_drive",
       "max_hp": 10,
@@ -96,11 +91,10 @@
     {
       "id": "reactor",
       "name_key": "UI_ROOM_REACTOR_NAME",
-      "deck": 0,
-      "x": 3,
+      "x": 5,
       "y": 2,
-      "w": 4,
-      "h": 3,
+      "w": 3,
+      "h": 2,
       "system": "reactor",
       "max_hp": 10,
       "links": [
@@ -113,9 +107,8 @@
     {
       "id": "radiators",
       "name_key": "UI_ROOM_RADIATORS_NAME",
-      "deck": 0,
-      "x": 7,
-      "y": 2,
+      "x": 6,
+      "y": 0,
       "w": 4,
       "h": 2,
       "system": "radiators",
@@ -127,9 +120,8 @@
     {
       "id": "fold",
       "name_key": "UI_ROOM_FOLD_NAME",
-      "deck": 0,
-      "x": 7,
-      "y": 5,
+      "x": 8,
+      "y": 4,
       "w": 3,
       "h": 2,
       "system": "fold_drive",

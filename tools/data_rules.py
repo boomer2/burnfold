@@ -342,9 +342,9 @@ CONFIRMED_SPARROW = {
     "hull": 20, "reactor_power": 6, "crew_capacity": 3, "weapon_slots": 2, "brig_berths": 1,
 }
 SHIP_FIELDS = ["id", "name_key", "hull", "reactor_power", "crew_capacity", "weapon_slots", "grid", "rooms", "systems", "loadout"]
-ROOM_FIELDS = ["id", "name_key", "deck", "x", "y", "w", "h", "links"]
-# A-05 floor plan: one deck is a top-down grid of 32px ship cells, at most 20x10 so a deck
-# fits a 640x360 screen at 1x. Rooms are x,y,w,h in cells.
+ROOM_FIELDS = ["id", "name_key", "x", "y", "w", "h", "links"]
+# A-05/A-11 floor plan: a ship is ONE deck, a top-down grid of 32px ship cells, at most 20x10 so it
+# fits a 640x360 screen at 1x. Rooms are x,y,w,h in cells. The A-05 `deck` field was removed.
 SHIP_GRID_MAX_W = 20
 SHIP_GRID_MAX_H = 10
 
@@ -375,9 +375,8 @@ def _rects_overlap(a, b):
 
 
 def _check_ship_layout(doc, room_by_id, err):
-    """A-05 floor plan: grid size, room rects, no overlap per deck, links stay physical.
-    Same-deck links must share a wall (a door fits), links between decks must share a cell
-    (a ladder shaft), and a link reaches one deck at most."""
+    """A-05/A-11 floor plan: grid size, room rects, no overlap, links stay physical.
+    A ship is one deck: every link must share a wall of at least one cell (a door fits)."""
     grid = doc.get("grid")
     gw = gh = None
     if "grid" in doc:
@@ -402,7 +401,7 @@ def _check_ship_layout(doc, room_by_id, err):
                 ok = False
             elif key not in room:
                 ok = False
-        if not ok or not _is_num(room.get("deck")):
+        if not ok:
             continue
         rect = (int(room["x"]), int(room["y"]), int(room["w"]), int(room["h"]))
         rects[rid] = rect
@@ -412,8 +411,8 @@ def _check_ship_layout(doc, room_by_id, err):
     for j, rid in enumerate(order):
         for k in range(j):
             other = order[k]
-            if room_by_id[rid]["deck"] == room_by_id[other]["deck"] and _rects_overlap(rects[rid], rects[other]):
-                err(f"rooms.{rid}", f"overlaps room '{other}' on deck {int(room_by_id[rid]['deck'])}")
+            if _rects_overlap(rects[rid], rects[other]):
+                err(f"rooms.{rid}", f"overlaps room '{other}'")
     for rid in order:
         links = room_by_id[rid].get("links")
         if not isinstance(links, list):
@@ -425,15 +424,8 @@ def _check_ship_layout(doc, room_by_id, err):
             back = room_by_id[lid].get("links")
             if rid > lid and isinstance(back, list) and rid in [str(x) for x in back]:
                 continue  # the pair is reported once, from the smaller id
-            gap = abs(int(room_by_id[rid]["deck"]) - int(room_by_id[lid]["deck"]))
-            if gap == 0:
-                if not _rects_touch(rects[rid], rects[lid]):
-                    err(f"rooms.{rid}.links", f"room '{lid}' is on the same deck but shares no wall")
-            elif gap == 1:
-                if not _rects_overlap(rects[rid], rects[lid]):
-                    err(f"rooms.{rid}.links", f"room '{lid}' is on the next deck but shares no cell")
-            else:
-                err(f"rooms.{rid}.links", f"room '{lid}' is {gap} decks away (a link reaches 1 deck)")
+            if not _rects_touch(rects[rid], rects[lid]):
+                err(f"rooms.{rid}.links", f"room '{lid}' shares no wall")
 
 
 def _check_ship_rules(docs, errors):
@@ -526,8 +518,8 @@ def _check_ships(data_dir, overlay_dir, docs, items, errors):
                         err(f"rooms.{rid}.{field}", f"missing field '{field}'")
                 if room.get("name_key") and not KEY_RE.match(str(room["name_key"])):
                     err(f"rooms.{rid}.name_key", f"'{room['name_key']}' must be UPPER_SNAKE_CASE")
-                if "deck" in room and not _is_num(room["deck"]):
-                    err(f"rooms.{rid}.deck", "must be a number")
+                if "deck" in room:
+                    err(f"rooms.{rid}.deck", "removed field: a ship is one deck (A-11)")
                 if "system" in room and room["system"] not in systems_by_id:
                     err(f"rooms.{rid}.system", f"unknown ship_systems id '{room['system']}'")
             for rid, room in room_by_id.items():

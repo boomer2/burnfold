@@ -1,13 +1,14 @@
 class_name ShipMapView
 extends Control
-## A-06/A-08: dedicated room stacks, 1-cell doors, hatches and a hull
-## silhouette. Both ships sit in equal panels; zoom-to-fit is the current deck
-## (16–32px). A SubViewport hosts the 2D lights. `--placeholder` keeps the M2 layout.
+## A-06/A-08/A-11: dedicated room stacks, 1-cell doors and a hull silhouette.
+## Both ships sit in equal panels; a ship is one deck, so zoom-to-fit is the
+## whole ship plus a hull margin (16–32px). A SubViewport hosts the 2D lights.
+## `--placeholder` keeps the M2 look (flat boxes) on the same floor plan.
 
 const TILE: int = 16
 const ROOM_W: int = 48
 const ROOM_H: int = 28
-## Equal ship panels (A-08). Aliases point at the tile area under the deck tabs.
+## Equal ship panels (A-08). Aliases point at the tile area under the title strip.
 const PLACEHOLDER_LEFT := Rect2(8, 28, 232, 260)
 const PLACEHOLDER_MID := Rect2(248, 28, 144, 260)
 const PLACEHOLDER_RIGHT := Rect2(400, 28, 232, 260)
@@ -32,11 +33,10 @@ var _crew_nodes: Dictionary = {}  # "player:id" / "enemy:id" -> CharacterSprite
 var _built_key: String = ""
 var _built: bool = false
 var _light_cache: Texture2D
-var _prewarm: Array = []
 
 ## Painted hull/floor layer: lit only by the coloured system glows, not the white fill.
 const PAINT_LIGHT_LAYER: int = 4
-## Cells of hull around the current deck in zoom-to-fit (A-10: 2 so prow/engines show).
+## Cells of hull around the rooms in zoom-to-fit (A-10: 2 so prow/engines show).
 const HULL_PAD: int = 2
 
 
@@ -86,7 +86,6 @@ func _process(_delta: float) -> void:
 	if key != _built_key:
 		_rebuild()
 	_sync_crew()
-	_prewarm_step()
 	queue_redraw()
 
 
@@ -122,7 +121,9 @@ func _draw_ship(ship: ShipState, area: Rect2, is_enemy: bool, cursor: String) ->
 			draw_rect(r, Color(0.15, 0.18, 0.22))
 		var icon: Texture2D = _icon_for(str(room["system"]))
 		if icon != null:
-			draw_texture_rect(icon, Rect2(r.position + Vector2(16, 6), Vector2(16, 16)), false)
+			var isz: float = minf(16.0, minf(r.size.x, r.size.y) - 8.0)
+			if isz > 4.0:
+				draw_texture_rect(icon, Rect2(r.position + Vector2((r.size.x - isz) * 0.5, 3.0), Vector2(isz, isz)), false)
 		_draw_room_pips(r, room, is_enemy, rid, cursor)
 	if font != null:
 		var title: String = tr("UI_SHIP_ENEMY") if is_enemy else tr("UI_SHIP_PLAYER")
@@ -171,15 +172,12 @@ func _draw_ship_hud(ship: ShipState, area: Rect2, is_enemy: bool, cursor: String
 	var plan: Dictionary = _plan(ship)
 	if plan.is_empty():
 		return
-	var deck: int = _deck_of(ship, cursor if cursor != "" else _default_room(ship))
-	var metrics: Dictionary = deck_metrics(ship, area, deck)
+	var metrics: Dictionary = view_metrics(ship, area)
 	var origin: Vector2 = metrics["origin"]
 	var tile: int = int(metrics["cell"])
 	# Power pips, hazards, cursor on top of the stacked tiles (screen space).
 	for rid: String in ship.rooms.keys():
 		var room: Dictionary = ship.rooms[rid]
-		if int(room.get("deck", 0)) != deck:
-			continue
 		var src: Dictionary = _room_src(plan, rid)
 		if src.is_empty():
 			continue
@@ -227,28 +225,23 @@ func _draw_gauges(area: Rect2) -> void:
 	draw_rect(Rect2(x, y, w * clampf(float(fold_m) / 1000.0, 0.0, 1.0), 8), Color(0.7, 0.5, 0.95))
 
 
+## Placeholder look: the real floor plan scaled into `area` (room rects, no stacks).
 func _layout(ship: ShipState, area: Rect2) -> Dictionary:
-	var by_deck: Dictionary = {}
-	for rid: String in ship.rooms.keys():
-		var deck: int = int(ship.rooms[rid].get("deck", 0))
-		if not by_deck.has(deck):
-			by_deck[deck] = []
-		(by_deck[deck] as Array).append(rid)
-	var decks: Array = by_deck.keys()
-	decks.sort()
-	decks.reverse()
+	var plan: Dictionary = _plan(ship)
 	var out: Dictionary = {}
-	var rows: int = maxi(1, decks.size())
-	var row_h: float = (area.size.y - 8) / float(rows)
-	for i: int in decks.size():
-		var ids: Array = by_deck[decks[i]]
-		ids.sort()
-		var n: int = maxi(1, ids.size())
-		var cell_w: float = (area.size.x - 4) / float(n)
-		for j: int in n:
-			var rid: String = str(ids[j])
-			var pos: Vector2 = area.position + Vector2(4 + cell_w * float(j), 14 + row_h * float(i))
-			out[rid] = Rect2(pos, Vector2(mini(ROOM_W, int(cell_w) - 2), mini(ROOM_H, int(row_h) - 4)))
+	if plan.is_empty():
+		return out
+	var grid: Vector2i = ShipLayout.grid_size(plan)
+	var top: float = 14.0
+	var cell: float = floorf(minf((area.size.x - 4.0) / float(maxi(1, grid.x)), (area.size.y - top - 4.0) / float(maxi(1, grid.y))))
+	cell = maxf(cell, 4.0)
+	var org: Vector2 = area.position + Vector2(2.0 + maxf(0.0, (area.size.x - 4.0 - cell * float(grid.x)) * 0.5), top)
+	for rid: String in ship.rooms.keys():
+		var src: Dictionary = ShipLayout.room(plan, rid)
+		if src.is_empty():
+			continue
+		var rc: Rect2i = ShipLayout.rect(src)
+		out[rid] = Rect2(org + Vector2(rc.position) * cell + Vector2(1, 1), Vector2(rc.size) * cell - Vector2(2, 2))
 	return out
 
 
@@ -268,26 +261,24 @@ func room_at(pos: Vector2) -> Dictionary:
 					return {"ship": "enemy" if pair[1] else "player", "room": rid}
 		else:
 			var area: Rect2 = area_for(bool(pair[1]))
-			var cursor: String = aim_cursor if pair[1] else player_cursor
-			var hit: String = _room_at_plan(ship, area, cursor, pos)
+			var hit: String = _room_at_plan(ship, area, pos)
 			if hit != "":
 				return {"ship": "enemy" if pair[1] else "player", "room": hit}
 	return {}
 
 
-func _room_at_plan(ship: ShipState, area: Rect2, cursor: String, pos: Vector2) -> String:
+func _room_at_plan(ship: ShipState, area: Rect2, pos: Vector2) -> String:
 	var plan: Dictionary = _plan(ship)
 	if plan.is_empty():
 		return ""
-	var deck: int = _deck_of(ship, cursor if cursor != "" else _default_room(ship))
-	var metrics: Dictionary = deck_metrics(ship, area, deck)
+	var metrics: Dictionary = view_metrics(ship, area)
 	var origin: Vector2 = metrics["origin"]
 	var tile: int = int(metrics["cell"])
 	var local: Vector2 = pos - origin
 	if local.x < 0.0 or local.y < 0.0:
 		return ""
 	var cell: Vector2i = Vector2i(int(local.x) / tile, int(local.y) / tile)
-	return str(ShipLayout.room_at(plan, deck, cell).get("id", ""))
+	return str(ShipLayout.room_at(plan, cell).get("id", ""))
 
 
 func _ensure_world() -> void:
@@ -330,11 +321,7 @@ func _ensure_world() -> void:
 func _build_key() -> String:
 	if combat == null or combat.player == null:
 		return ""
-	var pd: int = _deck_of(combat.player, player_cursor if player_cursor != "" else _default_room(combat.player))
-	var ed: int = -1
-	if combat.enemy != null:
-		ed = _deck_of(combat.enemy, aim_cursor if aim_cursor != "" else _default_room(combat.enemy))
-	return "%s:%d:%s:%d:%s" % [combat.player.ship_id, pd, combat.enemy.ship_id if combat.enemy else "", ed, "e" if focus_enemy else "p"]
+	return "%s:%s:%s" % [combat.player.ship_id, combat.enemy.ship_id if combat.enemy else "", "e" if focus_enemy else "p"]
 
 
 func _rebuild() -> void:
@@ -344,19 +331,12 @@ func _rebuild() -> void:
 	_crew_nodes.clear()
 	if combat == null or combat.player == null:
 		return
-	_build_ship(combat.player, area_for(false), player_cursor, _player_world, false)
+	_build_ship(combat.player, area_for(false), _player_world, false)
 	if combat.enemy != null:
-		_build_ship(combat.enemy, area_for(true), aim_cursor, _enemy_world, true)
+		_build_ship(combat.enemy, area_for(true), _enemy_world, true)
 	_sync_crew()
 	_built_key = _build_key()
 	_built = true
-	_prewarm.clear()
-	for pair: Array in [[false, combat.player], [true, combat.enemy]]:
-		var s: ShipState = pair[1]
-		if s == null:
-			continue
-		for d: int in ShipLayout.decks(_plan(s)):
-			_prewarm.append([pair[0], d])
 
 
 func _clear_world(node: Node2D) -> void:
@@ -366,36 +346,29 @@ func _clear_world(node: Node2D) -> void:
 		c.queue_free()
 
 
-func _build_ship(ship: ShipState, area: Rect2, cursor: String, parent: Node2D, is_enemy: bool) -> void:
+func _build_ship(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: bool) -> void:
 	var plan: Dictionary = _plan(ship)
 	if plan.is_empty():
 		return
-	var deck: int = _deck_of(ship, cursor if cursor != "" else _default_room(ship))
-	var metrics: Dictionary = deck_metrics(ship, area, deck)
+	var metrics: Dictionary = view_metrics(ship, area)
 	var origin: Vector2 = metrics["origin"]
 	var tile: int = int(metrics["cell"])
 	var sc: float = float(tile) / float(InGameArt.TILE)
 	parent.position = Vector2.ZERO
 	var occupied: Dictionary = {}
-	var room_of: Dictionary = {}
 	for rid: String in ship.rooms.keys():
 		var src: Dictionary = _room_src(plan, rid)
 		if src.is_empty():
 			continue
 		var rect: Rect2i = ShipLayout.rect(src)
-		var on: bool = int(ship.rooms[rid].get("deck", 0)) == deck
 		for y: int in range(rect.position.y, rect.end.y):
 			for x: int in range(rect.position.x, rect.end.x):
-				var c: Vector2i = Vector2i(x, y)
-				if on:
-					occupied[c] = true
-					room_of[c] = rid
+				occupied[Vector2i(x, y)] = true
 	var box_min: Vector2i = metrics["min_c"]
 	var box_cols: int = int(metrics["cols"])
 	var box_rows: int = int(metrics["rows"])
-	# A-10: painted hull exterior + current-deck floors (one screen-res image per panel).
-	# Replaces the flat other-deck ghosts, the hull_fill ring and the floor stacks.
-	var img: Image = paint_panel(ship, area, deck, is_enemy)
+	# A-10: painted hull exterior + room floors (one screen-res image per panel).
+	var img: Image = paint_panel(ship, area, is_enemy)
 	var painted: Sprite2D = Sprite2D.new()
 	painted.name = "Painted"
 	painted.centered = false
@@ -405,14 +378,8 @@ func _build_ship(ship: ShipState, area: Rect2, cursor: String, parent: Node2D, i
 	# The painted layer carries baked light (key, occlusion, system glows); scene lights skip it.
 	painted.light_mask = PAINT_LIGHT_LAYER
 	parent.add_child(painted)
-	# Hatches stay stacks; floors are painted.
-	for c: Variant in occupied.keys():
-		var cell: Vector2i = c
-		if _is_hatch_cell(plan, room_of[cell], cell):
-			var hat: StackSprite = _stack(parent, "hatch_open", origin + InGameArt.cell_center(cell, tile), false, false, sc)
-			hat.z_index = -1
 	# Walls and hull edges are painted (A-10); only the 1-cell door stacks remain.
-	var door_cells: Dictionary = _door_cells(plan, deck)
+	var door_cells: Dictionary = _door_cells(plan)
 	for c2: Variant in occupied.keys():
 		var cell2: Vector2i = c2
 		for dir: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
@@ -424,8 +391,6 @@ func _build_ship(ship: ShipState, area: Rect2, cursor: String, parent: Node2D, i
 			door.set_yaw(0.0 if dir.y != 0 else 90.0)
 	# Dedicated room machines + 32px system-icon stacks.
 	for rid3: String in ship.rooms.keys():
-		if int(ship.rooms[rid3].get("deck", 0)) != deck:
-			continue
 		var src3: Dictionary = _room_src(plan, rid3)
 		if src3.is_empty():
 			continue
@@ -455,24 +420,13 @@ func _build_ship(ship: ShipState, area: Rect2, cursor: String, parent: Node2D, i
 		fill.color = Color(1.0, 0.8, 0.6)
 		fill.energy = 0.75
 
-## The painted hull + floor image for one panel/deck (cached in ShipPainter).
-func paint_panel(ship: ShipState, area: Rect2, deck: int, is_enemy: bool) -> Image:
+## The painted hull + floor image for one panel (cached in ShipPainter).
+func paint_panel(ship: ShipState, area: Rect2, is_enemy: bool) -> Image:
 	var plan: Dictionary = _plan(ship)
-	var metrics: Dictionary = deck_metrics(ship, area, deck)
+	var metrics: Dictionary = view_metrics(ship, area)
 	var origin: Vector2 = metrics["origin"]
 	var img_origin: Vector2i = Vector2i(int(origin.x - area.position.x), int(origin.y - area.position.y))
-	return ShipPainter.paint(plan, deck, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy)
-
-
-## Paint the other decks one per frame after a build so deck switches don't hitch.
-func _prewarm_step() -> void:
-	if _prewarm.is_empty() or combat == null:
-		return
-	var job: Array = _prewarm.pop_front()
-	var enemy: bool = bool(job[0])
-	var ship: ShipState = combat.enemy if enemy else combat.player
-	if ship != null:
-		paint_panel(ship, area_for(enemy), int(job[1]), enemy)
+	return ShipPainter.paint(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy)
 
 
 func _light_tex() -> Texture2D:
@@ -497,19 +451,21 @@ func _stack(parent: Node2D, id: String, pos: Vector2, with_shadow: bool, occlude
 func _sync_crew() -> void:
 	if combat == null:
 		return
-	_sync_crew_side(combat.player, combat.player_crew, area_for(false), player_cursor, _player_world, "player")
+	_sync_crew_side(combat.player, combat.player_crew, area_for(false), _player_world, "player")
 	if combat.enemy != null:
-		_sync_crew_side(combat.enemy, combat.enemy_crew, area_for(true), aim_cursor, _enemy_world, "enemy")
+		_sync_crew_side(combat.enemy, combat.enemy_crew, area_for(true), _enemy_world, "enemy")
 
 
-func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, cursor: String, parent: Node2D, side: String) -> void:
+func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, parent: Node2D, side: String) -> void:
 	if ship == null or crew == null or parent == null:
 		return
 	var plan: Dictionary = _plan(ship)
 	if plan.is_empty():
 		return
-	var deck: int = _deck_of(ship, cursor if cursor != "" else _default_room(ship))
-	var origin: Vector2 = deck_metrics(ship, area, deck)["origin"]
+	var metrics: Dictionary = view_metrics(ship, area)
+	var origin: Vector2 = metrics["origin"]
+	var tile: int = int(metrics["cell"])
+	var sc: float = float(tile) / float(InGameArt.TILE)
 	var st: Dictionary = crew.state_dict()
 	var members: Array = st.get("members", [])
 	var seen: Dictionary = {}
@@ -522,8 +478,6 @@ func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, cursor: Strin
 		var room_id: String = str(md.get("room", ""))
 		var key: String = "%s:%s" % [side, cid]
 		seen[key] = true
-		var room: Dictionary = ship.rooms.get(room_id, {})
-		var on_deck: bool = int(room.get("deck", -1)) == deck
 		var spr: CharacterSprite = _crew_nodes.get(key, null) as CharacterSprite
 		if spr == null:
 			spr = CharacterSprite.new()
@@ -537,17 +491,11 @@ func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, cursor: Strin
 				spr.set_facing_yaw(90.0)
 			parent.add_child(spr)
 			_crew_nodes[key] = spr
-		spr.visible = on_deck
-		if not on_deck:
-			continue
 		var src: Dictionary = _room_src(plan, room_id)
 		if src.is_empty():
 			continue
 		var n: int = int(slot_in_room.get(room_id, 0))
 		slot_in_room[room_id] = n + 1
-		var metrics: Dictionary = deck_metrics(ship, area, deck)
-		var tile: int = int(metrics["cell"])
-		var sc: float = float(tile) / float(InGameArt.TILE)
 		spr.scale = Vector2(sc, sc)
 		var fx: float = 0.28 + 0.22 * float(n % 3)
 		var fy: float = 0.70 + 0.12 * float(n / 3)
@@ -574,58 +522,28 @@ func _room_src(plan: Dictionary, rid: String) -> Dictionary:
 	return ShipLayout.room(plan, rid)
 
 
-func _deck_of(ship: ShipState, room_id: String) -> int:
-	if ship != null and ship.rooms.has(room_id):
-		return int(ship.rooms[room_id].get("deck", 0))
-	return 0
-
-
-func _default_room(ship: ShipState) -> String:
-	if ship.rooms.has("bridge"):
-		return "bridge"
-	var ids: Array = ship.rooms.keys()
-	ids.sort()
-	return str(ids[0]) if not ids.is_empty() else ""
-
-
 func area_for(is_enemy: bool) -> Rect2:
 	# Equal panels. focus_enemy is a highlight, not a size swap.
 	return ShipHudLayout.ship_tile_area(is_enemy)
 
 
-## Zoom-to-fit the current deck (plus a 1-cell hull) into `area`. Scale may
-## change when the cursor moves to another deck.
-func deck_metrics(ship: ShipState, area: Rect2, deck: int) -> Dictionary:
+## Zoom-to-fit the whole ship (all rooms plus a HULL_PAD-cell hull margin) into `area`.
+func view_metrics(ship: ShipState, area: Rect2) -> Dictionary:
 	var plan: Dictionary = _plan(ship)
 	var min_x: int = 99
 	var min_y: int = 99
 	var max_x: int = -99
 	var max_y: int = -99
-	var any: bool = false
 	for rv: Variant in plan.get("rooms", []):
 		if typeof(rv) != TYPE_DICTIONARY:
 			continue
 		var src: Dictionary = rv
-		if int(src.get("deck", 0)) != deck:
-			continue
-		any = true
 		var x0: int = int(src.get("x", 0))
 		var y0: int = int(src.get("y", 0))
 		min_x = mini(min_x, x0)
 		min_y = mini(min_y, y0)
 		max_x = maxi(max_x, x0 + int(src.get("w", 1)) - 1)
 		max_y = maxi(max_y, y0 + int(src.get("h", 1)) - 1)
-	if not any:
-		for rv2: Variant in plan.get("rooms", []):
-			if typeof(rv2) != TYPE_DICTIONARY:
-				continue
-			var src2: Dictionary = rv2
-			var x1: int = int(src2.get("x", 0))
-			var y1: int = int(src2.get("y", 0))
-			min_x = mini(min_x, x1)
-			min_y = mini(min_y, y1)
-			max_x = maxi(max_x, x1 + int(src2.get("w", 1)) - 1)
-			max_y = maxi(max_y, y1 + int(src2.get("h", 1)) - 1)
 	if max_x < min_x:
 		min_x = 0
 		min_y = 0
@@ -645,82 +563,16 @@ func deck_metrics(ship: ShipState, area: Rect2, deck: int) -> Dictionary:
 	return {"origin": Vector2(x, y), "cell": tile, "min_c": Vector2i(min_x, min_y), "cols": cols, "rows": rows}
 
 
-func _deck_origin(ship: ShipState, area: Rect2, deck: int) -> Vector2:
-	return deck_metrics(ship, area, deck)["origin"]
-
-
-func _in_metrics_box(cell: Vector2i, box_min: Vector2i, cols: int, rows: int) -> bool:
-	return cell.x >= box_min.x and cell.y >= box_min.y and cell.x < box_min.x + cols and cell.y < box_min.y + rows
-
-
-## Convex hull-ring corner: only the diagonal neighbour is occupied. Yaw 0 = armour on the south+east (ship to the SE).
-func _hull_corner_yaw(cell: Vector2i, occupied: Dictionary) -> int:
-	var n: bool = occupied.has(cell + Vector2i(0, -1))
-	var e: bool = occupied.has(cell + Vector2i(1, 0))
-	var s: bool = occupied.has(cell + Vector2i(0, 1))
-	var w: bool = occupied.has(cell + Vector2i(-1, 0))
-	if n or e or s or w:
-		return -1
-	var se: bool = occupied.has(cell + Vector2i(1, 1))
-	var sw: bool = occupied.has(cell + Vector2i(-1, 1))
-	var nw: bool = occupied.has(cell + Vector2i(-1, -1))
-	var ne: bool = occupied.has(cell + Vector2i(1, -1))
-	var count: int = int(se) + int(sw) + int(nw) + int(ne)
-	if count != 1:
-		return -1
-	if se:
-		return 0
-	if sw:
-		return 90
-	if nw:
-		return 180
-	return 270
-
-
-func first_room_on_deck(ship: ShipState, deck: int) -> String:
-	if ship == null:
-		return ""
-	var ids: Array[String] = []
-	for rid: String in ship.rooms.keys():
-		if int(ship.rooms[rid].get("deck", 0)) == deck:
-			ids.append(rid)
-	ids.sort()
-	return ids[0] if not ids.is_empty() else ""
-
-
-func _hull_ring(occupied: Dictionary) -> Dictionary:
-	var ring: Dictionary = {}
-	for c: Variant in occupied.keys():
-		var cell: Vector2i = c
-		for dir: Vector2i in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0),
-				Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
-			var n: Vector2i = cell + dir
-			if not occupied.has(n):
-				ring[n] = true
-	return ring
-
-
-func _is_hatch_cell(plan: Dictionary, room_id: String, cell: Vector2i) -> bool:
-	var room: Dictionary = ShipLayout.room(plan, room_id)
-	for other: String in room.get("links", []):
-		var anchor: Dictionary = ShipLayout.link_anchor(plan, room_id, str(other))
-		if str(anchor.get("kind", "")) == "hatch" and anchor.get("cell", Vector2i(-1, -1)) == cell:
-			return true
-	return false
-
-
-func _door_cells(plan: Dictionary, deck: int) -> Dictionary:
+func _door_cells(plan: Dictionary) -> Dictionary:
 	var edges: Dictionary = {}
 	for rv: Variant in plan.get("rooms", []):
 		if typeof(rv) != TYPE_DICTIONARY:
 			continue
 		var room: Dictionary = rv
-		if int(room.get("deck", 0)) != deck:
-			continue
 		var rid: String = str(room.get("id", ""))
 		for other: String in room.get("links", []):
 			var anchor: Dictionary = ShipLayout.link_anchor(plan, rid, other)
-			if str(anchor.get("kind", "")) != "door":
+			if anchor.is_empty():
 				continue
 			var a: Vector2i = anchor.get("a_cell", Vector2i.ZERO)
 			var b: Vector2i = anchor.get("b_cell", Vector2i.ZERO)

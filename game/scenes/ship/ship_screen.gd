@@ -1,7 +1,7 @@
 extends Control
 ## M2-09 / A-08 ship-combat screen. Mutates combat only through ShipCombat.apply (T1).
 ##   --seed=N  --locale=ko  --screenshot=/abs/path.png  --screenshot-scale=N --screenshot-window
-##   --cursor=room --aim=room   view-only deck/room for shots
+##   --cursor=room --aim=room   view-only room cursors for shots
 ##   --demo-battle  --screenshot-ticks=N   mid-battle snapshot (visual only; sim numbers unchanged for play)
 
 const ACTIONS: Array[String] = [
@@ -49,7 +49,7 @@ func _ready() -> void:
 		if _arg("--screenshot-ticks=") != "":
 			ticks = maxi(0, _arg("--screenshot-ticks=").to_int())
 		prepare_demo_battle(ticks)
-	# Screenshot-only view flags (A-10): which room/deck each panel shows.
+	# Screenshot-only view flags (A-10): which room each panel has selected.
 	if combat != null and _arg("--cursor=") != "" and combat.player.rooms.has(_arg("--cursor=")):
 		player_cursor = _arg("--cursor=")
 		refresh()
@@ -322,78 +322,38 @@ func _cycle_system(step: int) -> bool:
 	return true
 
 
+## Next room in `dir` on the one-deck floor plan: a linked room first (doors are the paths), else
+## the nearest room of any kind in that direction. Empty when the cursor is already at the edge.
 func _neighbor(ship: ShipState, room_id: String, dir: Vector2i) -> String:
-	if not ship.rooms.has(room_id):
+	if not ship.rooms.has(room_id) or _map == null:
 		return ""
-	var area: Rect2 = Rect2(8, 28, 232, 260) if ship == combat.player else Rect2(400, 28, 232, 260)
-	var layout: Dictionary = _map._layout(ship, area)
-	var here: Rect2 = layout.get(room_id, Rect2())
+	var layout: Dictionary = _map._layout(ship, _map.area_for(ship != combat.player))
+	if not layout.has(room_id):
+		return ""
+	var here: Vector2 = (layout[room_id] as Rect2).get_center()
+	var linked: Array = ship.rooms[room_id].get("links", [])
 	var best: String = ""
-	var best_score: int = 1_000_000
-	for rid: String in ship.rooms[room_id].get("links", []):
-		if not layout.has(rid):
-			continue
-		var there: Rect2 = layout[rid]
-		var delta: Vector2 = there.position - here.position
-		var aligned: bool = false
-		if dir.x < 0 and delta.x < -2.0:
-			aligned = true
-		elif dir.x > 0 and delta.x > 2.0:
-			aligned = true
-		elif dir.y < 0 and delta.y < -2.0:
-			aligned = true
-		elif dir.y > 0 and delta.y > 2.0:
-			aligned = true
-		if not aligned:
-			continue
-		var score: int = int(absf(delta.x) + absf(delta.y))
-		if score < best_score or (score == best_score and rid < best):
-			best_score = score
-			best = rid
-	if best != "":
-		return best
-	# Fall back to the next room on the same or adjacent deck.
-	return _deck_fallback(ship, room_id, dir)
-
-
-func _deck_fallback(ship: ShipState, room_id: String, dir: Vector2i) -> String:
-	var deck: int = int(ship.rooms[room_id].get("deck", 0))
-	var want: int = deck
-	if dir.y < 0:
-		want = deck + 1
-	elif dir.y > 0:
-		want = deck - 1
-	var ids: Array[String] = []
-	for rid: String in ship.rooms.keys():
-		if int(ship.rooms[rid].get("deck", 0)) == want or (dir.x != 0 and int(ship.rooms[rid].get("deck", 0)) == deck):
-			ids.append(rid)
-	ids.sort()
-	if ids.is_empty():
-		return ""
-	var idx: int = ids.find(room_id)
-	if dir.x > 0 or dir.y != 0:
-		return ids[(idx + 1 + ids.size()) % ids.size()] if idx >= 0 else ids[0]
-	if dir.x < 0:
-		return ids[(idx - 1 + ids.size()) % ids.size()] if idx >= 0 else ids[0]
-	return ids[0]
+	var best_score: float = 1.0e9
+	for pass_linked: bool in [true, false]:
+		for rid: String in ship.rooms.keys():
+			if rid == room_id or not layout.has(rid) or (pass_linked and not (rid in linked)):
+				continue
+			var delta: Vector2 = (layout[rid] as Rect2).get_center() - here
+			var along: float = delta.x * float(dir.x) + delta.y * float(dir.y)
+			var across: float = absf(delta.y) if dir.x != 0 else absf(delta.x)
+			if along < 2.0 or across > along * 2.0:
+				continue  # behind, or too far off the axis
+			var score: float = along + across * 2.0
+			if score < best_score or (is_equal_approx(score, best_score) and rid < best):
+				best_score = score
+				best = rid
+		if best != "":
+			return best
+	return ""
 
 
 func _click(pos: Vector2) -> bool:
 	if _ship_hud != null:
-		var tab: Dictionary = _ship_hud.tab_at(pos)
-		if not tab.is_empty() and combat != null:
-			var is_enemy: bool = str(tab.get("ship", "")) == "enemy"
-			var ship: ShipState = combat.enemy if is_enemy else combat.player
-			var rid: String = _map.first_room_on_deck(ship, int(tab.get("deck", 0))) if _map != null else ""
-			if rid != "":
-				if is_enemy:
-					aim_cursor = rid
-					focus_enemy = true
-				else:
-					player_cursor = rid
-					focus_enemy = false
-				refresh()
-				return true
 		var sys: String = _ship_hud.system_at(pos)
 		if sys != "":
 			player_cursor = sys

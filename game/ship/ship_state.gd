@@ -17,7 +17,7 @@ var hull: int = 0
 var hull_max: int = 0
 var reactor_power: int = 0
 var outcome_preview: String = ""
-## room id -> {id, name_key, deck, links, system, category, level, max_level, max_hp, hp, damaged, power, power_cap}
+## room id -> {id, name_key, links, system, category, level, max_level, max_hp, hp, damaged, power, power_cap}
 var rooms: Dictionary = {}
 
 var _defs: Dictionary = {}  # system id -> ship_systems item
@@ -179,7 +179,6 @@ func _setup(reg: DataRegistry, layout: Dictionary) -> void:
 		var room: Dictionary = {
 			"id": rid,
 			"name_key": str(src.get("name_key", "")),
-			"deck": int(src.get("deck", 0)),
 			"links": src.get("links", []),
 			"system": sid,
 			"category": str(defn.get("category", "")),

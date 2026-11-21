@@ -6,7 +6,7 @@ const VIEW := Vector2i(640, 360)
 const TOP := Rect2(0, 0, 640, 20)
 const PLAYER := Rect2(4, 22, 312, 234)
 const ENEMY := Rect2(324, 22, 312, 234)
-const TAB_H := 14
+const TITLE_H := 14
 const SYS := Rect2(4, 258, 456, 76)
 const LOG := Rect2(464, 258, 172, 76)
 const HINT := Rect2(4, 336, 632, 20)
@@ -18,12 +18,12 @@ static func ship_panel(is_enemy: bool) -> Rect2:
 
 static func ship_tile_area(is_enemy: bool) -> Rect2:
 	var panel: Rect2 = ship_panel(is_enemy)
-	return Rect2(panel.position.x, panel.position.y + float(TAB_H), panel.size.x, panel.size.y - float(TAB_H))
+	return Rect2(panel.position.x, panel.position.y + float(TITLE_H), panel.size.x, panel.size.y - float(TITLE_H))
 
 
-static func tab_area(is_enemy: bool) -> Rect2:
+static func title_area(is_enemy: bool) -> Rect2:
 	var panel: Rect2 = ship_panel(is_enemy)
-	return Rect2(panel.position.x, panel.position.y, panel.size.x, float(TAB_H))
+	return Rect2(panel.position.x, panel.position.y, panel.size.x, float(TITLE_H))
 
 
 static func all_rects() -> Array[Rect2]:

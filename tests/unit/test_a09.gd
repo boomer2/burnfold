@@ -152,13 +152,13 @@ func test_ship_map_builds_a_floor_plan_from_a05_data() -> void:
 	map._rebuild()
 	assert_not_null(map._world)
 	assert_gt(map._player_world.get_child_count(), 8)
-	# Click the player bridge on deck 2 (sparrow bridge is at (3,2) 10x3).
-	var metrics: Dictionary = map.deck_metrics(screen.combat.player, map.area_for(false), 2)
+	# Click the player bridge (sparrow bridge is at (10,2) 4x3 on the single deck).
+	var metrics: Dictionary = map.view_metrics(screen.combat.player, map.area_for(false))
 	var origin: Vector2 = metrics["origin"]
 	var tile: int = int(metrics["cell"])
-	var bridge_px: Vector2 = origin + InGameArt.cell_center(Vector2i(5, 3), tile)
+	var bridge_px: Vector2 = origin + InGameArt.cell_center(Vector2i(11, 3), tile)
 	var hit: Dictionary = map.room_at(bridge_px)
 	assert_eq(str(hit.get("ship", "")), "player")
 	assert_eq(str(hit.get("room", "")), "bridge")
-	# Crew sprites exist on the starting deck.
+	# Crew sprites exist on the one deck.
 	assert_gt(map._crew_nodes.size(), 0)
