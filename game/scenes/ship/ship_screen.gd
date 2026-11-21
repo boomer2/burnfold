@@ -4,6 +4,7 @@ extends Control
 ##   --cursor=room --aim=room   view-only room cursors for shots
 ##   --demo-battle  --screenshot-ticks=N   mid-battle snapshot (visual only; sim numbers unchanged for play)
 ##   --radiators=on|off  --per-panel-cell   A-12 view-only shots (fins out/in, per-panel zoom)
+##   --topdown   ISO-1 comparison shots: the A-10..A-12 top-down ship view instead of the iso boards
 
 const ACTIONS: Array[String] = [
 	"ship_cursor_up", "ship_cursor_down", "ship_cursor_left", "ship_cursor_right",
@@ -335,10 +336,11 @@ func _cycle_system(step: int) -> bool:
 func _neighbor(ship: ShipState, room_id: String, dir: Vector2i) -> String:
 	if not ship.rooms.has(room_id) or _map == null:
 		return ""
-	var layout: Dictionary = _map._layout(ship, _map.area_for(ship != combat.player))
+	# ISO-1: centres are on screen, so arrows follow the screen (diagonal on the iso plan).
+	var layout: Dictionary = _map.room_centers(ship, ship != combat.player)
 	if not layout.has(room_id):
 		return ""
-	var here: Vector2 = (layout[room_id] as Rect2).get_center()
+	var here: Vector2 = layout[room_id]
 	var linked: Array = ship.rooms[room_id].get("links", [])
 	var best: String = ""
 	var best_score: float = 1.0e9
@@ -346,7 +348,7 @@ func _neighbor(ship: ShipState, room_id: String, dir: Vector2i) -> String:
 		for rid: String in ship.rooms.keys():
 			if rid == room_id or not layout.has(rid) or (pass_linked and not (rid in linked)):
 				continue
-			var delta: Vector2 = (layout[rid] as Rect2).get_center() - here
+			var delta: Vector2 = (layout[rid] as Vector2) - here
 			var along: float = delta.x * float(dir.x) + delta.y * float(dir.y)
 			var across: float = absf(delta.y) if dir.x != 0 else absf(delta.x)
 			if along < 2.0 or across > along * 2.0:

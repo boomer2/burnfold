@@ -43,6 +43,7 @@ func test_player_and_enemy_hulls_differ_in_tone() -> void:
 func test_ship_view_uses_painted_layer_not_wall_stacks() -> void:
 	var screen: Control = _screen()
 	var map: ShipMapView = screen._map
+	map.iso = false  # ISO-1: checks the A-10 top-down look (kept behind --topdown)
 	map.player_cursor = "life"
 	map._rebuild()
 	var painted: Sprite2D = map._player_world.get_node_or_null("Painted") as Sprite2D
@@ -68,6 +69,7 @@ func test_view_fits_the_exterior_at_one_shared_cell() -> void:
 	# and both panels share the smaller cell so the two ships compare at true scale.
 	var screen: Control = _screen()
 	var map: ShipMapView = screen._map
+	map.iso = false  # ISO-1: checks the A-10 top-down look (kept behind --topdown)
 	var cells: Array[int] = []
 	for enemy: bool in [false, true]:
 		var ship: ShipState = screen.combat.enemy if enemy else screen.combat.player
