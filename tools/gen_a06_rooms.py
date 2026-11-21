@@ -144,18 +144,22 @@ def make_hatch_open() -> Volume:
     v = Volume(W, D, H)
     v.fill(0, 0, 0, W, D, 2, DECK_LO)
     v.fill(0, 0, 2, W, D, 3, DECK)
-    # dark shaft
-    v.fill(8, 8, 0, 24, 24, 3, INK)
+    # lit shaft — cool-white well so an open hatch reads at 16–22px
+    well = mix(CYAN, (255, 255, 255), 0.25)
+    v.fill(8, 8, 0, 24, 24, 3, mix(INK, well, 0.55))
+    v.fill(10, 10, 0, 22, 22, 2, mix(well, (255, 255, 255), 0.2))
     # ladder rails + rungs going down the south face of the well
     for z in range(0, H):
         v.set(11, 23, z, GUN_HI)
         v.set(20, 23, z, GUN_HI)
         if z % 3 == 0:
-            v.fill(11, 23, z, 21, 24, z + 1, GUN)
-    # open lid leaned north
-    v.box(8, 2, 3, 24, 8, 8, GUN_LO, bevel_top=1)
+            v.fill(11, 23, z, 21, 24, z + 1, mix(GUN, (255, 255, 255), 0.2))
+    # open lid leaned north, brighter hazard lip
+    v.box(8, 2, 3, 24, 8, 8, GUN, bevel_top=1)
     for x in range(9, 23):
         v.set(x, 7, 7, HAZ if (x // 2) % 2 == 0 else INK)
+        v.set(x, 6, 8, HAZ if (x // 2) % 2 == 0 else GUN_HI)
+    lamp(v, 9, 3, 8, mix(CYAN, (255, 255, 255), 0.4))
     return v
 
 
@@ -261,21 +265,27 @@ def make_prop_railgun() -> Volume:
 
 
 def make_prop_pdc() -> Volume:
-    """Compact rotary mount, orange accent."""
-    W, D, H = 32, 32, 22
+    """Compact rotary mount, orange accent, longer barrels for a readable silhouette."""
+    W, D, H = 32, 32, 28
     v = Volume(W, D, H)
-    v.box(4, 4, 0, 28, 28, 6, GUN, bevel_top=0)
+    v.box(3, 3, 0, 29, 29, 6, GUN, bevel_top=0)
+    # octagonal shield house
+    v.box(6, 6, 6, 26, 26, 16, mix(GUN, INK, 0.15), bevel_top=1)
+    v.box(8, 8, 16, 24, 24, 20, GUN_HI, bevel_top=1)
     # turret ring
-    cx, cy, r = 16, 16, 10
+    cx, cy, r = 16, 16, 11
     for x in range(4, 28):
         for y in range(4, 28):
             d2 = (x - cx) ** 2 + (y - cy) ** 2
-            if d2 <= r * r:
-                v.set(x, y, 7, GUN_HI if d2 > (r - 2) ** 2 else GUN)
-    # six barrels clustered, pointing east
-    for i, (by, bz) in enumerate(((12, 12), (16, 12), (20, 12), (12, 16), (16, 16), (20, 16))):
-        v.fill(16, by, bz, 30, by + 2, bz + 2, mix(GUN_LO, (220, 120, 40), 0.15))
-    lamp(v, 8, 8, 8, (220, 120, 40))
+            if d2 <= r * r and d2 >= (r - 3) ** 2:
+                v.set(x, y, 20, mix(GUN_HI, (220, 120, 40), 0.35))
+    # six barrels clustered, pointing east, longer and thicker
+    acc = (220, 120, 40)
+    for by, bz in ((10, 14), (15, 14), (20, 14), (10, 19), (15, 19), (20, 19)):
+        v.fill(14, by, bz, 31, by + 3, bz + 3, mix(GUN_LO, acc, 0.25))
+        v.fill(28, by, bz, 32, by + 3, bz + 3, mix(acc, (255, 180, 80), 0.4))
+    lamp(v, 7, 7, 18, acc)
+    lamp(v, 7, 22, 18, acc)
     return v
 
 
@@ -368,25 +378,39 @@ def make_prop_fold() -> Volume:
 
 
 def make_prop_pod() -> Volume:
-    """Escape-pod hull in a clamp bay, hazard-striped hatch."""
-    W, D, H = 48, 32, 20
+    """Escape-pod hull in a clamp bay: taller capsule, window, heavier hazard hatch."""
+    W, D, H = 48, 32, 26
     v = Volume(W, D, H)
-    v.box(2, 10, 0, 46, 30, 4, GUN_LO)
-    # capsule
+    # clamp cradle
+    v.box(2, 10, 0, 46, 30, 5, GUN_LO)
+    v.box(4, 12, 5, 10, 28, 14, GUN)
+    v.box(38, 12, 5, 44, 28, 14, GUN)
+    # taller rounded capsule
+    body = mix(GUN_HI, OLIVE, 0.12)
     for x in range(8, 40):
-        for y in range(8, 26):
-            # rounded long body
-            dy = min(y - 8, 25 - y)
+        for y in range(7, 27):
+            dy = min(y - 7, 26 - y)
+            dx = min(x - 8, 39 - x)
             if dy < 0:
                 continue
-            h = 8 + dy
-            v.fill(x, y, 4, x + 1, y + 1, 4 + h, mix(GUN_HI, OLIVE, 0.2))
-    # hatch ring on the east end
-    v.fill(36, 12, 6, 42, 22, 16, GUN)
-    for y in range(13, 21):
-        for z in range(8, 14):
-            v.set(41, y, z, stripe(y, z, 4))
-    lamp(v, 10, 10, 16, HAZ)
+            # taper the ends
+            cap = 2 if dx < 3 else 0
+            h = 10 + dy - cap
+            if h <= 4:
+                continue
+            col = body if (x + y) % 6 else mix(body, (255, 255, 255), 0.08)
+            v.fill(x, y, 5, x + 1, y + 1, 5 + h, col)
+    # viewport band
+    v.fill(16, 8, 14, 28, 10, 20, mix(CYAN, (255, 255, 255), 0.15))
+    v.fill(16, 24, 14, 28, 26, 20, mix(CYAN, INK, 0.35))
+    # hatch ring on the east end, heavier hazard
+    v.fill(36, 11, 8, 44, 23, 22, GUN)
+    for y in range(12, 22):
+        for z in range(9, 20):
+            v.set(43, y, z, stripe(y, z, 4))
+            v.set(42, y, z, stripe(y, z, 4))
+    lamp(v, 10, 9, 20, HAZ)
+    lamp(v, 10, 24, 20, HAZ)
     return v
 
 

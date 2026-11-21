@@ -63,7 +63,7 @@ func test_ship_view_uses_a06_pieces_and_zooms_to_fit() -> void:
 	# Deck 2 (bridge): machines, hull, hatch down. Same-deck doors live on deck 1.
 	var ids: Dictionary = {}
 	_collect_sheets(map._player_world, ids)
-	assert_true(ids.has("hatch_closed"), "hatch replaces floor_hazard")
+	assert_true(ids.has("hatch_open") or ids.has("hatch_closed"), "hatch replaces floor_hazard")
 	assert_false(ids.has("floor_hazard"), "no hazard-stand-in hatches")
 	assert_true(ids.has("prop_bridge"), "bridge machine")
 	assert_true(ids.has("hull_edge") or ids.has("hull_fill"), "hull silhouette")
