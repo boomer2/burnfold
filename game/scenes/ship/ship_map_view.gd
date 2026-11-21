@@ -1,15 +1,21 @@
 class_name ShipMapView
 extends Control
-## A-09: draws both ships from A-05 floor-plan data with stacked warship tiles.
-## One deck at a time, 16px cells (half the CQB 32px cell) so a 16×8 Sparrow deck
-## fits a 256px panel. `--placeholder` keeps the M2 rectangle layout.
+## A-06: ship decks use dedicated room stacks, 1-cell doors, hatches and a hull
+## silhouette. The focused ship zooms to fit (16–32px cells) in a large panel;
+## the other ship is a smaller inset. A SubViewport hosts the 2D lights.
+## `--placeholder` keeps the M2 rectangle layout.
 
 const TILE: int = 16
 const ROOM_W: int = 48
 const ROOM_H: int = 28
-const PLAYER_AREA := Rect2(4, 20, 256, 200)
-const MID_AREA := Rect2(264, 20, 112, 260)
-const ENEMY_AREA := Rect2(380, 20, 256, 200)
+## Focused ship (player by default). Inset is the other ship. Gauges sit under the inset.
+const FOCUS_AREA := Rect2(8, 16, 416, 248)
+const INSET_AREA := Rect2(432, 16, 200, 148)
+const GAUGE_AREA := Rect2(432, 168, 200, 96)
+## Kept as aliases: default focus is the player, so tests can use PLAYER_AREA.
+const PLAYER_AREA := FOCUS_AREA
+const ENEMY_AREA := INSET_AREA
+const MID_AREA := GAUGE_AREA
 const PLACEHOLDER_LEFT := Rect2(8, 28, 232, 260)
 const PLACEHOLDER_MID := Rect2(248, 28, 144, 260)
 const PLACEHOLDER_RIGHT := Rect2(400, 28, 232, 260)
@@ -26,6 +32,7 @@ var _fire_tex: Texture2D
 var _breach_tex: Texture2D
 var font: Font
 
+var _viewport: SubViewport
 var _world: Node2D
 var _player_world: Node2D
 var _enemy_world: Node2D
@@ -72,6 +79,10 @@ func _process(_delta: float) -> void:
 	if use_placeholder or combat == null:
 		return
 	_ensure_world()
+	if _viewport != null:
+		var s: Vector2i = Vector2i(maxi(1, int(size.x)), maxi(1, int(size.y)))
+		if _viewport.size != s:
+			_viewport.size = s
 	var key: String = _build_key()
 	if key != _built_key:
 		_rebuild()
@@ -88,10 +99,10 @@ func _draw() -> void:
 	_ensure_world()
 	if _build_key() != _built_key:
 		_rebuild()
-	_draw_gauges(MID_AREA)
-	_draw_ship_hud(combat.player, PLAYER_AREA, false, player_cursor if not focus_enemy else "")
+	_draw_gauges(GAUGE_AREA)
+	_draw_ship_hud(combat.player, area_for(false), false, player_cursor if not focus_enemy else "")
 	if combat.enemy != null:
-		_draw_ship_hud(combat.enemy, ENEMY_AREA, true, aim_cursor)
+		_draw_ship_hud(combat.enemy, area_for(true), true, aim_cursor)
 
 
 func _draw_placeholder() -> void:
@@ -148,20 +159,20 @@ func _draw_ship_hud(ship: ShipState, area: Rect2, is_enemy: bool, cursor: String
 	var plan: Dictionary = _plan(ship)
 	if plan.is_empty():
 		return
-	var origin: Vector2 = _deck_origin(ship, area, _deck_of(ship, cursor if cursor != "" else _default_room(ship)))
+	var deck: int = _deck_of(ship, cursor if cursor != "" else _default_room(ship))
+	var metrics: Dictionary = deck_metrics(ship, area, deck)
+	var origin: Vector2 = metrics["origin"]
+	var tile: int = int(metrics["cell"])
 	# Power pips, hazards, cursor on top of the stacked tiles (screen space).
 	for rid: String in ship.rooms.keys():
 		var room: Dictionary = ship.rooms[rid]
-		if int(room.get("deck", 0)) != _deck_of(ship, cursor if cursor != "" else _default_room(ship)):
+		if int(room.get("deck", 0)) != deck:
 			continue
 		var src: Dictionary = _room_src(plan, rid)
 		if src.is_empty():
 			continue
-		var r: Rect2 = Rect2(origin + Vector2(float(src["x"]), float(src["y"])) * float(InGameArt.SHIP_TILE),
-			Vector2(float(src["w"]), float(src["h"])) * float(InGameArt.SHIP_TILE))
-		var icon: Texture2D = _icon_for(str(room["system"]))
-		if icon != null:
-			draw_texture_rect(icon, Rect2(r.position + Vector2(2, 2), Vector2(10, 10)), false)
+		var r: Rect2 = Rect2(origin + Vector2(float(src["x"]), float(src["y"])) * float(tile),
+			Vector2(float(src["w"]), float(src["h"])) * float(tile))
 		_draw_room_pips(r, room, is_enemy, rid, cursor)
 
 
@@ -244,7 +255,7 @@ func room_at(pos: Vector2) -> Dictionary:
 				if r.has_point(pos):
 					return {"ship": "enemy" if pair[1] else "player", "room": rid}
 		else:
-			var area: Rect2 = ENEMY_AREA if pair[1] else PLAYER_AREA
+			var area: Rect2 = area_for(bool(pair[1]))
 			var cursor: String = aim_cursor if pair[1] else player_cursor
 			var hit: String = _room_at_plan(ship, area, cursor, pos)
 			if hit != "":
@@ -257,8 +268,9 @@ func _room_at_plan(ship: ShipState, area: Rect2, cursor: String, pos: Vector2) -
 	if plan.is_empty():
 		return ""
 	var deck: int = _deck_of(ship, cursor if cursor != "" else _default_room(ship))
-	var origin: Vector2 = _deck_origin(ship, area, deck)
-	var tile: int = InGameArt.SHIP_TILE
+	var metrics: Dictionary = deck_metrics(ship, area, deck)
+	var origin: Vector2 = metrics["origin"]
+	var tile: int = int(metrics["cell"])
 	var local: Vector2 = pos - origin
 	if local.x < 0.0 or local.y < 0.0:
 		return ""
@@ -271,9 +283,28 @@ func _ensure_world() -> void:
 		return
 	StackSprite.load_sheets()
 	CharacterSprite.load_sheets()
+	var host: SubViewportContainer = SubViewportContainer.new()
+	host.name = "ViewportHost"
+	host.set_anchors_preset(Control.PRESET_FULL_RECT)
+	host.offset_left = 0.0
+	host.offset_top = 0.0
+	host.offset_right = 0.0
+	host.offset_bottom = 0.0
+	host.stretch = true
+	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(host)
+	_viewport = SubViewport.new()
+	_viewport.transparent_bg = true
+	_viewport.disable_3d = true
+	_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_viewport.size = Vector2i(InGameArt.VIEW)
+	host.add_child(_viewport)
 	_world = Node2D.new()
 	_world.name = "World"
-	add_child(_world)
+	_world.y_sort_enabled = true
+	_viewport.add_child(_world)
 	_player_world = Node2D.new()
 	_player_world.y_sort_enabled = true
 	_world.add_child(_player_world)
@@ -289,7 +320,7 @@ func _build_key() -> String:
 	var ed: int = -1
 	if combat.enemy != null:
 		ed = _deck_of(combat.enemy, aim_cursor if aim_cursor != "" else _default_room(combat.enemy))
-	return "%s:%d:%s:%d" % [combat.player.ship_id, pd, combat.enemy.ship_id if combat.enemy else "", ed]
+	return "%s:%d:%s:%d:%s" % [combat.player.ship_id, pd, combat.enemy.ship_id if combat.enemy else "", ed, "e" if focus_enemy else "p"]
 
 
 func _rebuild() -> void:
@@ -299,9 +330,9 @@ func _rebuild() -> void:
 	_crew_nodes.clear()
 	if combat == null or combat.player == null:
 		return
-	_build_ship(combat.player, PLAYER_AREA, player_cursor, _player_world, false)
+	_build_ship(combat.player, area_for(false), player_cursor, _player_world, false)
 	if combat.enemy != null:
-		_build_ship(combat.enemy, ENEMY_AREA, aim_cursor, _enemy_world, true)
+		_build_ship(combat.enemy, area_for(true), aim_cursor, _enemy_world, true)
 	_sync_crew()
 	_built_key = _build_key()
 	_built = true
@@ -319,36 +350,56 @@ func _build_ship(ship: ShipState, area: Rect2, cursor: String, parent: Node2D, i
 	if plan.is_empty():
 		return
 	var deck: int = _deck_of(ship, cursor if cursor != "" else _default_room(ship))
-	var origin: Vector2 = _deck_origin(ship, area, deck)
+	var metrics: Dictionary = deck_metrics(ship, area, deck)
+	var origin: Vector2 = metrics["origin"]
+	var tile: int = int(metrics["cell"])
+	var sc: float = float(tile) / float(InGameArt.TILE)
 	parent.position = Vector2.ZERO
-	var gs: Vector2i = ShipLayout.grid_size(plan)
 	var occupied: Dictionary = {}
 	var room_of: Dictionary = {}
+	var other: Dictionary = {}
 	for rid: String in ship.rooms.keys():
-		if int(ship.rooms[rid].get("deck", 0)) != deck:
-			continue
 		var src: Dictionary = _room_src(plan, rid)
 		if src.is_empty():
 			continue
 		var rect: Rect2i = ShipLayout.rect(src)
+		var on: bool = int(ship.rooms[rid].get("deck", 0)) == deck
 		for y: int in range(rect.position.y, rect.end.y):
 			for x: int in range(rect.position.x, rect.end.x):
 				var c: Vector2i = Vector2i(x, y)
-				occupied[c] = true
-				room_of[c] = rid
-	# Floors
+				if on:
+					occupied[c] = true
+					room_of[c] = rid
+				else:
+					other[c] = true
+	# Other-deck silhouette under the current deck.
+	for c0: Variant in other.keys():
+		if occupied.has(c0):
+			continue
+		var cell0: Vector2i = c0
+		var sil: StackSprite = _stack(parent, "hull_fill", origin + InGameArt.cell_center(cell0, tile), false, false, sc)
+		sil.modulate = Color(1.0, 1.0, 1.0, 0.32)
+		sil.z_index = -3
+	# 1-cell hull margin around this deck.
+	var hull: Dictionary = _hull_ring(occupied)
+	for c1: Variant in hull.keys():
+		var cell1: Vector2i = c1
+		var fill_h: StackSprite = _stack(parent, "hull_fill", origin + InGameArt.cell_center(cell1, tile), false, false, sc)
+		fill_h.z_index = -2
+	# Floors + hatches
 	for c: Variant in occupied.keys():
 		var cell: Vector2i = c
-		var pos: Vector2 = origin + InGameArt.cell_center(cell, InGameArt.SHIP_TILE)
+		var pos: Vector2 = origin + InGameArt.cell_center(cell, tile)
 		var hatch: bool = _is_hatch_cell(plan, room_of[cell], cell)
-		var fid: String = "floor_hazard" if hatch else InGameArt.floor_id(cell, false)
-		var floor: StackSprite = _stack(parent, fid, pos, false, false)
-		# Stacks are authored at 32px; ship overview is 16px, so scale the piece.
-		floor.scale = Vector2(0.5, 0.5)
-		if fid != "floor_hazard":
+		if hatch:
+			var hat: StackSprite = _stack(parent, "hatch_closed", pos, false, false, sc)
+			hat.z_index = -1
+		else:
+			var fid: String = InGameArt.floor_id(cell, false)
+			var floor: StackSprite = _stack(parent, fid, pos, false, false, sc)
 			floor.set_yaw(InGameArt.floor_yaw(cell))
-		floor.z_index = -1
-	# Perimeter walls and doors
+			floor.z_index = -1
+	# Perimeter: interior walls / 1-cell doors / hull edges
 	var door_cells: Dictionary = _door_cells(plan, deck)
 	for c2: Variant in occupied.keys():
 		var cell2: Vector2i = c2
@@ -358,45 +409,53 @@ func _build_ship(ship: ShipState, area: Rect2, cursor: String, parent: Node2D, i
 			var same: bool = occupied.has(n) and str(room_of.get(n, "")) == rid2
 			if same:
 				continue
-			var mid: Vector2 = origin + InGameArt.cell_center(cell2, InGameArt.SHIP_TILE) + Vector2(dir) * float(InGameArt.SHIP_TILE) * 0.5
+			var mid: Vector2 = origin + InGameArt.cell_center(cell2, tile) + Vector2(dir) * float(tile) * 0.5
 			var is_door: bool = door_cells.has(_edge_key(cell2, n)) or door_cells.has(_edge_key(n, cell2))
 			var yaw: float = 0.0 if dir.y != 0 else 90.0
 			if is_door:
-				# Only place the door once (from the lexicographically first cell).
 				if _edge_key(cell2, n) < _edge_key(n, cell2):
-					var door: StackSprite = _stack(parent, "door_closed", mid, false, true)
-					door.scale = Vector2(0.5, 0.5)
+					var door: StackSprite = _stack(parent, InGameArt.door_sheet(false, true), mid, false, true, sc)
 					door.set_yaw(yaw)
-			else:
-				var wall: StackSprite = _stack(parent, "wall_straight", mid, false, true)
-				wall.scale = Vector2(0.5, 0.5)
+			elif occupied.has(n):
+				var wall: StackSprite = _stack(parent, "wall_straight", mid, false, true, sc)
 				wall.set_yaw(yaw)
-	# A stand-in console in each room (A-06 will replace this with system pieces).
+			else:
+				var hull_w: StackSprite = _stack(parent, "hull_edge", mid, false, true, sc)
+				hull_w.set_yaw(yaw)
+	# Dedicated room machines + 32px system-icon stacks.
 	for rid3: String in ship.rooms.keys():
 		if int(ship.rooms[rid3].get("deck", 0)) != deck:
 			continue
 		var src3: Dictionary = _room_src(plan, rid3)
 		if src3.is_empty():
 			continue
+		var sys: String = str(ship.rooms[rid3].get("system", ""))
+		var prop_id: String = InGameArt.prop_for_system(sys)
 		var cx: float = float(int(src3["x"])) + float(int(src3["w"])) * 0.5
-		var cy: float = float(int(src3["y"])) + 0.7
-		var console: StackSprite = _stack(parent, "console_crt", origin + Vector2(cx, cy) * float(InGameArt.SHIP_TILE), true, false)
-		console.scale = Vector2(0.5, 0.5)
-	# Soft fill light so stacks read on the dark screen.
+		var cy: float = float(int(src3["y"])) + maxf(0.55, float(int(src3["h"])) * 0.62)
+		if prop_id != "":
+			var prop: StackSprite = _stack(parent, prop_id, origin + Vector2(cx, cy) * float(tile), true, false, sc)
+			if sys == "railgun_mount" and cx < float(ShipLayout.grid_size(plan).x) * 0.5:
+				prop.set_yaw(180.0)
+		var icon_id: String = InGameArt.icon_for_system(sys)
+		var icon_pos: Vector2 = origin + Vector2(float(int(src3["x"])) + 0.35, float(int(src3["y"])) + 0.35) * float(tile)
+		var icon: StackSprite = _stack(parent, icon_id, icon_pos, false, false, sc * 0.7)
+		icon.z_index = 4
+	# Soft fill light so stacks read on the dark SubViewport.
 	var fill: PointLight2D = PointLight2D.new()
 	fill.texture = load("res://art/stack/light_falloff.png") as Texture2D
-	fill.position = origin + Vector2(float(gs.x), float(gs.y)) * float(InGameArt.SHIP_TILE) * 0.5
+	fill.position = origin + InGameArt.cell_center(ShipLayout.grid_size(plan) / 2, tile)
 	fill.color = Color(0.85, 0.9, 1.0)
-	fill.energy = 0.7
-	fill.texture_scale = 3.0
+	fill.energy = 1.15
+	fill.texture_scale = 4.0
 	fill.range_item_cull_mask = 1 | InGameArt.UNIT_LIGHT_LAYER
 	parent.add_child(fill)
 	if is_enemy:
-		fill.color = Color(1.0, 0.7, 0.45)
-		fill.energy = 0.55
+		fill.color = Color(1.0, 0.75, 0.5)
+		fill.energy = 0.95
 
 
-func _stack(parent: Node2D, id: String, pos: Vector2, with_shadow: bool, occluder: bool) -> StackSprite:
+func _stack(parent: Node2D, id: String, pos: Vector2, with_shadow: bool, occluder: bool, sc: float = 1.0) -> StackSprite:
 	var spr: StackSprite = StackSprite.new()
 	var squash: float = StackSprite.DEFAULT_SQUASH
 	var meta: Dictionary = StackSprite.sheet_meta(id)
@@ -404,6 +463,7 @@ func _stack(parent: Node2D, id: String, pos: Vector2, with_shadow: bool, occlude
 		squash = float(meta["squash"])
 	spr.setup(id, occluder, with_shadow, squash)
 	spr.position = pos
+	spr.scale = Vector2(sc, sc)
 	parent.add_child(spr)
 	return spr
 
@@ -411,9 +471,9 @@ func _stack(parent: Node2D, id: String, pos: Vector2, with_shadow: bool, occlude
 func _sync_crew() -> void:
 	if combat == null:
 		return
-	_sync_crew_side(combat.player, combat.player_crew, PLAYER_AREA, player_cursor, _player_world, "player")
+	_sync_crew_side(combat.player, combat.player_crew, area_for(false), player_cursor, _player_world, "player")
 	if combat.enemy != null:
-		_sync_crew_side(combat.enemy, combat.enemy_crew, ENEMY_AREA, aim_cursor, _enemy_world, "enemy")
+		_sync_crew_side(combat.enemy, combat.enemy_crew, area_for(true), aim_cursor, _enemy_world, "enemy")
 
 
 func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, cursor: String, parent: Node2D, side: String) -> void:
@@ -423,7 +483,7 @@ func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, cursor: Strin
 	if plan.is_empty():
 		return
 	var deck: int = _deck_of(ship, cursor if cursor != "" else _default_room(ship))
-	var origin: Vector2 = _deck_origin(ship, area, deck)
+	var origin: Vector2 = deck_metrics(ship, area, deck)["origin"]
 	var st: Dictionary = crew.state_dict()
 	var members: Array = st.get("members", [])
 	var seen: Dictionary = {}
@@ -442,7 +502,7 @@ func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, cursor: Strin
 		if spr == null:
 			spr = CharacterSprite.new()
 			spr.setup("soldier", true)
-			spr.scale = Vector2(0.5, 0.5)
+			spr.scale = Vector2(1.0, 1.0)
 			spr.light_mask = InGameArt.UNIT_LIGHT_LAYER
 			spr.play("idle")
 			if side == "enemy":
@@ -459,9 +519,13 @@ func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, cursor: Strin
 			continue
 		var n: int = int(slot_in_room.get(room_id, 0))
 		slot_in_room[room_id] = n + 1
-		var fx: float = 0.35 + 0.3 * float(n % 3)
-		var fy: float = 0.55 + 0.2 * float(n / 3)
-		var pos: Vector2 = origin + Vector2(float(src["x"]) + float(src["w"]) * fx, float(src["y"]) + float(src["h"]) * fy) * float(InGameArt.SHIP_TILE)
+		var metrics: Dictionary = deck_metrics(ship, area, deck)
+		var tile: int = int(metrics["cell"])
+		var sc: float = float(tile) / float(InGameArt.TILE)
+		spr.scale = Vector2(sc, sc)
+		var fx: float = 0.28 + 0.22 * float(n % 3)
+		var fy: float = 0.70 + 0.12 * float(n / 3)
+		var pos: Vector2 = origin + Vector2(float(src["x"]) + float(src["w"]) * fx, float(src["y"]) + float(src["h"]) * fy) * float(tile)
 		spr.position = pos
 	var gone: Array[String] = []
 	for k: Variant in _crew_nodes.keys():
@@ -498,17 +562,67 @@ func _default_room(ship: ShipState) -> String:
 	return str(ids[0]) if not ids.is_empty() else ""
 
 
-func _deck_origin(ship: ShipState, area: Rect2, _deck: int) -> Vector2:
+func area_for(is_enemy: bool) -> Rect2:
+	var focused: bool = (is_enemy and focus_enemy) or ((not is_enemy) and (not focus_enemy))
+	return FOCUS_AREA if focused else INSET_AREA
+
+
+## Zoom-to-fit the union of every deck (plus a 1-cell hull) into `area`.
+## `deck` is kept for the call sites; scale does not jump when the cursor changes decks.
+func deck_metrics(ship: ShipState, area: Rect2, _deck: int) -> Dictionary:
 	var plan: Dictionary = _plan(ship)
-	var gs: Vector2i = ShipLayout.grid_size(plan)
-	var tile: int = InGameArt.SHIP_TILE
-	var w: float = float(gs.x * tile)
-	var h: float = float(gs.y * tile)
-	# Leave 14px for the title; centre the deck in the remaining panel.
+	var min_x: int = 99
+	var min_y: int = 99
+	var max_x: int = -99
+	var max_y: int = -99
+	for rv: Variant in plan.get("rooms", []):
+		if typeof(rv) != TYPE_DICTIONARY:
+			continue
+		var src: Dictionary = rv
+		var x0: int = int(src.get("x", 0))
+		var y0: int = int(src.get("y", 0))
+		min_x = mini(min_x, x0)
+		min_y = mini(min_y, y0)
+		max_x = maxi(max_x, x0 + int(src.get("w", 1)) - 1)
+		max_y = maxi(max_y, y0 + int(src.get("h", 1)) - 1)
+	if max_x < min_x:
+		min_x = 0
+		min_y = 0
+		max_x = 0
+		max_y = 0
+	min_x -= 1
+	min_y -= 1
+	max_x += 1
+	max_y += 1
+	var cols: int = max_x - min_x + 1
+	var rows: int = max_y - min_y + 1
+	var inset: bool = area.size.x <= 240.0
+	var min_px: int = InGameArt.SHIP_INSET_CELL_MIN if inset else InGameArt.SHIP_CELL_MIN
+	var max_px: int = 24 if inset else InGameArt.SHIP_CELL_MAX
+	var avail: Vector2 = Vector2(area.size.x, maxf(8.0, area.size.y - 14.0))
+	var tile: int = InGameArt.ship_cell_px(cols, rows, avail, min_px, max_px)
+	var w: float = float(cols * tile)
+	var h: float = float(rows * tile)
 	var top: float = area.position.y + 14.0
-	var x: float = area.position.x + maxf(0.0, (area.size.x - w) * 0.5)
-	var y: float = top + maxf(0.0, (area.size.y - 14.0 - h) * 0.15)
-	return Vector2(x, y)
+	var x: float = area.position.x + maxf(0.0, (area.size.x - w) * 0.5) - float(min_x * tile)
+	var y: float = top + maxf(0.0, (area.size.y - 14.0 - h) * 0.15) - float(min_y * tile)
+	return {"origin": Vector2(x, y), "cell": tile, "min_c": Vector2i(min_x, min_y), "cols": cols, "rows": rows}
+
+
+func _deck_origin(ship: ShipState, area: Rect2, deck: int) -> Vector2:
+	return deck_metrics(ship, area, deck)["origin"]
+
+
+func _hull_ring(occupied: Dictionary) -> Dictionary:
+	var ring: Dictionary = {}
+	for c: Variant in occupied.keys():
+		var cell: Vector2i = c
+		for dir: Vector2i in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0),
+				Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
+			var n: Vector2i = cell + dir
+			if not occupied.has(n):
+				ring[n] = true
+	return ring
 
 
 func _is_hatch_cell(plan: Dictionary, room_id: String, cell: Vector2i) -> bool:

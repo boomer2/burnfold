@@ -312,19 +312,52 @@ func _rebuild() -> void:
 				_walls[c] = wall
 			elif k == CqbGrid.Kind.DOOR:
 				var open: bool = g.door_state(c) == CqbGrid.DoorState.OPEN
-				var door: StackSprite = _stack("door_open" if open else "door_closed", pos, false, true)
+				var door: StackSprite = _stack(InGameArt.door_sheet(open, true), pos, false, true)
 				door.set_yaw(InGameArt.door_yaw(g, c))
 				_walls[c] = door
 			elif k == CqbGrid.Kind.COVER:
 				var cov: StackSprite = _stack(InGameArt.cover_id(c), pos, true, false)
 				_props[c] = cov
+	_place_cqb_room_props()
 	_build_lights()
 	_built = true
 	_sync_fog()
 	_refresh_path()
 
 
+func _place_cqb_room_props() -> void:
+	if battle == null or _world == null:
+		return
+	var g: CqbGrid = battle.grid
+	var sums: Dictionary = {}
+	var counts: Dictionary = {}
+	for y: int in g.height:
+		for x: int in g.width:
+			var c: Vector2i = Vector2i(x, y)
+			if g.kind_at(c) != CqbGrid.Kind.FLOOR:
+				continue
+			var rid: String = g.room_of(c)
+			var pid: String = InGameArt.prop_for_cqb_room(rid)
+			if pid.is_empty():
+				continue
+			sums[rid] = sums.get(rid, Vector2.ZERO) + Vector2(c)
+			counts[rid] = int(counts.get(rid, 0)) + 1
+	for rid2: Variant in sums.keys():
+		var n: int = int(counts[rid2])
+		if n <= 0:
+			continue
+		var pid2: String = InGameArt.prop_for_cqb_room(str(rid2))
+		var avg: Vector2 = (sums[rid2] as Vector2) / float(n)
+		# Sit the machine on the south side of the room so the crew can still walk the rest.
+		var cell: Vector2i = Vector2i(int(avg.x + 0.5), int(avg.y + 1.0))
+		if g.kind_at(cell) != CqbGrid.Kind.FLOOR:
+			cell = Vector2i(int(avg.x + 0.5), int(avg.y + 0.5))
+		var prop: StackSprite = _stack(pid2, InGameArt.cell_center(cell), true, false)
+		prop.z_index = 1
+
+
 func _clear_tiles() -> void:
+
 	_occluders.clear()
 	for d: Dictionary in [_floors, _walls, _props]:
 		for k: Variant in d.keys():
@@ -507,7 +540,7 @@ func _refresh_doors() -> void:
 		if g.kind_at(cell) != CqbGrid.Kind.DOOR:
 			continue
 		var open: bool = g.door_state(cell) == CqbGrid.DoorState.OPEN
-		var want: String = "door_open" if open else "door_closed"
+		var want: String = InGameArt.door_sheet(open, true)
 		var spr: StackSprite = _walls[cell] as StackSprite
 		if spr != null and spr.sheet_id != want:
 			var pos: Vector2 = spr.position

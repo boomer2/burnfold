@@ -11,8 +11,11 @@ const HUD_BOTTOM: int = 96
 const MAP_BAND_H: int = 244
 const UNIT_LIGHT_LAYER: int = 2
 const RED_ON_UNITS: float = 0.3
-## Ship overview uses half-size cells so one Sparrow deck (16×8) fits a 256px panel.
+## Fallback / minimum ship cell. A-06 zooms each panel between SHIP_CELL_MIN and SHIP_CELL_MAX.
 const SHIP_TILE: int = 16
+const SHIP_CELL_MIN: int = 16
+const SHIP_CELL_MAX: int = 32
+const SHIP_INSET_CELL_MIN: int = 10
 
 
 ## Player crew always uses the EVA trooper. Enemies use their data `sheet` / type id,
@@ -176,3 +179,59 @@ static func camera_origin(focus: Vector2, map_px: Vector2, view: Vector2 = Vecto
 
 static func world_offset(cam: Vector2) -> Vector2:
 	return Vector2(-cam.x, float(HUD_TOP) - cam.y)
+
+## System id → dedicated room-machine stack (A-06). Empty if we have no piece.
+static func prop_for_system(system_id: String) -> String:
+	var map := {
+		"bridge": "prop_bridge",
+		"railgun_mount": "prop_railgun",
+		"pdc": "prop_pdc",
+		"reactor": "prop_reactor",
+		"main_drive": "prop_drive",
+		"radiators": "prop_radiators",
+		"fold_drive": "prop_fold",
+		"escape_pod": "prop_pod",
+		"brig": "prop_brig",
+		"life_support": "prop_life",
+	}
+	return str(map.get(system_id, ""))
+
+
+## CQB room id → a ship-style machine when the names match (bridge, crew life support).
+static func prop_for_cqb_room(room_id: String) -> String:
+	if room_id == "bridge":
+		return "prop_bridge"
+	if room_id == "crew_deck":
+		return "prop_life"
+	return ""
+
+
+static func icon_for_system(system_id: String) -> String:
+	var map := {
+		"bridge": "icon_bridge",
+		"railgun_mount": "icon_railgun",
+		"pdc": "icon_pdc",
+		"reactor": "icon_reactor",
+		"main_drive": "icon_drive",
+		"radiators": "icon_radiators",
+		"fold_drive": "icon_fold",
+		"escape_pod": "icon_pod",
+		"brig": "icon_brig",
+		"life_support": "icon_life",
+	}
+	return str(map.get(system_id, "icon_bridge"))
+
+
+static func door_sheet(open: bool, one_cell: bool = true) -> String:
+	if one_cell:
+		return "door_open_1" if open else "door_closed_1"
+	return "door_open" if open else "door_closed"
+
+
+## Zoom-to-fit a cols×rows deck into `avail` pixels, clamped.
+static func ship_cell_px(cols: int, rows: int, avail: Vector2, min_px: int = SHIP_CELL_MIN, max_px: int = SHIP_CELL_MAX) -> int:
+	if cols <= 0 or rows <= 0:
+		return min_px
+	var cx: int = int(avail.x) / cols
+	var cy: int = int(avail.y) / rows
+	return clampi(mini(cx, cy), min_px, max_px)
