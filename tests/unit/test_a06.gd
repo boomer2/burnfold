@@ -89,6 +89,7 @@ func test_cqb_uses_one_cell_doors_and_bridge_prop() -> void:
 				{"enemy": "syndicate_thug", "cell": [5, 2]},
 			]})
 	var map: Control = screen.get_node("%MapView")
+	map.iso = false  # ISO-5: checks the A-09 top-down CQB look (kept behind --topdown)
 	assert_not_null(map._world)
 	var ids: Dictionary = {}
 	_collect_sheets(map._world, ids)
