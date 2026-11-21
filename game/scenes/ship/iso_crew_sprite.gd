@@ -5,7 +5,7 @@ extends Sprite2D
 ## Moves between rooms are eased on screen (visual only; the sim moves crew room to room).
 
 const WALK_SEC: float = 0.45
-const FPS: Dictionary = {"idle": 2.0, "walk": 8.0, "work": 4.0, "dead": 1.0}
+const FPS: Dictionary = {"idle": 2.0, "walk": 8.0, "work": 4.0, "dead": 1.0, "reload": 4.0, "kneel": 1.0, "bound": 1.0}
 
 var is_enemy: bool = false
 ## ISO-5: palette variant ("" or "turgan"); see IsoCrewPainter.VARIANTS.
@@ -115,12 +115,18 @@ func body_rect() -> Rect2:
 	if anim == "dead":
 		# ISO-3b: a fallen body lies flat, so it only covers a low, wide strip.
 		r = Rect2(-float(tw) * 0.5, -float(tw) * 0.4, float(tw), float(tw) * 0.4 + 2.0)
+	elif anim == "kneel" or anim == "bound":
+		# ISO-6: kneeling is about a sixth lower.
+		var cut: float = floorf(r.size.y * 0.16)
+		r = Rect2(r.position + Vector2(0, cut), r.size - Vector2(0, cut))
 	return Rect2(position + r.position, r.size)
 
 
 ## Top-left of the number plate in local space (feet at the origin).
 func tag_pos() -> Vector2:
 	var lift: float = float(IsoCrewPainter.body_h(tw)) if anim != "dead" else float(tw) * 0.4
+	if anim == "kneel" or anim == "bound":
+		lift = floorf(lift * 0.84)
 	return Vector2(-3.0, -lift - 11.0)
 
 

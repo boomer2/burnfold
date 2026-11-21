@@ -294,3 +294,8 @@ CQB_ITEM_BREACH,Breach charge,돌파 폭약,突破爆薬,破门炸药
 CQB_ITEM_FLARE,Flare,조명탄,照明弾,照明弹
 CQB_ITEM_CUFFS,Restraints,구속구,拘束具,束缚带
 CQB_ITEM_SEALANT,Suit sealant,슈트 봉합제,スーツ補修剤,宇航服密封剂
+CQB_HUD_SQUAD,Squad,분대,分隊,小队
+CQB_HUD_TARGET,Target,목표,目標,目标
+CQB_HUD_STATUS_READY,Ready,준비,待機,待命
+CQB_HUD_STATUS_DONE,Done,행동 끝,行動済み,已行动
+CQB_HUD_STATUS_DOWN,Down,쓰러짐,戦闘不能,倒地
