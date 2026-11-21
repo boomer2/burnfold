@@ -1,5 +1,5 @@
 extends GutTest
-## M2-01: placeholder tiles exist, are 16px multiples, filter nearest, and the CQB map uses them.
+## M2-01: placeholder tiles exist, are 16px multiples, filter nearest, and remain the cheap fallback.
 
 
 func test_every_catalog_texture_is_a_16px_multiple() -> void:
@@ -17,13 +17,14 @@ func test_every_catalog_texture_is_a_16px_multiple() -> void:
 		assert_gt(tex.get_width(), 0, path)
 
 
-func test_cqb_map_and_preview_use_placeholder_tiles() -> void:
+func test_catalog_ids_and_preview_still_use_placeholder_tiles() -> void:
 	var preview: Control = load("res://game/scenes/ship/art_preview.tscn").instantiate()
 	add_child_autofree(preview)
 	assert_eq(preview.texture_filter, CanvasItem.TEXTURE_FILTER_NEAREST)
 	var map_script: Script = load("res://game/scenes/cqb/cqb_map_view.gd")
 	var src: String = map_script.source_code
-	assert_true(src.contains("ArtCatalog.texture"), "CQB map should draw catalog textures")
+	assert_true(src.contains("use_placeholder"), "CQB map keeps a cheap 16px fallback")
+	assert_true(src.contains("ArtCatalog.texture"), "fallback still draws catalog textures")
 	assert_false(src.contains("COL_WALL"), "CQB cells should not fall back to color-only fills")
 	var map: Control = map_script.new()
 	add_child_autofree(map)

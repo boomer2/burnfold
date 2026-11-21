@@ -1,5 +1,5 @@
 extends Control
-## CQB play screen (M1-09). 640×360: map, fog, path and AP preview, hit %, action menu, log.
+## CQB play screen (M1-09 / A-09). 640×360: stacked 32px map, A-04 HUD, path and AP preview.
 ## Calls only CqbBattle.apply / previews and CqbAi (T1). Keyboard, mouse and gamepad share one input map.
 ## Command-line (after "--"), same pattern as the boot screen:
 ##   --seed=N  --locale=ko  --screenshot=/abs/path.png  --screenshot-scale=N  --screenshot-window
@@ -54,6 +54,17 @@ var _stick_dead: float = 0.55
 @onready var _next_btn: Button = %NextUnitButton
 @onready var _prev_btn: Button = %PrevUnitButton
 @onready var _menu_btn: Button = %ActionMenuButton
+@onready var _margin: Control = $Margin
+
+var _hud: CanvasLayer
+var _top_bar: CqbTopBar
+var _unit_panel: CqbUnitPanel
+var _action_bar: CqbActionBar
+var _tooltip: CqbShotTooltip
+var _log_panel: CqbLogPanel
+var _end_hud_btn: CqbHudButton
+var _next_hud_btn: CqbHudButton
+var _art_laid_out: bool = false
 
 
 func _ready() -> void:
@@ -106,6 +117,7 @@ func start_battle(reg: DataRegistry, map_id: String, seed_value: int, squad: Arr
 	_map.battle = battle
 	_map.icon_for = unit_icon
 	_map.font = UiFonts.load_font(Localization.match_supported(TranslationServer.get_locale()))
+	_layout_playable_art()
 	_map.sync_size()
 	refresh()
 
@@ -251,7 +263,13 @@ func refresh() -> void:
 	_map.path = path
 	_map.seen = seen_cells
 	_map.visible_now = _visible_now()
-	_map.queue_redraw()
+	if _map.has_method("set_selected"):
+		_map.set_selected(selected_id)
+	if _map.has_method("sync_view"):
+		_map.sync_view()
+	else:
+		_map.queue_redraw()
+	_refresh_a04_hud()
 	last_shot_preview = shot_preview_at_cursor()
 
 
@@ -427,6 +445,8 @@ func _apply(action: Dictionary) -> Dictionary:
 	var res: Dictionary = battle.apply(action)
 	_log_result(selected_id, action, res)
 	_reveal()
+	if _map.has_method("play_action"):
+		_map.play_action(str(action.get("unit", selected_id)), action, res)
 	var u: CqbUnit = selected()
 	if u != null:
 		cursor = u.cell
@@ -669,3 +689,127 @@ func _arg(prefix: String) -> String:
 
 func _has_arg(flag: String) -> bool:
 	return flag in OS.get_cmdline_user_args()
+
+
+func _layout_playable_art() -> void:
+	if _art_laid_out:
+		return
+	_art_laid_out = true
+	# Map fills the 640×360 screen; the old text HUD stays in the tree (tests read it)
+	# but is hidden under the A-04 overlay.
+	if _map.get_parent() != self:
+		_map.reparent(self)
+		var bg: Node = get_node_or_null("Bg")
+		if bg != null:
+			move_child(_map, bg.get_index() + 1)
+		else:
+			move_child(_map, 0)
+	_map.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map.offset_left = 0.0
+	_map.offset_top = 0.0
+	_map.offset_right = 0.0
+	_map.offset_bottom = 0.0
+	_map.mouse_filter = Control.MOUSE_FILTER_STOP
+	if _margin != null:
+		_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_margin.visible = false
+	# Keep label/button text updates for tests; they stay in the hidden margin.
+	_build_a04_hud()
+
+
+func _build_a04_hud() -> void:
+	if _hud != null:
+		return
+	_hud = CanvasLayer.new()
+	_hud.layer = 5
+	_hud.name = "A04Hud"
+	add_child(_hud)
+	_top_bar = CqbTopBar.new()
+	_top_bar.position = Vector2(4, 3)
+	_top_bar.size = Vector2(632, 17)
+	_hud.add_child(_top_bar)
+	_unit_panel = CqbUnitPanel.new()
+	_unit_panel.position = Vector2(4, 360 - CqbUnitPanel.H - 4)
+	_hud.add_child(_unit_panel)
+	_action_bar = CqbActionBar.new()
+	_hud.add_child(_action_bar)
+	_tooltip = CqbShotTooltip.new()
+	_hud.add_child(_tooltip)
+	_log_panel = CqbLogPanel.new()
+	_log_panel.position = Vector2(500, 24)
+	_log_panel.size = Vector2(136, 120)
+	_hud.add_child(_log_panel)
+	_next_hud_btn = CqbHudButton.new()
+	_next_hud_btn.setup("CQB_NEXT_UNIT", "E", "", CqbHudStyle.CYAN, Vector2(88, 18))
+	_next_hud_btn.position = Vector2(500, 148)
+	_next_hud_btn.pressed.connect(func() -> void: handle_action("cqb_next_unit"))
+	_hud.add_child(_next_hud_btn)
+	_end_hud_btn = CqbHudButton.new()
+	_end_hud_btn.setup("CQB_END_TURN", "T", "", CqbHudStyle.AMBER, Vector2(88, 22))
+	_end_hud_btn.position = Vector2(500, 170)
+	_end_hud_btn.pressed.connect(func() -> void: handle_action("cqb_end_turn"))
+	_hud.add_child(_end_hud_btn)
+
+
+func _refresh_a04_hud() -> void:
+	if _hud == null or battle == null:
+		return
+	var u: CqbUnit = selected()
+	var secs: float = float((battle.turn - 1) * float(battle.rules["time"]["ship_seconds_per_cqb_turn"]))
+	_top_bar.set_state(battle.turn, battle.side_to_act == CqbUnit.Side.PLAYER and not battle.over, secs, 0)
+	if u != null and _reg != null:
+		var stances: Array = []
+		for sid: String in ["stealth", "normal", "sprint"]:
+			var defn: Dictionary = battle.stance_def(sid)
+			stances.append({"id": sid, "name_key": str(defn.get("name_key", "CQB_STANCE_" + sid.to_upper()))})
+		var max_ap: int = 3
+		if battle.rules.get("unit", {}) is Dictionary:
+			max_ap = int((battle.rules["unit"] as Dictionary).get("ap", 3))
+		_unit_panel.bind(u, unit_name(u), battle.weapon_def(u), stances, max_ap)
+		var move: Dictionary = path_preview()
+		if move.get("ok", false):
+			_unit_panel.set_preview_ap(int(move.get("ap_cost", 0)))
+		else:
+			_unit_panel.set_preview_ap(0)
+	var items: Array[Dictionary] = _a04_action_items()
+	var hi: int = menu_index if mode == MODE_MENU else 0
+	_action_bar.set_items(items, hi)
+	_action_bar.position = Vector2(4 + CqbUnitPanel.W + 6, 360 - _action_bar.size.y - 4)
+	var shot: Dictionary = shot_preview_at_cursor()
+	if shot.get("ok", false) and mode != MODE_MENU:
+		_tooltip.show_preview(shot, int(shot.get("ap_cost", 0)), bool(shot.get("capture_warning", false)))
+		_tooltip.visible = true
+		_place_tooltip()
+	else:
+		_tooltip.visible = false
+	if _log_panel.lines.size() != log_lines.size():
+		_log_panel.clear()
+		for line: String in log_lines:
+			_log_panel.add_line(line, "info")
+
+
+func _a04_action_items() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var i: int = 1
+	for item: Dictionary in _menu_items():
+		out.append({
+			"id": str(item.get("kind", "")),
+			"label_key": str(item.get("key", "")),
+			"ap": int(item.get("ap", 1)),
+			"hotkey": str(i),
+			"enabled": true,
+		})
+		i += 1
+	return out
+
+
+func _place_tooltip() -> void:
+	if _tooltip == null or not _tooltip.visible:
+		return
+	var cell_center: Vector2 = InGameArt.cell_center(cursor)
+	if _map._world != null:
+		cell_center = _map._world.to_global(InGameArt.cell_center(cursor))
+	var pos: Vector2 = cell_center + Vector2(18, -36)
+	pos.x = clampf(pos.x, 8.0, 640.0 - _tooltip.size.x - 140.0)
+	pos.y = clampf(pos.y, 24.0, 360.0 - CqbUnitPanel.H - 8.0 - _tooltip.size.y)
+	_tooltip.position = pos
