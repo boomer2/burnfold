@@ -26,6 +26,8 @@ class TestExportPresets(unittest.TestCase):
         self.assertIn('application/bundle_identifier="io.burnfold.game"', text)
         self.assertIn("codesign/codesign=1", text)
         self.assertIn("notarization/notarization=0", text)
+        self.assertIn('application/short_version="0.1.0"', text)
+        self.assertIn('application/version="0.1.0"', text)
         self.assertEqual(text.count('include_filter="data/*.json, data/cqb_maps/*.json, data/ships/*.json, localization/*"'), 3)
 
     def test_presets_are_tracked_and_credentials_are_ignored(self) -> None:

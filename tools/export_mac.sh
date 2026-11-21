@@ -80,24 +80,22 @@ if ! printf '%s\n' "$list" | grep -q 'Burnfold.app/Contents/Resources/Burnfold.p
   echo "[export] no separate .pck (pack may be embedded)"
 fi
 
-# Confirm data JSON made it into the pack, or into the bundle, when a .pck exists.
+# Confirm data JSON and localization made it into the pack when a .pck exists.
 pck_entry="$(printf '%s\n' "$list" | grep 'Burnfold.app/Contents/Resources/Burnfold.pck$' || true)"
 if [ -n "$pck_entry" ]; then
   tmp="$(mktemp -d)"
   unzip -q -o "$OUT" "$pck_entry" -d "$tmp"
-  # Godot PCK is a custom archive; strings still contain the res:// data paths.
-  if ! strings -n 8 "$tmp/$pck_entry" | grep -q 'data/cqb_rules.json'; then
-    echo "[export] pack does not appear to include data/cqb_rules.json" >&2
-    rm -rf "$tmp"
-    exit 1
-  fi
-  if ! strings -n 8 "$tmp/$pck_entry" | grep -q 'localization/strings.csv'; then
-    echo "[export] pack does not appear to include localization/strings.csv" >&2
-    rm -rf "$tmp"
-    exit 1
-  fi
+  python3 - "$tmp/$pck_entry" <<'PY'
+import sys
+from pathlib import Path
+data = Path(sys.argv[1]).read_bytes()
+missing = [n for n in (b"data/cqb_rules.json", b"localization/strings.csv", b"data/ships/sparrow.json") if n not in data]
+if missing:
+    print("[export] pack is missing:", ", ".join(x.decode() for x in missing), file=sys.stderr)
+    sys.exit(1)
+print("[export] pack lists data/cqb_rules.json, localization/strings.csv and data/ships/sparrow.json")
+PY
   rm -rf "$tmp"
-  echo "[export] pack lists data/cqb_rules.json and localization/strings.csv"
 fi
 
 size="$(wc -c < "$OUT" | tr -d ' ')"
