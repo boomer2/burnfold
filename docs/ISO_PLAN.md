@@ -125,8 +125,8 @@ UI (ISO-4·6, 전부 우리 것):
 | ISO-4 | 함선전 HUD와 배치(우리 프레임, 초상화, 아이콘), 판 크기와 배치 재조정(아군 판을 크게), 들어오는 공격 위험 칸, 의도 표시 |
 | ISO-5 | CQB 렌더러: 등각 판, 벽 조각 y 정렬, 앞 벽 흐림, 고르기, 대각 입력, 카메라 — 완료: PR #54(49439c1, ART_DIRECTION Art-ISO-5) |
 | ISO-6 | CQB 아트와 HUD: 타일, 소품, 문, 엄폐, 행동 휠, 초상화, 경보, 이동·위험 칸, 공격 화살표 — 완료: PR #55(3603dbc, ART_DIRECTION Art-ISO-6) |
-| ISO-7 | 정리: `--topdown`, `ShipPainter` 탑다운, 쓰지 않는 스택 경로를 지우고 시험을 옮긴다. Mac 빌드와 플레이 테스트 — 진행: 브랜치 `iso7-cleanup`(ART_DIRECTION Art-ISO-7) |
-| (ISO-8) | 여유: 애니메이션, 효과, 다듬기 |
+| ISO-7 | 정리: `--topdown`, `ShipPainter` 탑다운, 쓰지 않는 스택 경로를 지우고 시험을 옮긴다. Mac 빌드와 플레이 테스트 — 완료: PR #56, 커밋 5eec870(밤사이 자동 머지, Stefan 검토 대기). Mac 빌드 68.5 MiB |
+| ISO-8 | 여유: 애니메이션, 효과, 다듬기 — 진행: 브랜치 `iso8-cqb-polish`(ART_DIRECTION Art-ISO-8: 키 지그재그 제거, 투르간, 몸 가림 점선, 말줄임, 데드존 카메라) |
 
 ## 7. 미리보기
 

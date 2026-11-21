@@ -906,7 +906,7 @@ static func draw_shot_fx(ci: CanvasItem, e: Dictionary) -> void:
 
 ## ISO-6: is board point `p` (on the deck of a cell whose sort y is `ground_y`) hidden by an
 ## opaque pixel of a wall / door / cover piece (ISO-8: or a unit body) standing in front of it?
-func occluded(p: Vector2, ground_y: float) -> bool:
+func occluded(p: Vector2, ground_y: float, by_units: bool = false) -> bool:
 	for k: Variant in _pieces.keys():
 		var spr: Sprite2D = _pieces[k] as Sprite2D
 		if not spr.visible or spr.position.y <= ground_y + 0.5:
@@ -921,6 +921,9 @@ func occluded(p: Vector2, ground_y: float) -> bool:
 		if img.get_pixelv(li).a > 0.5:
 			return true
 	# ISO-8: unit bodies standing in front hide the deck too (their 32% shadow does not count).
+	# Only for the path and the cursor; rings of units behind units would just speckle a body.
+	if not by_units:
+		return false
 	for id: Variant in _units.keys():
 		var us: IsoCrewSprite = _units[id] as IsoCrewSprite
 		if us == null or not us.visible or us.position.y <= ground_y + 0.5:
@@ -943,7 +946,7 @@ func _draw_hidden(ci: CanvasItem) -> void:
 		for i: int in path.size():
 			var p: Vector2 = Iso.cell_center(path[i], tw)
 			var col: Color = CqbHudStyle.CYAN if i < budget else CqbHudStyle.RED
-			_dotted(ci, prev, p, col, minf(prev_y, p.y))
+			_dotted(ci, prev, p, col, minf(prev_y, p.y), true)
 			prev = p
 			prev_y = p.y
 	for v: CqbUnit in battle.units:
@@ -968,17 +971,17 @@ func _draw_hidden(ci: CanvasItem) -> void:
 			"interact":
 				cc = CqbHudStyle.CYAN
 		for m: int in 4:
-			_dotted(ci, d[m], d[(m + 1) % 4], cc, cy)
+			_dotted(ci, d[m], d[(m + 1) % 4], cc, cy, true)
 
 
-func _dotted(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, ground_y: float) -> void:
+func _dotted(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, ground_y: float, by_units: bool = false) -> void:
 	var steps: int = maxi(1, int(maxf(absf(b.x - a.x), absf(b.y - a.y))))
 	for i: int in steps + 1:
 		var p: Vector2 = a.lerp(b, float(i) / float(steps))
 		var q: Vector2 = Vector2(floorf(p.x), floorf(p.y))
 		if int(q.x + q.y) % 2 != 0:
 			continue
-		if occluded(q + Vector2(0.5, 0.5), ground_y):
+		if occluded(q + Vector2(0.5, 0.5), ground_y, by_units):
 			ci.draw_rect(Rect2(q - Vector2(0, -1), Vector2.ONE), CqbHudStyle.INK)
 			ci.draw_rect(Rect2(q, Vector2.ONE), col)
 
@@ -995,7 +998,7 @@ func hidden_path_pixels() -> int:
 		var steps: int = maxi(1, int(maxf(absf(p.x - prev.x), absf(p.y - prev.y))))
 		for i: int in steps + 1:
 			var q: Vector2 = prev.lerp(p, float(i) / float(steps)).floor()
-			if int(q.x + q.y) % 2 == 0 and occluded(q + Vector2(0.5, 0.5), minf(prev.y, p.y)):
+			if int(q.x + q.y) % 2 == 0 and occluded(q + Vector2(0.5, 0.5), minf(prev.y, p.y), true):
 				n += 1
 		prev = p
 	return n

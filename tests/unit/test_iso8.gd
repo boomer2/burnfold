@@ -82,7 +82,7 @@ func test_unit_bodies_hide_the_deck_behind_them() -> void:
 	assert_gt(body.x, -1.0)
 	assert_true(spr.covers(body))
 	assert_false(spr.covers(clear))
-	assert_true(board.occluded(body, spr.position.y - 10.0), "deck behind the body is hidden")
+	assert_true(board.occluded(body, spr.position.y - 10.0, true), "path behind the body is hidden")
 	spr.visible = false
 	assert_false(spr.covers(body), "a hidden sprite hides nothing")
 	spr.visible = true
