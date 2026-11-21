@@ -18,6 +18,21 @@
       "where": "debug boot screen line (600 px of 640)"
     },
     {
+      "match": "^UI_SHIP_SLOT_PDC$",
+      "units": 6,
+      "where": "ship slot; zh 近防炮 must keep the glossary term and shows cut as 近防 (accepted abbreviation)"
+    },
+    {
+      "match": "^UI_SHIP_SLOT_",
+      "units": 5,
+      "where": "ISO-8 ship power bar system slot (about 40 px; runtime cuts the 3rd CJK char, and RAIL gets an A/B suffix)"
+    },
+    {
+      "match": "^UI_SHIP_(RANGE|HEAT|DV|FOLD)$",
+      "units": 8,
+      "where": "ISO-8 ship top bar label (70 px incl. the value, label elides first)"
+    },
+    {
       "match": "^UI_",
       "units": 48,
       "where": "HUD / dialog line"
