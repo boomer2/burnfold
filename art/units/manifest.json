@@ -134,6 +134,454 @@
       "distress_lamp": true,
       "suit": "cool_white_a03f",
       "backpack": "gunmetal"
+    },
+    "station_guard": {
+      "id": "station_guard",
+      "path": "station_guard.png",
+      "frame_w": 48,
+      "frame_h": 40,
+      "dirs": [
+        "S",
+        "SE",
+        "E",
+        "NE",
+        "N",
+        "NW",
+        "W",
+        "SW"
+      ],
+      "dir0": "S",
+      "yaw0_deg": 0,
+      "animations": {
+        "idle": {
+          "row": 0,
+          "frames": 1,
+          "fps": 8,
+          "loop": true
+        },
+        "walk": {
+          "row": 1,
+          "frames": 6,
+          "fps": 8,
+          "loop": true
+        },
+        "aim": {
+          "row": 7,
+          "frames": 1,
+          "fps": 8,
+          "loop": true
+        },
+        "fire": {
+          "row": 8,
+          "frames": 3,
+          "fps": 12,
+          "loop": false
+        },
+        "reload": {
+          "row": 11,
+          "frames": 6,
+          "fps": 8,
+          "loop": false
+        },
+        "flinch": {
+          "row": 17,
+          "frames": 2,
+          "fps": 12,
+          "loop": false
+        },
+        "kneel": {
+          "row": 19,
+          "frames": 2,
+          "fps": 8,
+          "loop": false
+        },
+        "downed": {
+          "row": 21,
+          "frames": 2,
+          "fps": 3,
+          "loop": true
+        }
+      },
+      "anchor": "feet",
+      "sources": [
+        "art/source_ai/enemy_station_guard_S.jpg",
+        "art/source_ai/enemy_station_guard_E.jpg",
+        "art/source_ai/enemy_station_guard_N.jpg"
+      ],
+      "muzzle": {
+        "S": [
+          0,
+          -15
+        ],
+        "SE": [
+          5,
+          -1
+        ],
+        "E": [
+          7,
+          -19
+        ],
+        "NE": [
+          1,
+          -38
+        ],
+        "N": [
+          0,
+          -38
+        ],
+        "NW": [
+          -1,
+          -38
+        ],
+        "W": [
+          -7,
+          -19
+        ],
+        "SW": [
+          -5,
+          -1
+        ]
+      },
+      "design": "station_guard",
+      "distress_lamp": false,
+      "kind": "enemy",
+      "facing_note": "S, E and N idles are painted; SE is constructed from S+E, NE from E+N; W/SW/NW are mirrors"
+    },
+    "syndicate_thug": {
+      "id": "syndicate_thug",
+      "path": "syndicate_thug.png",
+      "frame_w": 48,
+      "frame_h": 40,
+      "dirs": [
+        "S",
+        "SE",
+        "E",
+        "NE",
+        "N",
+        "NW",
+        "W",
+        "SW"
+      ],
+      "dir0": "S",
+      "yaw0_deg": 0,
+      "animations": {
+        "idle": {
+          "row": 0,
+          "frames": 1,
+          "fps": 8,
+          "loop": true
+        },
+        "walk": {
+          "row": 1,
+          "frames": 6,
+          "fps": 8,
+          "loop": true
+        },
+        "aim": {
+          "row": 7,
+          "frames": 1,
+          "fps": 8,
+          "loop": true
+        },
+        "fire": {
+          "row": 8,
+          "frames": 3,
+          "fps": 12,
+          "loop": false
+        },
+        "reload": {
+          "row": 11,
+          "frames": 6,
+          "fps": 8,
+          "loop": false
+        },
+        "flinch": {
+          "row": 17,
+          "frames": 2,
+          "fps": 12,
+          "loop": false
+        },
+        "kneel": {
+          "row": 19,
+          "frames": 2,
+          "fps": 8,
+          "loop": false
+        },
+        "downed": {
+          "row": 21,
+          "frames": 2,
+          "fps": 3,
+          "loop": true
+        }
+      },
+      "anchor": "feet",
+      "sources": [
+        "art/source_ai/enemy_syndicate_thug_S.jpg",
+        "art/source_ai/enemy_syndicate_thug_E.jpg",
+        "art/source_ai/enemy_syndicate_thug_N.jpg"
+      ],
+      "muzzle": {
+        "S": [
+          0,
+          -15
+        ],
+        "SE": [
+          4,
+          -1
+        ],
+        "E": [
+          4,
+          -32
+        ],
+        "NE": [
+          2,
+          -38
+        ],
+        "N": [
+          0,
+          -38
+        ],
+        "NW": [
+          -2,
+          -38
+        ],
+        "W": [
+          -4,
+          -32
+        ],
+        "SW": [
+          -4,
+          -1
+        ]
+      },
+      "design": "syndicate_thug",
+      "distress_lamp": false,
+      "kind": "enemy",
+      "facing_note": "S, E and N idles are painted; SE is constructed from S+E, NE from E+N; W/SW/NW are mirrors"
+    },
+    "bounty_target_c": {
+      "id": "bounty_target_c",
+      "path": "bounty_target_c.png",
+      "frame_w": 48,
+      "frame_h": 40,
+      "dirs": [
+        "S",
+        "SE",
+        "E",
+        "NE",
+        "N",
+        "NW",
+        "W",
+        "SW"
+      ],
+      "dir0": "S",
+      "yaw0_deg": 0,
+      "animations": {
+        "idle": {
+          "row": 0,
+          "frames": 1,
+          "fps": 8,
+          "loop": true
+        },
+        "walk": {
+          "row": 1,
+          "frames": 6,
+          "fps": 8,
+          "loop": true
+        },
+        "aim": {
+          "row": 7,
+          "frames": 1,
+          "fps": 8,
+          "loop": true
+        },
+        "fire": {
+          "row": 8,
+          "frames": 3,
+          "fps": 12,
+          "loop": false
+        },
+        "reload": {
+          "row": 11,
+          "frames": 6,
+          "fps": 8,
+          "loop": false
+        },
+        "flinch": {
+          "row": 17,
+          "frames": 2,
+          "fps": 12,
+          "loop": false
+        },
+        "kneel": {
+          "row": 19,
+          "frames": 2,
+          "fps": 8,
+          "loop": false
+        },
+        "downed": {
+          "row": 21,
+          "frames": 2,
+          "fps": 3,
+          "loop": true
+        }
+      },
+      "anchor": "feet",
+      "sources": [
+        "art/source_ai/enemy_bounty_target_S.jpg",
+        "art/source_ai/enemy_bounty_target_E.jpg",
+        "art/source_ai/enemy_bounty_target_N.jpg"
+      ],
+      "muzzle": {
+        "S": [
+          0,
+          -15
+        ],
+        "SE": [
+          6,
+          -1
+        ],
+        "E": [
+          4,
+          -30
+        ],
+        "NE": [
+          3,
+          -38
+        ],
+        "N": [
+          0,
+          -38
+        ],
+        "NW": [
+          -3,
+          -38
+        ],
+        "W": [
+          -4,
+          -30
+        ],
+        "SW": [
+          -6,
+          -1
+        ]
+      },
+      "design": "bounty_target_c",
+      "distress_lamp": false,
+      "kind": "enemy",
+      "facing_note": "S, E and N idles are painted; SE is constructed from S+E, NE from E+N; W/SW/NW are mirrors"
+    },
+    "turgan_bruiser": {
+      "id": "turgan_bruiser",
+      "path": "turgan_bruiser.png",
+      "frame_w": 56,
+      "frame_h": 48,
+      "dirs": [
+        "S",
+        "SE",
+        "E",
+        "NE",
+        "N",
+        "NW",
+        "W",
+        "SW"
+      ],
+      "dir0": "S",
+      "yaw0_deg": 0,
+      "animations": {
+        "idle": {
+          "row": 0,
+          "frames": 1,
+          "fps": 8,
+          "loop": true
+        },
+        "walk": {
+          "row": 1,
+          "frames": 6,
+          "fps": 8,
+          "loop": true
+        },
+        "aim": {
+          "row": 7,
+          "frames": 1,
+          "fps": 8,
+          "loop": true
+        },
+        "fire": {
+          "row": 8,
+          "frames": 3,
+          "fps": 12,
+          "loop": false
+        },
+        "reload": {
+          "row": 11,
+          "frames": 6,
+          "fps": 8,
+          "loop": false
+        },
+        "flinch": {
+          "row": 17,
+          "frames": 2,
+          "fps": 12,
+          "loop": false
+        },
+        "kneel": {
+          "row": 19,
+          "frames": 2,
+          "fps": 8,
+          "loop": false
+        },
+        "downed": {
+          "row": 21,
+          "frames": 2,
+          "fps": 3,
+          "loop": true
+        }
+      },
+      "anchor": "feet",
+      "sources": [
+        "art/source_ai/turgan_option_A.jpg",
+        "art/source_ai/turgan_option_B.jpg",
+        "art/source_ai/turgan_option_C.jpg"
+      ],
+      "muzzle": {
+        "S": [
+          0,
+          -15
+        ],
+        "SE": [
+          11,
+          -2
+        ],
+        "E": [
+          10,
+          -2
+        ],
+        "NE": [
+          7,
+          -43
+        ],
+        "N": [
+          0,
+          -46
+        ],
+        "NW": [
+          -7,
+          -43
+        ],
+        "W": [
+          -10,
+          -2
+        ],
+        "SW": [
+          -11,
+          -2
+        ]
+      },
+      "design": "turgan_bruiser",
+      "distress_lamp": false,
+      "kind": "enemy",
+      "facing_note": "S idle is painted; SE/E/NE/N are synthesized from S; W/SW/NW are mirrors"
     }
   }
 }
