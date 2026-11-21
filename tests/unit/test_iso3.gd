@@ -1,5 +1,5 @@
 extends GutTest
-## ISO-3: iso crew sprites painted per tile width (8 directions, idle / walk / work).
+## ISO-3: iso crew sprites painted per tile width (8 directions, idle / walk / work; ISO-3b adds dead).
 
 var reg: DataRegistry
 
@@ -47,12 +47,13 @@ func test_frames_are_native_per_tile_width() -> void:
 			assert_eq(img.get_size(), IsoCrewPainter.frame_size(tw))
 			var box: Rect2i = _body_box(img)
 			var want: int = IsoCrewPainter.body_h(tw)
-			assert_between(box.size.y, want, want + 6, "body height ~ %d px at tw %d (got %d)" % [want, tw, box.size.y])
+			assert_between(box.size.y, want - 3, want + 4, "body height ~ %d px at tw %d (got %d)" % [want, tw, box.size.y])
 			# Feet sit on the anchor row (within the outline / shadow band).
 			var an: Vector2i = fr["anchor"]
 			assert_between(box.end.y, an.y - 1, an.y + 4)
-	assert_eq(IsoCrewPainter.body_h(28), 21)
-	assert_eq(IsoCrewPainter.body_h(20), 15)
+	# ISO-3b: crew are about one tile width tall (was 21 / 15 in ISO-3).
+	assert_eq(IsoCrewPainter.body_h(28), 28)
+	assert_eq(IsoCrewPainter.body_h(20), 20)
 
 
 func test_eight_directions_and_three_animations_differ() -> void:

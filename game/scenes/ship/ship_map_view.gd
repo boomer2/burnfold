@@ -490,6 +490,38 @@ func _build_ship_iso(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: boo
 	painted.position = area.position
 	painted.z_index = -10
 	parent.add_child(painted)
+	# ISO-3b: room badges are repeated above the (now taller) crew and turrets so they stay readable.
+	var badges: Sprite2D = Sprite2D.new()
+	badges.name = "Badges"
+	badges.centered = false
+	badges.texture = ImageTexture.create_from_image(badge_panel(ship, area, is_enemy))
+	badges.position = area.position
+	badges.z_index = 5
+	parent.add_child(badges)
+	# ISO-3b: machines are repeated as y-sorted sprites (sorted at their back-corner cell), so a
+	# crew member standing behind another room's machine is drawn behind it.
+	var mplan: Dictionary = _plan(ship)
+	var mm: Dictionary = view_metrics(ship, area)
+	var mo: Vector2 = mm["origin"]
+	var img_o: Vector2i = Vector2i(int(mo.x - area.position.x), int(mo.y - area.position.y))
+	var mtile: int = int(mm["cell"])
+	for rv: Variant in mplan.get("rooms", []):
+		if typeof(rv) != TYPE_DICTIONARY:
+			continue
+		var room: Dictionary = rv
+		var layer: Dictionary = IsoShipPainter.machine_layer(room, mtile, img_o, Vector2i(int(area.size.x), int(area.size.y)), is_enemy)
+		if layer["image"] == null:
+			continue
+		var used: Rect2i = layer["rect"]
+		var sort_at: Vector2 = (mo + Iso.cell_center(ShipLayout.rect(room).position, mtile)).floor() + Vector2(0.0, float(Iso.half_h(mtile)) * 0.5).floor()
+		var ms: Sprite2D = Sprite2D.new()
+		ms.name = "Machine_" + str(room.get("id", ""))
+		ms.centered = false
+		ms.texture = ImageTexture.create_from_image(layer["image"])
+		ms.position = sort_at
+		ms.offset = area.position + Vector2(used.position) - sort_at
+		ms.set_meta("machine_room", str(room.get("id", "")))
+		parent.add_child(ms)
 	# Fire / breach overlays sit on the deck, under the crew.
 	var hz_layer: _IsoHazardLayer = _IsoHazardLayer.new()
 	hz_layer.name = "Hazards"
@@ -659,6 +691,25 @@ class _IsoHazardLayer:
 	func _draw() -> void:
 		if map != null:
 			map.draw_hazards_iso(self, enemy)
+
+
+## ISO-3b: crew slots: the open cells, but cells standing right behind another room's machine
+## (the machine's cell is one step in front: +x, +y or both) go last, so the taller crew are not
+## hidden behind it. Hazards keep _iso_slots.
+func _crew_slots(src: Dictionary, plan: Dictionary) -> Array[Vector2i]:
+	var machines: Dictionary = {}
+	for rv: Variant in plan.get("rooms", []):
+		if typeof(rv) == TYPE_DICTIONARY and str((rv as Dictionary).get("id", "")) != str(src.get("id", "")):
+			machines[ShipLayout.rect(rv).position] = true
+	var open: Array[Vector2i] = []
+	var hidden: Array[Vector2i] = []
+	for c: Vector2i in _iso_slots(src):
+		if machines.has(c + Vector2i(1, 0)) or machines.has(c + Vector2i(0, 1)) or machines.has(c + Vector2i(1, 1)):
+			hidden.append(c)
+		else:
+			open.append(c)
+	open.append_array(hidden)
+	return open
 
 
 ## Cells a room's crew stand on, front-most last; the back corner holds the machine.
@@ -853,6 +904,15 @@ func paint_panel(ship: ShipState, area: Rect2, is_enemy: bool) -> Image:
 	return ShipPainter.paint(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy, _radiators_out(is_enemy))
 
 
+## ISO-3b: the badge-only layer matching paint_panel (iso boards only).
+func badge_panel(ship: ShipState, area: Rect2, is_enemy: bool) -> Image:
+	var plan: Dictionary = _plan(ship)
+	var metrics: Dictionary = view_metrics(ship, area)
+	var origin: Vector2 = metrics["origin"]
+	var img_origin: Vector2i = Vector2i(int(origin.x - area.position.x), int(origin.y - area.position.y))
+	return IsoShipPainter.badge_layer(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy)
+
+
 func _light_tex() -> Texture2D:
 	if _light_cache == null:
 		_light_cache = load("res://art/stack/light_falloff.png") as Texture2D
@@ -974,18 +1034,22 @@ func _sync_iso_crew(md: Dictionary, key: String, side: String, plan: Dictionary,
 	spr.is_enemy = side == "enemy"
 	spr.tw = tile
 	spr.set_meta("room", room_id)
-	spr.visible = bool(md.get("alive", true))
+	var alive: bool = bool(md.get("alive", true))
 	var src: Dictionary = _room_src(plan, room_id)
 	if src.is_empty():
 		return
 	var n: int = int(slot_in_room.get(room_id, 0))
 	slot_in_room[room_id] = n + 1
-	var slots: Array[Vector2i] = _iso_slots(src)
+	var slots: Array[Vector2i] = _crew_slots(src, plan)
 	var cell: Vector2i = slots[n % slots.size()] if not slots.is_empty() else ShipLayout.rect(src).position
 	var feet: Vector2 = (origin + Iso.cell_center(cell, tile)).floor() + Vector2(0.0, float(Iso.half_h(tile)) * 0.3).floor()
 	spr.go_to(feet)
 	var task: String = str(md.get("task", "idle"))
-	if ISO_WORK_TASKS.has(task) and str(md.get("target", room_id)) == room_id:
+	if not alive:
+		# ISO-3b: the fallen pose stays on the deck (lying toward the side's resting direction).
+		spr.dir8 = ISO_CREW_REST_ENEMY if side == "enemy" else ISO_CREW_REST_PLAYER
+		spr.anim = "dead"
+	elif ISO_WORK_TASKS.has(task) and str(md.get("target", room_id)) == room_id:
 		# Face the machine in the room's back corner.
 		var mc: Vector2 = Vector2(ShipLayout.rect(src).position) + Vector2(0.5, 0.5)
 		spr.dir8 = IsoShipPainter.dir8(mc - (Vector2(cell) + Vector2(0.5, 0.5)))
