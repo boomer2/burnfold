@@ -26,6 +26,17 @@ var iso: bool = true:
 		_teardown()
 		if battle != null and is_inside_tree():
 			sync_size()
+## ISO-6: hull palette of the iso deck ("foe" = the boarded ship, "own"); `--cqb-hull=own`.
+var hull: String = IsoCqbPainter.HULL_FOE:
+	set(v):
+		if v == hull:
+			return
+		hull = v
+		if _iso_board != null:
+			_iso_board.hull = v
+			if battle != null:
+				_iso_board.build(battle)
+				_sync_iso()
 ## World-space cursor / path from A-04, parented under `_world`.
 var cell_cursor: CqbCellCursor
 var path_preview: CqbPathPreview
@@ -57,6 +68,9 @@ func _ready() -> void:
 		use_placeholder = true
 	if _has_arg("--topdown"):
 		iso = false
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with("--cqb-hull="):
+			hull = a.substr("--cqb-hull=".length())
 	set_process(true)
 
 
@@ -125,6 +139,7 @@ func _ensure_iso() -> void:
 		return
 	_iso_board = CqbIsoBoard.new()
 	_iso_board.font = font
+	_iso_board.hull = hull
 	add_child(_iso_board)
 
 
@@ -136,11 +151,16 @@ func _sync_iso() -> void:
 	_apply_iso_camera()
 
 
-func _apply_iso_camera() -> void:
+## ISO-6: the camera eases toward its target (`delta` > 0 from _process); other callers keep
+## the current position, and settle() snaps.
+func _apply_iso_camera(delta: float = -1.0) -> void:
 	if _iso_board == null:
 		return
-	var view: Vector2 = size if size.x > 1.0 else Vector2(InGameArt.VIEW)
-	_iso_board.position = _iso_board.camera_offset(_iso_board.focus_point(), view)
+	_iso_board.position = _iso_board.update_camera(iso_view(), delta)
+
+
+func iso_view() -> Vector2:
+	return size if size.x > 1.0 else Vector2(InGameArt.VIEW)
 
 
 ## Free whichever world is built so the other renderer can start clean.
@@ -174,7 +194,7 @@ func _teardown() -> void:
 func settle() -> void:
 	if is_iso() and _iso_board != null:
 		_iso_board.settle()
-		_apply_iso_camera()
+		_iso_board.position = _iso_board.snap_camera(iso_view()).round()
 
 
 ## Screen-relative cursor step: iso remaps arrow / stick directions, top-down keeps them.
@@ -272,7 +292,7 @@ signal cell_clicked(cell: Vector2i)
 func _process(delta: float) -> void:
 	if is_iso():
 		if battle != null:
-			_apply_iso_camera()
+			_apply_iso_camera(delta)
 		return
 	if use_placeholder or battle == null or _world == null:
 		return

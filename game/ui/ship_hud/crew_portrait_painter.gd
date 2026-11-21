@@ -37,6 +37,13 @@ const SUIT_E_HI: Color = Color8(130, 120, 108)
 const AMBER: Color = Color8(240, 150, 36)
 const AMBER_HI: Color = Color8(255, 210, 90)
 const VISOR_E: Color = Color8(40, 28, 18)
+## ISO-6: Turgan boarders (option A) in the CQB HUD: grey-green hardsuit, hazard-yellow pads,
+## tusks showing under the visor's chin guard.
+const SUIT_T: Color = Color8(120, 132, 106)
+const SUIT_T_LO: Color = Color8(84, 94, 74)
+const SUIT_T_HI: Color = Color8(156, 168, 138)
+const HAZARD_T: Color = Color8(226, 178, 44)
+const TUSK: Color = Color8(236, 226, 196)
 
 static var _cache: Dictionary = {}
 
@@ -70,7 +77,7 @@ static func portrait(look: String, is_enemy: bool, variant: int = 0, dead: bool 
 	mask.resize(SIZE * SIZE)
 	mask.fill(false)
 	if is_enemy:
-		_paint_enemy(img, mask, variant)
+		_paint_enemy(img, mask, variant, look == "turgan")
 	else:
 		_paint_player(img, mask, look, variant)
 	_outline(img, mask)
@@ -244,8 +251,11 @@ static func _paint_face(img: Image, mask: Array[bool], lk: Dictionary, cx: float
 			_px(img, mask, exr + 2, ey + 2, Color8(214, 160, 140))
 
 
-static func _paint_enemy(img: Image, mask: Array[bool], variant: int) -> void:
-	_paint_shoulders(img, mask, SUIT_E, SUIT_E_LO, SUIT_E_HI, AMBER)
+static func _paint_enemy(img: Image, mask: Array[bool], variant: int, turgan: bool = false) -> void:
+	var suit: Color = SUIT_T if turgan else SUIT_E
+	var suit_lo: Color = SUIT_T_LO if turgan else SUIT_E_LO
+	var suit_hi: Color = SUIT_T_HI if turgan else SUIT_E_HI
+	_paint_shoulders(img, mask, suit, suit_lo, suit_hi, HAZARD_T if turgan else AMBER)
 	for y: int in range(16, 21):
 		for x: int in range(4, 20):
 			if _ell(x, y, 12.0, 18.6, 7.0, 2.2) <= 1.0:
@@ -256,7 +266,7 @@ static func _paint_enemy(img: Image, mask: Array[bool], variant: int) -> void:
 		for x2: int in SIZE:
 			if _ell(x2, y2, hcx, hcy, 8.8, 9.0) > 1.0:
 				continue
-			_px(img, mask, x2, y2, _tone(x2, y2, hcx, hcy, 8.8, 9.0, SUIT_E, SUIT_E_LO, SUIT_E_HI))
+			_px(img, mask, x2, y2, _tone(x2, y2, hcx, hcy, 8.8, 9.0, suit, suit_lo, suit_hi))
 	# Closed visor plate.
 	for y3: int in range(7, 18):
 		for x3: int in SIZE:
@@ -280,6 +290,13 @@ static func _paint_enemy(img: Image, mask: Array[bool], variant: int) -> void:
 	# Breather grille.
 	for x6: int in [10, 12, 14]:
 		_px(img, mask, x6, 15, Color8(84, 74, 62))
+	if turgan:
+		# Hazard stripe across the brow and two tusks curling up past the chin guard.
+		for x7: int in range(6, 18):
+			if _ell(x7, 5, hcx, hcy, 8.8, 9.0) <= 1.0:
+				_px(img, mask, x7, 5, HAZARD_T if (x7 / 2) % 2 == 0 else Color8(40, 36, 30))
+		for t: Vector2i in [Vector2i(7, 17), Vector2i(7, 16), Vector2i(6, 15), Vector2i(16, 17), Vector2i(16, 16), Vector2i(17, 15)]:
+			_px(img, mask, t.x, t.y, TUSK)
 
 
 static func _outline(img: Image, mask: Array[bool]) -> void:

@@ -1,12 +1,14 @@
 extends Control
 ## CQB play screen (M1-09 / A-09). 640×360: iso board (ISO-5; `--topdown` keeps the stacked 32px
-## map), A-04 HUD, path and AP preview.
+## map), path and AP preview; ISO-6 HUD on the iso board (CqbIsoHud), A-04 HUD otherwise.
 ## Calls only CqbBattle.apply / previews and CqbAi (T1). Keyboard, mouse and gamepad share one input map.
 ## Command-line (after "--"), same pattern as the boot screen:
 ##   --seed=N  --locale=ko  --screenshot=/abs/path.png  --screenshot-scale=N  --screenshot-window
 ##   --contract=capture_only|dead_or_alive|kill_only   --cqb-demo  (open a door before a screenshot)
 ##   --topdown (A-09 top-down map)  --placeholder (16px fallback)
 ##   --cqb-preview (ISO-5 preview squad)  --cqb-cursor=X,Y|enemy
+##   --cqb-hull=own|foe (ISO-6 deck palette)  --cqb-fx=hit|miss (ISO-6 frozen shot effect)
+##   --cqb-preview=poses (ISO-6: surrendered / restrained / reloading poses)
 
 const MAP_ID: String = "m1_three_rooms"
 const ACTIONS: Array[String] = [
@@ -43,6 +45,8 @@ var cursor: Vector2i = Vector2i.ZERO
 var mode: String = MODE_CURSOR
 var seen_cells: Dictionary = {}
 var log_lines: Array[String] = []
+## ISO-6: kind of each log line (move / hit / miss / aid / turn / info) for the log glyphs.
+var log_kinds: Array[String] = []
 var menu_index: int = 0
 var paused: bool = false
 var last_shot_preview: Dictionary = {}
@@ -79,6 +83,7 @@ var _log_panel: CqbLogPanel
 var _end_hud_btn: CqbHudButton
 var _next_hud_btn: CqbHudButton
 var _art_laid_out: bool = false
+var _iso_hud: CqbIsoHud
 
 
 func _ready() -> void:
@@ -104,11 +109,15 @@ func _ready() -> void:
 				start_battle(data.registry, MAP_ID, seed_value, PREVIEW_SQUAD, {"contract": contract, "enemies": PREVIEW_ENEMIES})
 				if _arg("--cqb-preview=") == "cutaway":
 					_preview_cutaway()
+				elif _arg("--cqb-preview=") == "poses":
+					_preview_poses()
 			else:
 				start_battle(data.registry, MAP_ID, seed_value, CqbPlay.default_squad(), {"contract": contract})
 			if _has_arg("--cqb-demo"):
 				_run_demo()
 			_apply_cursor_arg(_arg("--cqb-cursor="))
+			if _arg("--cqb-fx=") != "":
+				_preview_fx(_arg("--cqb-fx=") == "hit")
 	var l10n: Node = get_node_or_null("/root/L10n")
 	if l10n != null:
 		l10n.locale_changed.connect(func(_l: String) -> void: refresh())
@@ -130,6 +139,7 @@ func start_battle(reg: DataRegistry, map_id: String, seed_value: int, squad: Arr
 		push_error("CqbScreen: could not start battle")
 		return
 	log_lines.clear()
+	log_kinds.clear()
 	seen_cells.clear()
 	mode = MODE_CURSOR
 	paused = false
@@ -487,15 +497,15 @@ func _log_result(unit_id: String, action: Dictionary, res: Dictionary) -> void:
 		return
 	match str(action.get("kind", "")):
 		CqbAction.MOVE:
-			_append_log(Localization.format(tr("CQB_LOG_MOVE"), {"name": who}))
+			_append_log(Localization.format(tr("CQB_LOG_MOVE"), {"name": who}), "move")
 		CqbAction.SHOOT:
 			var t: CqbUnit = battle.unit(str(action.get("target", "")))
 			var tname: String = unit_name(t) if t != null else str(action.get("target", ""))
 			if res.get("hit", false):
 				_append_log(Localization.format(tr("CQB_LOG_SHOT_HIT"), {
-					"name": who, "target": tname, "damage": int(res.get("damage", 0))}))
+					"name": who, "target": tname, "damage": int(res.get("damage", 0))}), "hit")
 			else:
-				_append_log(Localization.format(tr("CQB_LOG_SHOT_MISS"), {"name": who, "target": tname}))
+				_append_log(Localization.format(tr("CQB_LOG_SHOT_MISS"), {"name": who, "target": tname}), "miss")
 		CqbAction.RELOAD:
 			_append_log(Localization.format(tr("CQB_LOG_RELOAD"), {"name": who}))
 		CqbAction.DOOR:
@@ -503,19 +513,22 @@ func _log_result(unit_id: String, action: Dictionary, res: Dictionary) -> void:
 		CqbAction.RESTRAIN:
 			_append_log(Localization.format(tr("CQB_LOG_RESTRAIN"), {"name": who}))
 		CqbAction.FIRST_AID:
-			_append_log(Localization.format(tr("CQB_LOG_FIRST_AID"), {"name": who}))
+			_append_log(Localization.format(tr("CQB_LOG_FIRST_AID"), {"name": who}), "aid")
 		CqbAction.END_TURN:
-			_append_log(tr("CQB_LOG_END_TURN"))
+			_append_log(tr("CQB_LOG_END_TURN"), "turn")
 		CqbAction.EXTRACT:
 			_append_log(Localization.format(tr("CQB_LOG_EXTRACT"), {"name": who}))
 	if battle.over:
 		_append_log(tr("CQB_OUTCOME_" + battle.result.to_upper()))
 
 
-func _append_log(line: String) -> void:
+func _append_log(line: String, kind: String = "info") -> void:
 	log_lines.append(line)
+	log_kinds.append(kind)
 	while log_lines.size() > 8:
 		log_lines.pop_front()
+	while log_kinds.size() > log_lines.size():
+		log_kinds.pop_front()
 
 
 func _select_next(step: int) -> void:
@@ -654,6 +667,36 @@ func _preview_cutaway() -> void:
 
 
 ## ISO-5 previews: `--cqb-cursor=X,Y` or `--cqb-cursor=enemy` (first seen hostile). Visual only.
+## ISO-6 previews: a hostile who gave up, one in restraints, and a crew member mid-reload.
+func _preview_poses() -> void:
+	var thug: CqbUnit = battle.unit("syndicate_thug_0")
+	if thug != null:
+		thug.surrendered = true
+	var tg: CqbUnit = battle.unit("turgan_bruiser_0")
+	if tg != null:
+		tg.surrendered = true
+		tg.restrained = true
+	_reveal()
+	refresh()
+	var gun: CqbUnit = battle.unit("gun")
+	if gun != null and _map.has_method("iso_board") and _map.iso_board() != null:
+		_map.iso_board().play_action("gun", {"kind": CqbAction.RELOAD}, {"ok": true}, [] as Array[Vector2i])
+		_map.iso_board().set_reload_hold("gun")
+
+
+## ISO-6 previews: a frozen shot from the captain at the first hostile (hit or miss).
+func _preview_fx(hit: bool) -> void:
+	var cap: CqbUnit = battle.unit("cap")
+	var foe: CqbUnit = null
+	for u: CqbUnit in battle.units:
+		if u.side == CqbUnit.Side.ENEMY and not u.dead:
+			foe = u
+			break
+	if cap == null or foe == null or not _map.has_method("iso_board") or _map.iso_board() == null:
+		return
+	_map.iso_board().preview_shot_fx(cap.cell, foe.cell, hit)
+
+
 func _apply_cursor_arg(v: String) -> void:
 	if v == "" or battle == null:
 		return
@@ -804,6 +847,10 @@ func _build_a04_hud() -> void:
 	_end_hud_btn.position = Vector2(500, 170)
 	_end_hud_btn.pressed.connect(func() -> void: handle_action("cqb_end_turn"))
 	_hud.add_child(_end_hud_btn)
+	_iso_hud = CqbIsoHud.new()
+	_iso_hud.screen = self
+	_iso_hud.visible = false
+	_hud.add_child(_iso_hud)
 
 
 func _refresh_a04_hud() -> void:
@@ -841,6 +888,60 @@ func _refresh_a04_hud() -> void:
 		_log_panel.clear()
 		for line: String in log_lines:
 			_log_panel.add_line(line, "info")
+	_apply_hud_mode()
+
+
+## ISO-6: the iso board gets the iso HUD; top-down and the placeholder keep the A-04 HUD.
+func _apply_hud_mode() -> void:
+	if _iso_hud == null:
+		return
+	var iso_on: bool = uses_iso_hud()
+	for w: CanvasItem in [_top_bar, _unit_panel, _action_bar, _log_panel, _next_hud_btn, _end_hud_btn]:
+		if w != null:
+			w.visible = not iso_on
+	if iso_on and _tooltip != null:
+		_tooltip.visible = false
+	_iso_hud.visible = iso_on
+	if iso_on:
+		_iso_hud.queue_redraw()
+
+
+func uses_iso_hud() -> bool:
+	return _map != null and _map.has_method("is_iso") and _map.is_iso()
+
+
+func iso_hud() -> CqbIsoHud:
+	return _iso_hud
+
+
+## A cell's centre in screen space (the map control fills the screen at the origin).
+func cell_anchor(c: Vector2i) -> Vector2:
+	if _map.has_method("cell_to_view"):
+		return _map.position + _map.cell_to_view(c)
+	return _map.position + InGameArt.cell_center(c)
+
+
+## ISO-6 HUD clicks: the same paths the keys use.
+func hud_command(h: String) -> void:
+	if battle == null:
+		return
+	if h.begins_with("action:"):
+		var items: Array[Dictionary] = _menu_items()
+		var i: int = h.substr(7).to_int()
+		if i >= 0 and i < items.size() and not paused and not battle.over:
+			mode = MODE_MENU
+			menu_index = i
+			_confirm()
+	elif h.begins_with("unit:"):
+		var u: CqbUnit = battle.unit(h.substr(5))
+		if u != null and not u.dead:
+			_select(u.id)
+	elif h.begins_with("stance:"):
+		handle_action("cqb_stance_" + h.substr(7))
+	elif h == "next":
+		handle_action("cqb_next_unit")
+	elif h == "end":
+		handle_action("cqb_end_turn")
 
 
 func _a04_action_items() -> Array[Dictionary]:

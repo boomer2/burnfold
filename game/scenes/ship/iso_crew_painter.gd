@@ -10,7 +10,10 @@ extends RefCounted
 ## lines where overlapping parts jump in depth. All art is original (Burnfold navy hardsuits).
 
 const DIRS: int = 8
-const ANIMS: Dictionary = {"idle": 2, "walk": 4, "work": 2, "dead": 1}
+const ANIMS: Dictionary = {"idle": 2, "walk": 4, "work": 2, "dead": 1, "reload": 2, "kneel": 1, "bound": 1}
+## ISO-6 CQB poses: "reload" (carbine up, off hand at the magazine), "kneel" (surrendered: on one
+## knee, hands up, carbine on the deck) and "bound" (restrained: on one knee, hands behind).
+const KNEEL_DROP: float = 5.0
 const INK: Color = Color8(14, 16, 22)
 const SHADOW: Color = Color(0.0, 0.0, 0.0, 0.32)
 ## Model height in model units at tw 28 (helmet top); one unit is one screen pixel at tw 28.
@@ -118,9 +121,27 @@ static func _parts(anim: String, f: int, is_enemy: bool) -> Array:
 		bob = 0.8 if f % 2 == 1 else 0.0
 	elif anim == "idle":
 		bob = 0.7 if f == 1 else 0.0
+	var kneel: bool = anim == "kneel" or anim == "bound"
+	if kneel:
+		bob = KNEEL_DROP
 	var up: Vector3 = Vector3(0, 0, -bob)
 	# Boots and short thick legs.
 	for s: int in [-1, 1]:
+		if kneel:
+			var hip: Vector3 = Vector3(0, 3.0 * s, 5.0)
+			if s < 0:
+				# Knee down on the deck, shin back, boot toes behind.
+				var knee: Vector3 = Vector3(3.2, 3.0 * s, 1.8)
+				p.append(["c", hip, knee, 2.3, "limb", 1])
+				p.append(["c", knee, Vector3(-3.0, 3.0 * s, 1.5), 2.1, "limb", 1])
+				p.append(["e", Vector3(-4.4, 3.0 * s, 1.6), Vector3(2.2, 2.1, 1.6), 0.0, "boot", 1])
+			else:
+				# Knee up, shin down to a flat boot in front.
+				var knee2: Vector3 = Vector3(4.4, 3.0 * s, 6.2)
+				p.append(["c", hip, knee2, 2.3, "limb", 2])
+				p.append(["c", knee2, Vector3(4.4, 3.0 * s, 2.4), 2.1, "limb", 2])
+				p.append(["e", Vector3(5.2, 3.0 * s, 1.8), Vector3(3.2, 2.2, 1.8), 0.0, "boot", 2])
+			continue
 		var st: float = swing * float(s) * 2.6
 		var lift: float = 1.2 if (anim == "walk" and ((f == 1 and s < 0) or (f == 3 and s > 0))) else 0.0
 		p.append(["e", Vector3(st + 1.0, 3.0 * s, 1.8 + lift), Vector3(3.4, 2.3, 1.9), 0.0, "boot", 1 + (s + 1) / 2])
@@ -139,6 +160,18 @@ static func _parts(anim: String, f: int, is_enemy: bool) -> Array:
 		if anim == "work":
 			var reach: float = 1.0 if f == 1 else 0.0
 			hand = Vector3(6.2 + reach, 2.6 * s2, 14.0 - reach)
+		elif anim == "kneel":
+			# Hands up beside the helmet.
+			hand = Vector3(1.4, 6.6 * s2, 27.0) + up
+		elif anim == "bound":
+			# Hands together behind the back.
+			hand = Vector3(-5.0, 1.4 * s2, 11.5) + up
+		elif anim == "reload":
+			# Gun hand on the grip; the off hand brings the magazine up to the well.
+			if s2 < 0:
+				hand = Vector3(3.6, -1.6, 13.4) + up
+			else:
+				hand = Vector3(4.8, 2.4, 9.8) if f == 0 else Vector3(4.6, 1.0, 12.2)
 		elif anim == "walk":
 			hand = Vector3(-swing * float(s2) * 2.4 + 1.0, 6.4 * s2, 11.5) + up
 		else:
@@ -154,6 +187,16 @@ static func _parts(anim: String, f: int, is_enemy: bool) -> Array:
 		# Repair tool (cutter): body in the hands, bright tip forward; the tip flickers.
 		p.append(["c", Vector3(5.4, 0, 13.6), Vector3(9.0, 0, 13.0), 1.2, "gun", 8])
 		p.append(["e", Vector3(9.8, 0, 12.9), Vector3(1.0 + 0.4 * float(f), 1.0, 1.0), 0.0, "tool", 8])
+	elif anim == "kneel":
+		# Carbine dropped on the deck in front.
+		p.append(["c", Vector3(8.6, -3.6, 1.0), Vector3(10.4, 3.6, 1.0), 1.05, "gun", 8])
+	elif anim == "bound":
+		pass
+	elif anim == "reload":
+		# Carbine tilted muzzle-up; the magazine (a dark block) rides in the off hand.
+		p.append(["c", Vector3(2.6, -2.6, 12.0) + up, Vector3(5.2, 1.2, 20.0) + up, 1.05, "gun", 8])
+		var mh: Vector3 = Vector3(4.8, 2.4, 9.8) if f == 0 else Vector3(4.6, 1.0, 12.2)
+		p.append(["e", mh + Vector3(0.4, -0.2, 1.6), Vector3(0.9, 0.9, 1.9), 0.0, "plate", 8])
 	elif anim != "dead":
 		# Carbine across the chest, muzzle forward-left.
 		p.append(["c", Vector3(2.8, -3.4, 12.6) + up, Vector3(6.6, 3.8, 15.6) + up, 1.05, "gun", 8])

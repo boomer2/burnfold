@@ -4,6 +4,9 @@ extends Node2D
 ## the node (camera). Layers: painted floor -> ground overlay (fog masks, move range, path,
 ## cover pips, rings, cursor) -> one y-sorted layer with wall / door / cover pieces and the
 ## crew (IsoCrewSprite, the ISO-3b model) -> top overlay (line of fire, tracers, markers).
+## ISO-6: the deck takes the boarded hull's palette, path / rings / cursor parts hidden behind a
+## piece are redrawn dotted on top, shots show a hit burst or a miss ricochet, surrendered and
+## restrained crew kneel, reloads have their own pose, and the camera eases to its target.
 ## Visual only: reads the battle, never changes it.
 
 const FADE_ALPHA: float = 0.4
@@ -14,11 +17,19 @@ const FOG_SEEN: Color = Color(0.0, 0.0, 0.0, 0.45)
 const SHIELD_FULL: Color = Color8(214, 222, 230)
 const TURGAN_TW_BONUS: int = 4
 const TRACER_SEC: float = 0.16
-## HUD bands the camera keeps the map clear of (top bar, bottom panels).
+## ISO-6: the whole shot effect (tracer, then the impact burst or the ricochet).
+const SHOT_FX_SEC: float = 0.36
+## HUD bands the camera keeps the map clear of (top bar, bottom panels, ISO-6 right column).
 const CAM_TOP: float = 22.0
-const CAM_BOTTOM: float = 80.0
+const CAM_BOTTOM: float = 92.0
+const CAM_RIGHT: float = 152.0
+## ISO-6: camera easing rate (1/s); the board glides when the seen area grows or focus moves.
+const CAM_RATE: float = 7.0
+const RELOAD_SEC: float = 0.6
 
 var tw: int = IsoCqbPainter.TW
+## ISO-6: whose hull this deck is (IsoCqbPainter.HULL_FOE / HULL_OWN). Rebuild after changing.
+var hull: String = IsoCqbPainter.HULL_FOE
 var battle: CqbBattle
 var seen: Dictionary = {}
 var visible_now: Dictionary = {}
@@ -42,6 +53,8 @@ var _effects: Array[Dictionary] = []
 var _range: Dictionary = {}
 var _range_key: String = ""
 var _built: bool = false
+var _cam_pos: Vector2 = Vector2.ZERO
+var _cam_ready: bool = false
 
 
 class _Layer:
@@ -94,7 +107,7 @@ func build(b: CqbBattle) -> void:
 		_built = false
 		return
 	var g: CqbGrid = battle.grid
-	var fl: Dictionary = IsoCqbPainter.floor_image(g, tw)
+	var fl: Dictionary = IsoCqbPainter.floor_image(g, tw, hull)
 	ext = fl["extent"]
 	_floor.texture = ImageTexture.create_from_image(fl["image"])
 	_floor.position = ext.position
@@ -103,13 +116,14 @@ func build(b: CqbBattle) -> void:
 			var c: Vector2i = Vector2i(x, y)
 			match g.kind_at(c):
 				CqbGrid.Kind.WALL:
-					_add_piece(c, IsoCqbPainter.wall_image(g, c, tw), IsoCqbPainter.PIECE_WALL)
+					_add_piece(c, IsoCqbPainter.wall_image(g, c, tw, hull), IsoCqbPainter.PIECE_WALL)
 				CqbGrid.Kind.DOOR:
 					var open: bool = g.door_state(c) == CqbGrid.DoorState.OPEN
-					_add_piece(c, IsoCqbPainter.door_image(g, c, tw, open), IsoCqbPainter.PIECE_DOOR)
+					_add_piece(c, IsoCqbPainter.door_image(g, c, tw, open, hull), IsoCqbPainter.PIECE_DOOR)
 					_door_open[c] = open
 				CqbGrid.Kind.COVER:
-					_add_piece(c, IsoCqbPainter.cover_image(c, tw), IsoCqbPainter.PIECE_COVER)
+					var room: String = IsoCqbPainter.room_near(g, c)
+					_add_piece(c, IsoCqbPainter.cover_image(c, tw, room, hull), IsoCqbPainter.PIECE_COVER)
 				_:
 					pass
 	_built = true
@@ -120,6 +134,7 @@ func _add_piece(c: Vector2i, art: Dictionary, kind: String) -> Sprite2D:
 	spr.centered = false
 	spr.texture = ImageTexture.create_from_image(art["image"])
 	spr.set_meta("used", Rect2((art["image"] as Image).get_used_rect()))
+	spr.set_meta("img", art["image"])
 	var anchor: Vector2 = Vector2(art["anchor"] as Vector2i)
 	var pos: Vector2 = Iso.cell_center(c, tw)
 	# Doors sort just behind a unit standing in the doorway.
@@ -177,12 +192,24 @@ func _sync_doors() -> void:
 			continue
 		var spr: Sprite2D = _pieces.get(c, null) as Sprite2D
 		if spr != null:
-			spr.texture = ImageTexture.create_from_image(IsoCqbPainter.door_image(g, c, tw, open)["image"])
+			var art: Dictionary = IsoCqbPainter.door_image(g, c, tw, open, hull)
+			spr.texture = ImageTexture.create_from_image(art["image"])
+			spr.set_meta("img", art["image"])
 		_door_open[c] = open
 
 
-func _is_down(u: CqbUnit) -> bool:
-	return u.downed or u.knocked_out or u.surrendered
+## Pose for a unit: down (lying), surrendered (kneel, hands up), restrained (kneel, hands
+## behind), reloading, or standing.
+func pose_for(u: CqbUnit) -> String:
+	if u.downed or u.knocked_out:
+		return "dead"
+	if u.restrained:
+		return "bound"
+	if u.surrendered:
+		return "kneel"
+	if _work_left.has(u.id):
+		return "reload"
+	return "idle"
 
 
 func _sync_units() -> void:
@@ -202,8 +229,7 @@ func _sync_units() -> void:
 			spr.go_to(dest)
 		_last_cell[u.id] = u.cell
 		spr.visible = bool(seen.get(u.cell, false))
-		var want: String = "dead" if _is_down(u) else ("work" if _work_left.has(u.id) else "idle")
-		spr.anim = want
+		spr.anim = pose_for(u)
 		if u.side != CqbUnit.Side.ENEMY:
 			spr.tag = crew_n
 			spr.tag_selected = u.id == selected_id
@@ -308,11 +334,14 @@ func _process(delta: float) -> void:
 	for id3: String in done:
 		_work_left.erase(id3)
 		var s3: IsoCrewSprite = _units.get(id3, null) as IsoCrewSprite
-		if s3 != null and s3.anim == "work":
+		if s3 != null and s3.anim == "reload":
 			s3.anim = "idle"
 	if not _effects.is_empty():
 		var keep: Array[Dictionary] = []
 		for e: Dictionary in _effects:
+			if bool(e.get("frozen", false)):
+				keep.append(e)
+				continue
 			e["t"] = float(e["t"]) - delta
 			if float(e["t"]) > 0.0:
 				keep.append(e)
@@ -356,10 +385,9 @@ func play_action(unit_id: String, action: Dictionary, res: Dictionary, prev_path
 			if t != null:
 				if t.cell != u.cell:
 					spr.dir8 = IsoShipPainter.dir8(Vector2(t.cell - u.cell))
-				_effects.append({"kind": "tracer", "t": TRACER_SEC,
-						"from": chest(u.cell), "to": chest(t.cell), "hit": bool(res.get("hit", true))})
+				_effects.append(shot_fx(u.cell, t.cell, bool(res.get("hit", false)), battle.turn * 31 + u.ammo))
 		CqbAction.RELOAD:
-			_work_left[unit_id] = 0.6
+			_work_left[unit_id] = RELOAD_SEC
 		_:
 			pass
 	spr.refresh()
@@ -434,20 +462,48 @@ static func key_step(from: Vector2i, d: Vector2i) -> Vector2i:
 	return second if odd else first
 
 
-## Camera: board offset that keeps `focus` (board px) in view, clamped to the board plus the
-## HUD bands; boards smaller than the view are centred.
+## Camera: board offset that keeps `focus` (board px) in view inside the free area (the view
+## minus the HUD bands), clamped to the seen bounds; a seen area smaller than the free area is
+## centred in it.
 func camera_offset(focus: Vector2, view: Vector2) -> Vector2:
-	var b: Rect2 = seen_bounds()
-	var lo: Vector2 = b.position - Vector2(8.0, CAM_TOP)
-	var hi: Vector2 = b.end + Vector2(8.0, CAM_BOTTOM)
+	var b: Rect2 = seen_bounds().grow(8.0)
+	var free: Rect2 = free_rect(view)
 	var cam: Vector2 = Vector2.ZERO
 	for axis: int in 2:
-		var span: float = hi[axis] - lo[axis]
-		if span <= view[axis]:
-			cam[axis] = lo[axis] - (view[axis] - span) * 0.5
+		if b.size[axis] <= free.size[axis]:
+			cam[axis] = b.get_center()[axis] - free.get_center()[axis]
 		else:
-			cam[axis] = clampf(focus[axis] - view[axis] * 0.5, lo[axis], hi[axis] - view[axis])
+			cam[axis] = clampf(focus[axis] - free.get_center()[axis], b.position[axis] - free.position[axis], b.end[axis] - free.end[axis])
 	return -cam.round()
+
+
+## Screen area the board may use (between the HUD bands).
+static func free_rect(view: Vector2) -> Rect2:
+	return Rect2(0.0, CAM_TOP, maxf(64.0, view.x - CAM_RIGHT), maxf(64.0, view.y - CAM_TOP - CAM_BOTTOM))
+
+
+## ISO-6: eased camera. `delta` > 0 moves toward the target; `delta` < 0 keeps the current
+## position (snaps only the first time). Returns the board position to use.
+func update_camera(view: Vector2, delta: float) -> Vector2:
+	var target: Vector2 = camera_offset(focus_point(), view)
+	if not _cam_ready:
+		_cam_pos = target
+		_cam_ready = true
+	elif delta > 0.0:
+		_cam_pos = _cam_pos.lerp(target, 1.0 - exp(-CAM_RATE * delta))
+		if _cam_pos.distance_to(target) < 0.5:
+			_cam_pos = target
+	return _cam_pos.round()
+
+
+func snap_camera(view: Vector2) -> Vector2:
+	_cam_pos = camera_offset(focus_point(), view)
+	_cam_ready = true
+	return _cam_pos
+
+
+func camera_settled(view: Vector2) -> bool:
+	return _cam_ready and _cam_pos.distance_to(camera_offset(focus_point(), view)) < 0.5
 
 
 ## Screen bounds of the cells seen so far (walls' full height included); the whole board
@@ -691,13 +747,18 @@ func _draw_top(ci: CanvasItem) -> void:
 		_poly(ci, PackedVector2Array([top + Vector2(0, -5), top + Vector2(5, 0), top + Vector2(0, 5), top + Vector2(-5, 0)]), CqbHudStyle.INK)
 		_poly(ci, pts, CqbHudStyle.AMBER)
 		ci.draw_rect(Rect2(top - Vector2(1, 1), Vector2(2, 2)), CqbHudStyle.INK)
+	_draw_hidden(ci)
+	# ISO-6: restrained hostiles carry a cuffs glyph over the helmet (the kneel alone does not
+	# say who is already in restraints).
+	for v: CqbUnit in battle.units:
+		if v.dead or not v.restrained or not bool(seen.get(v.cell, false)):
+			continue
+		var vs: IsoCrewSprite = _units.get(v.id, null) as IsoCrewSprite
+		if vs != null:
+			draw_cuffs(ci, vs.position - Vector2(0, float(IsoCrewPainter.body_h(vs.tw)) * 0.84 + 9.0))
 	for e: Dictionary in _effects:
 		if str(e["kind"]) == "tracer":
-			var a: Vector2 = e["from"]
-			var b: Vector2 = e["to"]
-			pix_line(ci, a, b, Color(1.0, 0.92, 0.6, 0.9))
-			ci.draw_rect(Rect2(a - Vector2(2, 2), Vector2(4, 4)), Color(1.0, 0.85, 0.4))
-			ci.draw_rect(Rect2(a - Vector2(1, 3), Vector2(2, 6)), Color(1.0, 0.95, 0.75))
+			draw_shot_fx(ci, e)
 
 
 ## Line of fire from the selected crew to a visible hostile under the cursor: dashed, coloured by
@@ -744,3 +805,188 @@ func _draw_line_of_fire(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(b - Vector2(2, 2), Vector2(5, 5)), col, false, 1.0)
 	if bool(lof["cover"]):
 		_shield(ci, b + Vector2(-9, -8), false)
+
+
+# ------------------------------------------------------------- ISO-6 fx ----
+
+## A shot effect: the tracer runs to the target's chest on a hit, or past it with a sideways
+## kick on a miss; `seed` picks the miss side. Duration SHOT_FX_SEC.
+func shot_fx(from_cell: Vector2i, to_cell: Vector2i, hit: bool, seed: int = 0) -> Dictionary:
+	var a: Vector2 = chest(from_cell) + Vector2(0, 2)
+	var t: Vector2 = chest(to_cell)
+	var end: Vector2 = t
+	var dir: Vector2 = (t - a).normalized() if t != a else Vector2.RIGHT
+	if not hit:
+		var side: float = 1.0 if posmod(seed, 2) == 0 else -1.0
+		end = t + dir * 16.0 + Vector2(-dir.y, dir.x) * side * 8.0
+	return {"kind": "tracer", "t": SHOT_FX_SEC, "dur": SHOT_FX_SEC, "from": a, "to": end,
+			"target": t, "hit": hit, "dir": dir}
+
+
+## Screenshots: a frozen shot effect (never expires) from one cell to another.
+func preview_shot_fx(from_cell: Vector2i, to_cell: Vector2i, hit: bool, phase: float = 0.45) -> void:
+	var e: Dictionary = shot_fx(from_cell, to_cell, hit, 1)
+	e["dur"] = SHOT_FX_SEC
+	e["t"] = SHOT_FX_SEC * (1.0 - phase)
+	e["frozen"] = true
+	_effects.append(e)
+	_top.queue_redraw()
+
+
+## Draw one shot effect by phase (0 = fired): tracer + muzzle flash first, then a hit burst
+## (orange-white star and sparks) or a miss ricochet (grey puff and a white skip off the deck).
+static func draw_shot_fx(ci: CanvasItem, e: Dictionary) -> void:
+	var dur: float = float(e.get("dur", SHOT_FX_SEC))
+	var ph: float = clampf(1.0 - float(e["t"]) / maxf(0.01, dur), 0.0, 1.0)
+	var a: Vector2 = (e["from"] as Vector2).round()
+	var b: Vector2 = (e["to"] as Vector2).round()
+	var hit: bool = bool(e.get("hit", false))
+	if ph < 0.55:
+		var head: float = clampf(ph / 0.3, 0.0, 1.0)
+		var tail: float = clampf((ph - 0.2) / 0.35, 0.0, 1.0)
+		var p0: Vector2 = a.lerp(b, tail)
+		var p1: Vector2 = a.lerp(b, head)
+		pix_line(ci, p0 + Vector2(0, 1), p1 + Vector2(0, 1), Color(0.55, 0.3, 0.1, 0.6))
+		pix_line(ci, p0, p1, Color(1.0, 0.9, 0.55, 0.95))
+		ci.draw_rect(Rect2(p1 - Vector2(1, 1), Vector2(2, 2)), Color(1.0, 1.0, 0.85))
+	if ph < 0.25:
+		ci.draw_rect(Rect2(a - Vector2(2, 2), Vector2(5, 5)), Color(1.0, 0.8, 0.35))
+		ci.draw_rect(Rect2(a - Vector2(1, 4), Vector2(3, 9)), Color(1.0, 0.95, 0.75))
+		ci.draw_rect(Rect2(a - Vector2(4, 1), Vector2(9, 3)), Color(1.0, 0.95, 0.75))
+	if ph < 0.25:
+		return
+	var k: float = clampf((ph - 0.25) / 0.75, 0.0, 1.0)
+	if hit:
+		# Burst: a white core, an orange star that grows, and four sparks flying out.
+		var r: float = 2.0 + 4.0 * k
+		var col: Color = Color(1.0, 0.62, 0.2, 1.0 - k * 0.6)
+		for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			pix_line(ci, b, b + d * r, col)
+		for d2: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			pix_line(ci, b, b + d2 * r * 0.6, col.lightened(0.2))
+		if k < 0.5:
+			ci.draw_rect(Rect2(b - Vector2(2, 2), Vector2(5, 5)), Color(1.0, 1.0, 0.9))
+		for i: int in 4:
+			var ang: float = -PI * 0.15 - float(i) * PI * 0.23
+			var sp: Vector2 = b + Vector2(cos(ang), sin(ang)) * (4.0 + 9.0 * k) + Vector2(0, 6.0 * k * k)
+			ci.draw_rect(Rect2(sp.round(), Vector2(2, 1)), Color(1.0, 0.75, 0.3, 1.0 - k))
+	else:
+		# Miss: a grey puff where the round struck, and a short white skip.
+		var pr: float = 2.0 + 3.0 * k
+		var puff: Color = Color(0.72, 0.74, 0.76, 0.85 - 0.6 * k)
+		ci.draw_rect(Rect2(b - Vector2(pr, pr * 0.6), Vector2(pr * 2.0, pr * 1.2)), puff)
+		ci.draw_rect(Rect2(b - Vector2(pr * 0.5, pr * 1.1), Vector2(pr, pr * 0.6)), puff.lightened(0.15))
+		var dir: Vector2 = e.get("dir", Vector2.RIGHT)
+		var skip: Vector2 = Vector2(dir.x, -absf(dir.y) - 0.6).normalized()
+		pix_line(ci, b, b + skip * (5.0 + 6.0 * k), Color(1.0, 1.0, 1.0, 1.0 - k))
+
+
+## ISO-6: is board point `p` (on the deck of a cell whose sort y is `ground_y`) hidden by an
+## opaque pixel of a wall / door / cover piece standing in front of it?
+func occluded(p: Vector2, ground_y: float) -> bool:
+	for k: Variant in _pieces.keys():
+		var spr: Sprite2D = _pieces[k] as Sprite2D
+		if not spr.visible or spr.position.y <= ground_y + 0.5:
+			continue
+		var img: Image = spr.get_meta("img", null) as Image
+		if img == null:
+			continue
+		var local: Vector2 = p - (spr.position + spr.offset)
+		var li: Vector2i = Vector2i(floori(local.x), floori(local.y))
+		if li.x < 0 or li.y < 0 or li.x >= img.get_width() or li.y >= img.get_height():
+			continue
+		if img.get_pixelv(li).a > 0.5:
+			return true
+	return false
+
+
+## Dotted redraw (top layer) of the path, the crew / hostile rings and the cursor where a piece
+## in front hides them: every other pixel, so the piece still reads.
+func _draw_hidden(ci: CanvasItem) -> void:
+	if battle == null:
+		return
+	var u: CqbUnit = battle.unit(selected_id) if selected_id != "" else null
+	if u != null and not path.is_empty():
+		var budget: int = u.ap * battle.cells_per_ap(u) + u.move_left
+		var prev: Vector2 = Iso.cell_center(u.cell, tw)
+		var prev_y: float = prev.y
+		for i: int in path.size():
+			var p: Vector2 = Iso.cell_center(path[i], tw)
+			var col: Color = CqbHudStyle.CYAN if i < budget else CqbHudStyle.RED
+			_dotted(ci, prev, p, col, minf(prev_y, p.y))
+			prev = p
+			prev_y = p.y
+	for v: CqbUnit in battle.units:
+		if v.dead or not bool(seen.get(v.cell, false)):
+			continue
+		var col2: Color = CqbHudStyle.CYAN
+		if v.side == CqbUnit.Side.ENEMY:
+			col2 = CqbHudStyle.RED if v.target else CqbHudStyle.AMBER
+		elif v.id != selected_id:
+			continue
+		var ring: PackedVector2Array = IsoCqbPainter.diamond(v.cell, tw, 0.12)
+		var gy: float = Iso.cell_center(v.cell, tw).y
+		for j: int in 4:
+			_dotted(ci, ring[j], ring[(j + 1) % 4], col2, gy)
+	if battle.grid.in_bounds(cursor):
+		var d: PackedVector2Array = IsoCqbPainter.diamond(cursor, tw)
+		var cy: float = Iso.cell_center(cursor, tw).y
+		var cc: Color = CqbHudStyle.HAZARD
+		match cursor_mode():
+			"attack":
+				cc = CqbHudStyle.RED
+			"interact":
+				cc = CqbHudStyle.CYAN
+		for m: int in 4:
+			_dotted(ci, d[m], d[(m + 1) % 4], cc, cy)
+
+
+func _dotted(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, ground_y: float) -> void:
+	var steps: int = maxi(1, int(maxf(absf(b.x - a.x), absf(b.y - a.y))))
+	for i: int in steps + 1:
+		var p: Vector2 = a.lerp(b, float(i) / float(steps))
+		var q: Vector2 = Vector2(floorf(p.x), floorf(p.y))
+		if int(q.x + q.y) % 2 != 0:
+			continue
+		if occluded(q + Vector2(0.5, 0.5), ground_y):
+			ci.draw_rect(Rect2(q - Vector2(0, -1), Vector2.ONE), CqbHudStyle.INK)
+			ci.draw_rect(Rect2(q, Vector2.ONE), col)
+
+
+## How many dotted pixels the hidden-overlay pass would draw for the current path (tests).
+func hidden_path_pixels() -> int:
+	var n: int = 0
+	var u: CqbUnit = battle.unit(selected_id) if battle != null and selected_id != "" else null
+	if u == null:
+		return 0
+	var prev: Vector2 = Iso.cell_center(u.cell, tw)
+	for c: Vector2i in path:
+		var p: Vector2 = Iso.cell_center(c, tw)
+		var steps: int = maxi(1, int(maxf(absf(p.x - prev.x), absf(p.y - prev.y))))
+		for i: int in steps + 1:
+			var q: Vector2 = prev.lerp(p, float(i) / float(steps)).floor()
+			if int(q.x + q.y) % 2 == 0 and occluded(q + Vector2(0.5, 0.5), minf(prev.y, p.y)):
+				n += 1
+		prev = p
+	return n
+
+
+## Screenshots: keep a unit in the reload pose.
+func set_reload_hold(id: String) -> void:
+	_work_left[id] = INF
+	if battle != null and _units.has(id):
+		var spr: IsoCrewSprite = _units[id] as IsoCrewSprite
+		spr.anim = "reload"
+		spr.refresh()
+
+
+## 11x6 cuffs glyph (two linked rings), cyan on an ink backing, centred on `at`.
+static func draw_cuffs(ci: CanvasItem, at: Vector2) -> void:
+	var o: Vector2 = (at - Vector2(5, 3)).round()
+	ci.draw_rect(Rect2(o - Vector2(1, 1), Vector2(13, 8)), CqbHudStyle.INK)
+	for cx: float in [0.0, 6.0]:
+		ci.draw_rect(Rect2(o + Vector2(cx + 1, 0), Vector2(3, 1)), CqbHudStyle.CYAN)
+		ci.draw_rect(Rect2(o + Vector2(cx + 1, 5), Vector2(3, 1)), CqbHudStyle.CYAN)
+		ci.draw_rect(Rect2(o + Vector2(cx, 1), Vector2(1, 4)), CqbHudStyle.CYAN)
+		ci.draw_rect(Rect2(o + Vector2(cx + 4, 1), Vector2(1, 4)), CqbHudStyle.CYAN)
+	ci.draw_rect(Rect2(o + Vector2(5, 2), Vector2(1, 2)), CqbHudStyle.CYAN.lightened(0.3))

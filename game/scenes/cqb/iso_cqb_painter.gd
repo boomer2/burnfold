@@ -4,6 +4,9 @@ extends RefCounted
 ## Floors (rooms, door sills, the exit hatch) are painted once into a board image. Walls, doors
 ## and cover are separate per-cell pieces so the screen can y-sort them with the units:
 ## outer back walls (the -x / -y boundary) stand full height, every other wall is a low cut sill.
+## ISO-6: low walls are thin rails on a dark footing that join their neighbours (and the door
+## posts) into one bulkhead line; back walls carry room fixtures; cover follows the room; the
+## deck takes the boarded ship's hull palette ("foe" by default, "own" for our ship).
 ## Visual only; nothing here feeds the simulation. Shapes and colours are Burnfold's own.
 
 const TW: int = 40
@@ -20,6 +23,15 @@ const ROOM_ZONE: Dictionary = {"airlock": "engineering", "crew_deck": "support",
 const PIECE_WALL: String = "wall"
 const PIECE_DOOR: String = "door"
 const PIECE_COVER: String = "cover"
+## ISO-6: whose hull the deck is. Bounty boardings happen on the other ship.
+const HULL_FOE: String = "foe"
+const HULL_OWN: String = "own"
+## ISO-6: cover variants by room (0 crate, 1 low console, 2 steel barrier, 3 chart table,
+## 4 mess bench); other rooms pick from 0-2. 5 is the tall locker (high cover).
+const ROOM_COVER: Dictionary = {"bridge": [1, 3], "crew_deck": [4, 0], "airlock": [2, 0]}
+const COVER_LOCKER: int = 5
+const LIFE_SUPPORT: Color = Color8(104, 178, 110)
+const TANK: Color = Color8(214, 206, 190)
 
 static var _cache: Dictionary = {}
 
@@ -32,11 +44,43 @@ static func clear_cache() -> void:
 static func heights(tw: int) -> Dictionary:
 	return {
 		"wall_hi": maxi(8, (tw * 3) / 4),
-		"wall_lo": maxi(3, tw / 5),
+		"wall_lo": maxi(3, tw / 4),
+		"footing": maxi(1, tw / 20),
 		"door": maxi(6, (tw * 5) / 8),
+		"door_lo": maxi(5, (tw * 3) / 8),
 		"cover": maxi(4, (tw * 5) / 16),
+		"cover_hi": maxi(6, (tw * 5) / 8),
 		"slab": maxi(4, tw / 4 + 2),
 	}
+
+
+## ISO-6: deck palette for a hull ("foe" = the boarded ship, warm and darker; "own" = ours).
+static func palette(hull: String) -> Dictionary:
+	return IsoShipPainter.PAL_PLAYER if hull == HULL_OWN else IsoShipPainter.PAL_ENEMY
+
+
+## ISO-6: rail thickness (plan units) of low walls and door posts; centred in the cell.
+const RAIL_T0: float = 0.34
+const RAIL_T1: float = 0.66
+
+
+## ISO-6: which of the four plan neighbours a low wall / door joins (walls and doors in bounds).
+static func wall_links(g: CqbGrid, c: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for d: Vector2i in [Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1)]:
+		var n: Vector2i = c + d
+		if g.in_bounds(n) and (g.kind_at(n) == CqbGrid.Kind.WALL or g.kind_at(n) == CqbGrid.Kind.DOOR):
+			out.append(d)
+	return out
+
+
+## ISO-6: a door stands full height only between high walls; in a low partition it is a low
+## gate whose posts carry on the partition rail.
+static func door_is_high(g: CqbGrid, c: Vector2i) -> bool:
+	var along_y: bool = door_along_y(g, c)
+	var a: Vector2i = c + (Vector2i(0, -1) if along_y else Vector2i(-1, 0))
+	var b: Vector2i = c + (Vector2i(0, 1) if along_y else Vector2i(1, 0))
+	return (g.in_bounds(a) and wall_is_high(g, a)) and (g.in_bounds(b) and wall_is_high(g, b))
 
 
 static func zone_color(room_id: String) -> Color:
@@ -100,15 +144,15 @@ static func diamond(c: Vector2i, tw: int, inset: float = 0.0) -> PackedVector2Ar
 
 ## Floor board: every non-wall cell plus the slab sides on the front edges. `o` = pixel of
 ## plan (0, 0) inside the image (= -extent.position).
-static func floor_image(g: CqbGrid, tw: int) -> Dictionary:
+static func floor_image(g: CqbGrid, tw: int, hull: String = HULL_FOE) -> Dictionary:
 	var ext: Rect2 = extent(g, tw)
 	var o: Vector2i = Vector2i(-int(ext.position.x), -int(ext.position.y))
 	var size: Vector2i = Vector2i(int(ceil(ext.size.x)), int(ceil(ext.size.y)))
-	var key: String = "floor|%s|%d|%d,%d" % [_grid_key(g), tw, size.x, size.y]
+	var key: String = "floor|%s|%d|%d,%d|%s" % [_grid_key(g), tw, size.x, size.y, hull]
 	if _cache.has(key):
 		return _cache[key]
 	var cv: IsoShipPainter._Canvas = IsoShipPainter._Canvas.new(maxi(1, size.x), maxi(1, size.y))
-	var pal: Dictionary = IsoShipPainter.PAL_PLAYER
+	var pal: Dictionary = palette(hull)
 	var h: Dictionary = heights(tw)
 	var order: Array[Vector2i] = []
 	for y: int in g.height:
@@ -209,39 +253,50 @@ static func _slab_sides(cv: IsoShipPainter._Canvas, g: CqbGrid, c: Vector2i, tw:
 			elif u == -(th - 1) or u == 0:
 				col = base.darkened(0.2)
 			elif window and kk == slab / 2:
-				col = IsoShipPainter.WINDOW_PLAYER.darkened(0.0 if left else 0.25)
+				col = (IsoShipPainter.WINDOW_PLAYER if pal == IsoShipPainter.PAL_PLAYER else IsoShipPainter.WINDOW_ENEMY).darkened(0.0 if left else 0.25)
 			cv.put(n.x + u, n.y + br + kk, col)
 
 
 # ------------------------------------------------------------------ pieces ----
 
 ## A piece image with its anchor: the pixel that sits on the cell centre (the sort point).
-static func _piece_canvas(tw: int, up: int) -> Dictionary:
-	var w: int = tw + 2
-	var hgt: int = tw / 2 + up + 3
+static func _piece_canvas(tw: int, up: int, pad: int = 0) -> Dictionary:
+	var w: int = tw + 2 + pad * 2
+	var hgt: int = tw / 2 + up + 3 + pad
 	var o: Vector2i = Vector2i(w / 2, up + 1)  # plan (0, 0) of the cell = its N vertex
 	return {"cv": IsoShipPainter._Canvas.new(w, hgt), "o": o, "anchor": o + Vector2i(0, Iso.half_h(tw))}
 
 
-## One wall cell: a block. High = outer back wall with ribs, a zone stripe and wall screens;
-## low = a cut sill with a light cap.
-static func wall_image(g: CqbGrid, c: Vector2i, tw: int) -> Dictionary:
+static func _opens(g: CqbGrid, n: Vector2i) -> bool:
+	return g.in_bounds(n) and g.kind_at(n) != CqbGrid.Kind.WALL
+
+
+## One wall cell. High = outer back wall with ribs, a zone stripe and (ISO-6) a room fixture on
+## the face that looks into the room. Low (ISO-6) = a dark footing with a thin rail along the
+## bulkhead line, joined to the neighbouring walls and door posts, zone stripe under the cap.
+static func wall_image(g: CqbGrid, c: Vector2i, tw: int, hull: String = HULL_FOE) -> Dictionary:
 	var high: bool = wall_is_high(g, c)
 	var rid: String = room_near(g, c)
-	var key: String = "wall|%d|%s|%s|%d" % [tw, high, rid, IsoShipPainter._hash(c.x, c.y, 7) % 6]
+	var var_i: int = IsoShipPainter._hash(c.x, c.y, 7) % 6
+	var face_y: bool = _opens(g, c + Vector2i(0, 1))
+	var face_x: bool = _opens(g, c + Vector2i(1, 0))
+	var links: Array[Vector2i] = []
+	if not high:
+		links = wall_links(g, c)
+	var key: String = "wall|%d|%s|%s|%d|%s|%s|%s|%s" % [tw, high, rid, var_i, face_y, face_x, str(links), hull]
 	if _cache.has(key):
 		return _cache[key]
-	var pal: Dictionary = IsoShipPainter.PAL_PLAYER
+	var pal: Dictionary = palette(hull)
 	var h: Dictionary = heights(tw)
 	var hz: int = int(h["wall_hi"]) if high else int(h["wall_lo"])
-	var pc: Dictionary = _piece_canvas(tw, hz)
+	var pc: Dictionary = _piece_canvas(tw, hz, 8 if high else 0)
 	var cv: IsoShipPainter._Canvas = pc["cv"]
 	var o: Vector2i = pc["o"]
 	var cell: Rect2 = Rect2(0, 0, 1, 1)
+	var zone: Color = zone_color(rid)
+	var fixture: String = ""
 	if high:
 		IsoShipPainter._box(cv, cell, 0.0, float(hz), tw, o, pal["cap"], pal["wall_y"], pal["wall_x"])
-		var zone: Color = zone_color(rid)
-		var var_i: int = IsoShipPainter._hash(c.x, c.y, 7) % 6
 		# Ribs and a zone stripe on both visible faces.
 		for t: float in [0.25, 0.75]:
 			IsoShipPainter._line3(cv, Vector2(t, 1.0), 1.0, Vector2(t, 1.0), float(hz) - 1.0, tw, o, (pal["wall_y"] as Color).darkened(0.16))
@@ -251,29 +306,138 @@ static func wall_image(g: CqbGrid, c: Vector2i, tw: int) -> Dictionary:
 		IsoShipPainter._line3(cv, Vector2(0.0, 1.0), zs + 1.0, Vector2(1.0, 1.0), zs + 1.0, tw, o, zone.darkened(0.35))
 		IsoShipPainter._line3(cv, Vector2(1.0, 0.0), zs, Vector2(1.0, 1.0), zs, tw, o, zone.darkened(0.3))
 		IsoShipPainter._line3(cv, Vector2(1.0, 0.0), zs + 1.0, Vector2(1.0, 1.0), zs + 1.0, tw, o, zone.darkened(0.5))
-		# Room fixtures on the faces: bridge screens, crew-deck lockers, airlock warning lamps.
-		if rid == "bridge" and var_i % 2 == 0:
-			_face_panel(cv, tw, o, hz, true, SCREEN.darkened(0.15), SCREEN.lightened(0.3))
-		elif rid == "crew_deck" and var_i % 3 == 0:
-			_face_panel(cv, tw, o, hz, true, (pal["wall_y"] as Color).darkened(0.3), (pal["cap"] as Color).darkened(0.1))
-		elif rid == "airlock" and var_i % 3 == 1:
-			IsoShipPainter._dot(cv, Vector2(0.5, 1.0), float(hz) - 4.0, tw, o, LAMP_RED)
-			IsoShipPainter._dot(cv, Vector2(0.55, 1.0), float(hz) - 4.0, tw, o, LAMP_RED.lightened(0.3))
 		IsoShipPainter._line3(cv, Vector2(0.0, 1.0), float(hz), Vector2(1.0, 1.0), float(hz), tw, o, (pal["cap"] as Color).lightened(0.15))
 		IsoShipPainter._line3(cv, Vector2(1.0, 0.0), float(hz), Vector2(1.0, 1.0), float(hz), tw, o, (pal["cap"] as Color).lightened(0.1))
+		fixture = _fixture(cv, tw, o, hz, rid, var_i, face_y, face_x, pal)
 	else:
-		IsoShipPainter._box(cv, cell, 0.0, float(hz), tw, o, pal["cap"], pal["cut"], (pal["cut"] as Color).darkened(0.2))
-		IsoShipPainter._line3(cv, Vector2(0.0, 1.0), float(hz), Vector2(1.0, 1.0), float(hz), tw, o, IsoShipPainter.SILL.darkened(0.2))
-		IsoShipPainter._line3(cv, Vector2(1.0, 0.0), float(hz), Vector2(1.0, 1.0), float(hz), tw, o, IsoShipPainter.SILL.darkened(0.35))
+		var ft: float = float(h["footing"])
+		var cut: Color = pal["cut"]
+		IsoShipPainter._box(cv, cell, 0.0, ft, tw, o, cut.darkened(0.1), cut.darkened(0.3), cut.darkened(0.45))
+		for r: Rect2 in rail_rects(links):
+			IsoShipPainter._box(cv, r, ft, float(hz), tw, o, pal["cap"], pal["wall_y"], pal["wall_x"])
+			var zz: float = float(hz) - 3.0
+			IsoShipPainter._line3(cv, Vector2(r.position.x, r.end.y), zz, Vector2(r.end.x, r.end.y), zz, tw, o, zone.darkened(0.1))
+			IsoShipPainter._line3(cv, Vector2(r.end.x, r.position.y), zz, Vector2(r.end.x, r.end.y), zz, tw, o, zone.darkened(0.35))
+			IsoShipPainter._line3(cv, Vector2(r.position.x, r.end.y), float(hz), Vector2(r.end.x, r.end.y), float(hz), tw, o, (pal["cap"] as Color).lightened(0.2))
 	# No ink ring: neighbouring wall pieces join into one run; a dark foot line grounds them.
 	IsoShipPainter._line3(cv, Vector2(0.0, 1.0), 0.0, Vector2(1.0, 1.0), 0.0, tw, o, IsoShipPainter.INK)
 	IsoShipPainter._line3(cv, Vector2(1.0, 0.0), 0.0, Vector2(1.0, 1.0), 0.0, tw, o, IsoShipPainter.INK)
-	var out: Dictionary = {"image": cv.image(), "anchor": pc["anchor"], "high": high}
+	var out: Dictionary = {"image": cv.image(), "anchor": pc["anchor"], "high": high, "fixture": fixture}
 	_cache[key] = out
 	return out
 
 
-## A recessed panel on the +y face of a high wall (screen or locker door).
+## ISO-6: the rail of a low wall as boxes drawn back to front: arms toward -x / -y, the centre
+## post, then arms toward +x / +y (they never overlap, so faces stay clean at joints).
+static func rail_rects(links: Array[Vector2i]) -> Array[Rect2]:
+	var t0: float = RAIL_T0
+	var t1: float = RAIL_T1
+	var out: Array[Rect2] = []
+	if links.has(Vector2i(-1, 0)):
+		out.append(Rect2(0.0, t0, t0, t1 - t0))
+	if links.has(Vector2i(0, -1)):
+		out.append(Rect2(t0, 0.0, t1 - t0, t0))
+	out.append(Rect2(t0, t0, t1 - t0, t1 - t0))
+	if links.has(Vector2i(1, 0)):
+		out.append(Rect2(t1, t0, 1.0 - t1, t1 - t0))
+	if links.has(Vector2i(0, 1)):
+		out.append(Rect2(t0, t1, t1 - t0, 1.0 - t1))
+	return out
+
+
+## A box standing out of the room-facing wall face: `a`..`b` along the face, `d` deep.
+static func _face_box(cv: IsoShipPainter._Canvas, tw: int, o: Vector2i, y_face: bool, a: float, b: float, d: float,
+		z0: float, z1: float, top: Color, left: Color, right: Color) -> Rect2:
+	var r: Rect2 = Rect2(a, 1.0, b - a, d) if y_face else Rect2(1.0, a, d, b - a)
+	IsoShipPainter._box(cv, r, z0, z1, tw, o, top, left, right)
+	return r
+
+
+## ISO-6 room fixtures on back walls (all decoration on wall cells, never on walkable ones):
+## bridge screen banks with a desk, crew-deck life support units and lockers, airlock oxygen
+## tanks and warning lamps. Returns the fixture id ("" = plain wall).
+static func _fixture(cv: IsoShipPainter._Canvas, tw: int, o: Vector2i, hz: int, rid: String, var_i: int,
+		face_y: bool, face_x: bool, pal: Dictionary) -> String:
+	if not face_y and not face_x:
+		return ""
+	var fy: bool = face_y
+	var fhz: float = float(hz)
+	var steel: Color = pal["wall_y"]
+	match rid:
+		"bridge":
+			if var_i % 2 == 0:
+				_face_panel(cv, tw, o, hz, fy, SCREEN.darkened(0.15), SCREEN.lightened(0.3))
+				var desk: Color = CONSOLE
+				var r: Rect2 = _face_box(cv, tw, o, fy, 0.14, 0.86, 0.2, 0.0, fhz * 0.32, desk.lightened(0.2), desk, desk.darkened(0.3))
+				var zt: float = fhz * 0.32
+				if fy:
+					IsoShipPainter._line3(cv, Vector2(0.22, 1.08), zt, Vector2(0.78, 1.08), zt, tw, o, SCREEN.lightened(0.2))
+					IsoShipPainter._dot(cv, Vector2(0.3, 1.14), zt, tw, o, LAMP_GREEN)
+					IsoShipPainter._dot(cv, Vector2(0.7, 1.14), zt, tw, o, LAMP_RED)
+				else:
+					IsoShipPainter._line3(cv, Vector2(1.08, 0.22), zt, Vector2(1.08, 0.78), zt, tw, o, SCREEN.lightened(0.2))
+					IsoShipPainter._dot(cv, Vector2(1.14, 0.3), zt, tw, o, LAMP_GREEN)
+				return "screen_bank" if r.size.x > 0.0 else ""
+			if var_i == 3:
+				_face_panel(cv, tw, o, hz, fy, SCREEN.darkened(0.3), SCREEN)
+				return "status_screen"
+		"crew_deck":
+			if var_i % 3 == 0:
+				var ls: Color = Color8(150, 160, 156)
+				_face_box(cv, tw, o, fy, 0.14, 0.86, 0.18, 0.0, fhz * 0.62, ls.lightened(0.15), ls.darkened(0.05), ls.darkened(0.3))
+				# Fan grille on the front face, a green status lamp and a support-green band.
+				var zc: float = fhz * 0.32
+				for i: int in 8:
+					var ang: float = float(i) * TAU / 8.0
+					var u: float = 0.5 + cos(ang) * 0.16
+					var zz: float = zc + sin(ang) * fhz * 0.12
+					if fy:
+						IsoShipPainter._dot(cv, Vector2(u, 1.18), zz, tw, o, ls.darkened(0.55))
+					else:
+						IsoShipPainter._dot(cv, Vector2(1.18, u), zz, tw, o, ls.darkened(0.55))
+				var zb: float = fhz * 0.55
+				if fy:
+					IsoShipPainter._line3(cv, Vector2(0.14, 1.18), zb, Vector2(0.86, 1.18), zb, tw, o, LIFE_SUPPORT)
+					IsoShipPainter._dot(cv, Vector2(0.5, 1.18), zc, tw, o, LIFE_SUPPORT.lightened(0.3))
+				else:
+					IsoShipPainter._line3(cv, Vector2(1.18, 0.14), zb, Vector2(1.18, 0.86), zb, tw, o, LIFE_SUPPORT)
+					IsoShipPainter._dot(cv, Vector2(1.18, 0.5), zc, tw, o, LIFE_SUPPORT.lightened(0.3))
+				return "life_support"
+			if var_i % 3 == 1:
+				for span: Vector2 in [Vector2(0.1, 0.48), Vector2(0.52, 0.9)]:
+					_face_box(cv, tw, o, fy, span.x, span.y, 0.12, 0.0, fhz - 5.0, steel.lightened(0.25), steel.darkened(0.02), steel.darkened(0.25))
+					var mid: float = (span.x + span.y) * 0.5
+					for zv: float in [fhz - 9.0, fhz - 11.0]:
+						if fy:
+							IsoShipPainter._line3(cv, Vector2(mid - 0.08, 1.12), zv, Vector2(mid + 0.08, 1.12), zv, tw, o, steel.darkened(0.45))
+						else:
+							IsoShipPainter._line3(cv, Vector2(1.12, mid - 0.08), zv, Vector2(1.12, mid + 0.08), zv, tw, o, steel.darkened(0.45))
+				return "lockers"
+		"airlock":
+			if var_i % 3 == 1:
+				for span2: Vector2 in [Vector2(0.16, 0.38), Vector2(0.42, 0.64)]:
+					_face_box(cv, tw, o, fy, span2.x, span2.y, 0.16, 0.0, fhz * 0.6, TANK.lightened(0.1), TANK.darkened(0.1), TANK.darkened(0.35))
+					var m2: float = (span2.x + span2.y) * 0.5
+					var zb2: float = fhz * 0.42
+					if fy:
+						IsoShipPainter._line3(cv, Vector2(span2.x, 1.16), zb2, Vector2(span2.y, 1.16), zb2, tw, o, IsoShipPainter.SILL)
+						IsoShipPainter._dot(cv, Vector2(m2, 1.08), fhz * 0.6 + 1.0, tw, o, IsoShipPainter.INK)
+					else:
+						IsoShipPainter._line3(cv, Vector2(1.16, span2.x), zb2, Vector2(1.16, span2.y), zb2, tw, o, IsoShipPainter.SILL)
+						IsoShipPainter._dot(cv, Vector2(1.08, m2), fhz * 0.6 + 1.0, tw, o, IsoShipPainter.INK)
+				var lp: Vector2 = Vector2(0.78, 1.0) if fy else Vector2(1.0, 0.78)
+				IsoShipPainter._dot(cv, lp, fhz - 4.0, tw, o, LAMP_RED)
+				IsoShipPainter._dot(cv, lp + Vector2(0.05, 0.0), fhz - 4.0, tw, o, LAMP_RED.lightened(0.3))
+				return "oxygen_tanks"
+			if var_i % 3 == 2:
+				var lp2: Vector2 = Vector2(0.5, 1.0) if fy else Vector2(1.0, 0.5)
+				IsoShipPainter._dot(cv, lp2, fhz - 4.0, tw, o, LAMP_RED)
+				IsoShipPainter._dot(cv, lp2 + Vector2(0.05, 0.0), fhz - 4.0, tw, o, LAMP_RED.lightened(0.3))
+				return "warning_lamp"
+	return ""
+
+
+## A recessed panel on the room-facing face of a high wall (screen or locker door).
 static func _face_panel(cv: IsoShipPainter._Canvas, tw: int, o: Vector2i, hz: int, y_face: bool, body: Color, hi: Color) -> void:
 	var z0: float = float(hz) * 0.55
 	var z1: float = float(hz) - 3.0
@@ -285,90 +449,140 @@ static func _face_panel(cv: IsoShipPainter._Canvas, tw: int, o: Vector2i, hz: in
 
 
 ## Door cell: two posts and (closed) a panel between them with hazard stripes; a lamp on a post
-## reads red when shut, green when open.
-static func door_image(g: CqbGrid, c: Vector2i, tw: int, open: bool) -> Dictionary:
+## reads red when shut, green when open. ISO-6: in a low partition the door is a low gate whose
+## posts have the rail's thickness, colours and zone stripe, so the bulkhead line runs through.
+static func door_image(g: CqbGrid, c: Vector2i, tw: int, open: bool, hull: String = HULL_FOE) -> Dictionary:
 	var along_y: bool = door_along_y(g, c)
-	var key: String = "door|%d|%s|%s" % [tw, along_y, open]
+	var high: bool = door_is_high(g, c)
+	var rid: String = room_near(g, c)
+	var key: String = "door|%d|%s|%s|%s|%s|%s" % [tw, along_y, open, high, hull, rid]
 	if _cache.has(key):
 		return _cache[key]
-	var pal: Dictionary = IsoShipPainter.PAL_PLAYER
+	var pal: Dictionary = palette(hull)
 	var h: Dictionary = heights(tw)
-	var hz: int = int(h["door"])
+	var hz: int = int(h["door"]) if high else int(h["door_lo"])
 	var pc: Dictionary = _piece_canvas(tw, hz + 2)
 	var cv: IsoShipPainter._Canvas = pc["cv"]
 	var o: Vector2i = pc["o"]
-	var t0: float = 0.36
-	var t1: float = 0.64
-	var post_a: Rect2 = Rect2(t0, 0.0, t1 - t0, 0.16) if along_y else Rect2(0.0, t0, 0.16, t1 - t0)
-	var post_b: Rect2 = Rect2(t0, 0.84, t1 - t0, 0.16) if along_y else Rect2(0.84, t0, 0.16, t1 - t0)
-	var panel: Rect2 = Rect2(0.43, 0.16, 0.14, 0.68) if along_y else Rect2(0.16, 0.43, 0.68, 0.14)
+	var t0: float = 0.36 if high else RAIL_T0
+	var t1: float = 0.64 if high else RAIL_T1
+	var pl: float = 0.16 if high else 0.2
+	var post_a: Rect2 = Rect2(t0, 0.0, t1 - t0, pl) if along_y else Rect2(0.0, t0, pl, t1 - t0)
+	var post_b: Rect2 = Rect2(t0, 1.0 - pl, t1 - t0, pl) if along_y else Rect2(1.0 - pl, t0, pl, t1 - t0)
+	var panel: Rect2 = Rect2(0.44, pl, 0.12, 1.0 - 2.0 * pl) if along_y else Rect2(pl, 0.44, 1.0 - 2.0 * pl, 0.12)
 	var cap: Color = pal["cap"]
-	IsoShipPainter._box(cv, post_a, 0.0, float(hz + 2), tw, o, cap, pal["wall_y"], pal["wall_x"])
+	var zone: Color = zone_color(rid)
+	_post(cv, post_a, hz, tw, o, pal, zone, high)
 	if not open:
 		var body: Color = Color8(150, 156, 160)
-		IsoShipPainter._box(cv, panel, 0.0, float(hz), tw, o, body.lightened(0.1), body, body.darkened(0.25))
+		var ph: float = float(hz) - (0.0 if high else 3.0)
+		IsoShipPainter._box(cv, panel, 0.0, ph, tw, o, body.lightened(0.1), body, body.darkened(0.25))
 		# Hazard chevrons along the panel's visible face.
 		for i: int in 6:
-			var s: float = 0.16 + 0.68 * (float(i) + 0.5) / 6.0
+			var s: float = pl + (1.0 - 2.0 * pl) * (float(i) + 0.5) / 6.0
 			var col: Color = IsoShipPainter.SILL if i % 2 == 0 else HAZARD_DARK
 			for z: int in range(2, 5):
 				if along_y:
-					IsoShipPainter._dot(cv, Vector2(0.57, s), float(z), tw, o, col)
+					IsoShipPainter._dot(cv, Vector2(0.56, s), float(z), tw, o, col)
 				else:
-					IsoShipPainter._dot(cv, Vector2(s, 0.57), float(z), tw, o, col)
-		var mid: float = float(hz) * 0.5
+					IsoShipPainter._dot(cv, Vector2(s, 0.56), float(z), tw, o, col)
+		var mid: float = ph * 0.5
 		if along_y:
-			IsoShipPainter._line3(cv, Vector2(0.57, 0.5), 1.0, Vector2(0.57, 0.5), float(hz) - 1.0, tw, o, body.darkened(0.45))
-			IsoShipPainter._line3(cv, Vector2(0.57, 0.2), mid, Vector2(0.57, 0.8), mid, tw, o, body.darkened(0.2))
+			IsoShipPainter._line3(cv, Vector2(0.56, 0.5), 1.0, Vector2(0.56, 0.5), ph - 1.0, tw, o, body.darkened(0.45))
+			IsoShipPainter._line3(cv, Vector2(0.56, pl + 0.04), mid, Vector2(0.56, 1.0 - pl - 0.04), mid, tw, o, body.darkened(0.2))
 		else:
-			IsoShipPainter._line3(cv, Vector2(0.5, 0.57), 1.0, Vector2(0.5, 0.57), float(hz) - 1.0, tw, o, body.darkened(0.45))
-			IsoShipPainter._line3(cv, Vector2(0.2, 0.57), mid, Vector2(0.8, 0.57), mid, tw, o, body.darkened(0.2))
-	IsoShipPainter._box(cv, post_b, 0.0, float(hz + 2), tw, o, cap, pal["wall_y"], pal["wall_x"])
+			IsoShipPainter._line3(cv, Vector2(0.5, 0.56), 1.0, Vector2(0.5, 0.56), ph - 1.0, tw, o, body.darkened(0.45))
+			IsoShipPainter._line3(cv, Vector2(pl + 0.04, 0.56), mid, Vector2(1.0 - pl - 0.04, 0.56), mid, tw, o, body.darkened(0.2))
+	_post(cv, post_b, hz, tw, o, pal, zone, high)
 	var lamp: Color = LAMP_GREEN if open else LAMP_RED
 	var lp: Vector2 = post_b.get_center()
 	IsoShipPainter._dot(cv, lp, float(hz + 2), tw, o, lamp)
 	IsoShipPainter._dot(cv, lp + Vector2(0.03, 0.03), float(hz + 2), tw, o, lamp.lightened(0.3))
+	IsoShipPainter._dot(cv, post_a.get_center(), float(hz + 2), tw, o, cap.lightened(0.2))
 	IsoShipPainter._outline(cv)
-	var out: Dictionary = {"image": cv.image(), "anchor": pc["anchor"]}
+	var out: Dictionary = {"image": cv.image(), "anchor": pc["anchor"], "high": high}
 	_cache[key] = out
 	return out
 
 
-## Cover variant for a cell: 0 cargo crate, 1 low console, 2 steel barrier.
-static func cover_variant(c: Vector2i) -> int:
-	return IsoShipPainter._hash(c.x, c.y, 13) % 3
+static func _post(cv: IsoShipPainter._Canvas, r: Rect2, hz: int, tw: int, o: Vector2i, pal: Dictionary, zone: Color, high: bool) -> void:
+	IsoShipPainter._box(cv, r, 0.0, float(hz + 2), tw, o, pal["cap"], pal["wall_y"], pal["wall_x"])
+	if high:
+		return
+	# Same zone stripe as the partition rail it continues.
+	var zz: float = float(heights(tw)["wall_lo"]) - 3.0
+	IsoShipPainter._line3(cv, Vector2(r.position.x, r.end.y), zz, Vector2(r.end.x, r.end.y), zz, tw, o, zone.darkened(0.1))
+	IsoShipPainter._line3(cv, Vector2(r.end.x, r.position.y), zz, Vector2(r.end.x, r.end.y), zz, tw, o, zone.darkened(0.35))
 
 
-## Low cover block. All CQB cover is low in M1; the height reads below a crew member's chest.
-static func cover_image(c: Vector2i, tw: int) -> Dictionary:
-	var vi: int = cover_variant(c)
-	var key: String = "cover|%d|%d" % [tw, vi]
+## Cover variant for a cell: by room when the room has a set (ROOM_COVER), else 0-2.
+static func cover_variant(c: Vector2i, room: String = "") -> int:
+	var hs: int = IsoShipPainter._hash(c.x, c.y, 13)
+	if ROOM_COVER.has(room):
+		var opts: Array = ROOM_COVER[room]
+		return int(opts[hs % opts.size()])
+	return hs % 3
+
+
+## Cover block. Low cover reads below a crew member's chest; `high` (not in the M1 data yet)
+## is a tall locker that stands over the helmet.
+static func cover_image(c: Vector2i, tw: int, room: String = "", hull: String = HULL_FOE, high: bool = false) -> Dictionary:
+	var vi: int = COVER_LOCKER if high else cover_variant(c, room)
+	var key: String = "cover|%d|%d|%s" % [tw, vi, hull]
 	if _cache.has(key):
 		return _cache[key]
+	var pal: Dictionary = palette(hull)
 	var h: Dictionary = heights(tw)
-	var hz: int = int(h["cover"])
+	var hz: int = int(h["cover_hi"]) if high else int(h["cover"])
 	var pc: Dictionary = _piece_canvas(tw, hz + 4)
 	var cv: IsoShipPainter._Canvas = pc["cv"]
 	var o: Vector2i = pc["o"]
 	var r: Rect2 = Rect2(0.14, 0.14, 0.72, 0.72)
+	var fz: float = float(hz)
 	match vi:
 		0:
-			IsoShipPainter._box(cv, r, 0.0, float(hz), tw, o, CRATE.lightened(0.12), CRATE.darkened(0.15), CRATE.darkened(0.35))
-			IsoShipPainter._bands(cv, r, 0.0, float(hz), tw, o, CRATE.darkened(0.45), 0.3)
-			IsoShipPainter._line3(cv, Vector2(0.14, 0.86), float(hz), Vector2(0.86, 0.86), float(hz), tw, o, CRATE.lightened(0.3))
-			IsoShipPainter._dot(cv, Vector2(0.75, 0.86), float(hz) * 0.5, tw, o, IsoShipPainter.SILL)
-			IsoShipPainter._dot(cv, Vector2(0.86, 0.75), float(hz) * 0.5, tw, o, IsoShipPainter.SILL)
+			IsoShipPainter._box(cv, r, 0.0, fz, tw, o, CRATE.lightened(0.12), CRATE.darkened(0.15), CRATE.darkened(0.35))
+			IsoShipPainter._bands(cv, r, 0.0, fz, tw, o, CRATE.darkened(0.45), 0.3)
+			IsoShipPainter._line3(cv, Vector2(0.14, 0.86), fz, Vector2(0.86, 0.86), fz, tw, o, CRATE.lightened(0.3))
+			IsoShipPainter._dot(cv, Vector2(0.75, 0.86), fz * 0.5, tw, o, IsoShipPainter.SILL)
+			IsoShipPainter._dot(cv, Vector2(0.86, 0.75), fz * 0.5, tw, o, IsoShipPainter.SILL)
 		1:
-			IsoShipPainter._box(cv, r, 0.0, float(hz), tw, o, CONSOLE.lightened(0.15), CONSOLE.darkened(0.1), CONSOLE.darkened(0.3))
-			IsoShipPainter._box(cv, Rect2(0.24, 0.3, 0.52, 0.4), float(hz), float(hz) + 3.0, tw, o, SCREEN.darkened(0.2), CONSOLE.darkened(0.2), CONSOLE.darkened(0.4))
-			IsoShipPainter._line3(cv, Vector2(0.3, 0.4), float(hz) + 3.0, Vector2(0.7, 0.4), float(hz) + 3.0, tw, o, SCREEN.lightened(0.35))
-		_:
-			IsoShipPainter._box(cv, r, 0.0, float(hz), tw, o, BARRIER.lightened(0.14), BARRIER.darkened(0.12), BARRIER.darkened(0.32))
+			IsoShipPainter._box(cv, r, 0.0, fz, tw, o, CONSOLE.lightened(0.15), CONSOLE.darkened(0.1), CONSOLE.darkened(0.3))
+			IsoShipPainter._box(cv, Rect2(0.24, 0.3, 0.52, 0.4), fz, fz + 3.0, tw, o, SCREEN.darkened(0.2), CONSOLE.darkened(0.2), CONSOLE.darkened(0.4))
+			IsoShipPainter._line3(cv, Vector2(0.3, 0.4), fz + 3.0, Vector2(0.7, 0.4), fz + 3.0, tw, o, SCREEN.lightened(0.35))
+		2:
+			IsoShipPainter._box(cv, r, 0.0, fz, tw, o, BARRIER.lightened(0.14), BARRIER.darkened(0.12), BARRIER.darkened(0.32))
 			for i: int in 4:
 				var s: float = 0.14 + 0.72 * (float(i) + 0.5) / 4.0
 				var col: Color = IsoShipPainter.SILL if i % 2 == 0 else HAZARD_DARK
-				IsoShipPainter._line3(cv, Vector2(s, 0.86), 2.0, Vector2(s + 0.08, 0.86), float(hz) - 2.0, tw, o, col)
+				IsoShipPainter._line3(cv, Vector2(s, 0.86), 2.0, Vector2(s + 0.08, 0.86), fz - 2.0, tw, o, col)
+		3:
+			# Chart table: a pedestal under a wide slab with a glowing star chart on top.
+			IsoShipPainter._box(cv, Rect2(0.34, 0.34, 0.32, 0.32), 0.0, fz - 3.0, tw, o, CONSOLE, CONSOLE.darkened(0.15), CONSOLE.darkened(0.35))
+			IsoShipPainter._box(cv, Rect2(0.1, 0.1, 0.8, 0.8), fz - 3.0, fz, tw, o, SCREEN.darkened(0.55), CONSOLE.darkened(0.05), CONSOLE.darkened(0.3))
+			for t: float in [0.3, 0.5, 0.7]:
+				IsoShipPainter._line3(cv, Vector2(0.16, t), fz, Vector2(0.84, t), fz, tw, o, SCREEN.darkened(0.25))
+				IsoShipPainter._line3(cv, Vector2(t, 0.16), fz, Vector2(t, 0.84), fz, tw, o, SCREEN.darkened(0.25))
+			IsoShipPainter._dot(cv, Vector2(0.42, 0.58), fz, tw, o, SCREEN.lightened(0.4))
+			IsoShipPainter._dot(cv, Vector2(0.62, 0.36), fz, tw, o, IsoShipPainter.SILL)
+		4:
+			# Mess bench: a steel table on a solid base with a tray and a cup on top.
+			var tb: Color = (pal["wall_y"] as Color).lightened(0.1)
+			IsoShipPainter._box(cv, Rect2(0.22, 0.26, 0.56, 0.48), 0.0, fz - 2.0, tw, o, tb.darkened(0.2), tb.darkened(0.3), tb.darkened(0.5))
+			IsoShipPainter._box(cv, Rect2(0.12, 0.16, 0.76, 0.68), fz - 2.0, fz, tw, o, tb.lightened(0.15), tb, tb.darkened(0.25))
+			IsoShipPainter._box(cv, Rect2(0.3, 0.32, 0.24, 0.18), fz, fz + 1.0, tw, o, Color8(170, 120, 70), Color8(130, 90, 54), Color8(110, 76, 46))
+			IsoShipPainter._box(cv, Rect2(0.62, 0.56, 0.08, 0.08), fz, fz + 3.0, tw, o, Color8(230, 232, 236), Color8(200, 204, 210), Color8(170, 174, 182))
+		_:
+			# Tall locker (high cover): steel cabinet, door seam, vents and a status lamp.
+			var lk: Color = pal["wall_y"]
+			var lr: Rect2 = Rect2(0.16, 0.2, 0.68, 0.6)
+			IsoShipPainter._box(cv, lr, 0.0, fz, tw, o, (pal["cap"] as Color), lk, lk.darkened(0.25))
+			IsoShipPainter._line3(cv, Vector2(0.5, 0.8), 1.0, Vector2(0.5, 0.8), fz - 1.0, tw, o, lk.darkened(0.45))
+			for zv: float in [fz - 4.0, fz - 6.0, fz - 8.0]:
+				IsoShipPainter._line3(cv, Vector2(0.22, 0.8), zv, Vector2(0.42, 0.8), zv, tw, o, lk.darkened(0.35))
+				IsoShipPainter._line3(cv, Vector2(0.58, 0.8), zv, Vector2(0.78, 0.8), zv, tw, o, lk.darkened(0.35))
+			IsoShipPainter._dot(cv, Vector2(0.84, 0.5), fz * 0.6, tw, o, LAMP_GREEN)
 	IsoShipPainter._outline(cv)
-	var out: Dictionary = {"image": cv.image(), "anchor": pc["anchor"], "variant": vi}
+	var out: Dictionary = {"image": cv.image(), "anchor": pc["anchor"], "variant": vi, "high": high}
 	_cache[key] = out
 	return out
