@@ -52,6 +52,7 @@ func test_ship_view_uses_a06_pieces_and_zooms_to_fit() -> void:
 	screen.live = false
 	screen.start_combat(reg, "sparrow", "smuggler_runner", 5)
 	var map: ShipMapView = screen._map
+	map.iso = false  # ISO-1: checks the A-06 top-down look (kept behind --topdown)
 	map.focus_enemy = false
 	map._rebuild()
 	assert_not_null(map._world)

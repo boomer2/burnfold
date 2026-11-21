@@ -148,6 +148,7 @@ func test_ship_map_builds_a_floor_plan_from_a05_data() -> void:
 	screen.live = false
 	screen.start_combat(reg, "sparrow", "smuggler_runner", 5)
 	var map: ShipMapView = screen._map
+	map.iso = false  # ISO-1: checks the A-09 top-down look (kept behind --topdown)
 	assert_false(map.use_placeholder)
 	map._rebuild()
 	assert_not_null(map._world)

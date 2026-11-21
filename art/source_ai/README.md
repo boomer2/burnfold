@@ -144,3 +144,14 @@ the current Steam rules before shipment.
 A-07 used `/workspace/art-dir/concept/enemy-station-guard-{S,E,N}.jpg`, `enemy-syndicate-thug-{S,E,N}.jpg`, `enemy-bounty-target-{S,E,N}.jpg`, and `turgan-option-{A,B,C}.jpg` (copied here with underscores). Human E and N idles are painted (side facing right, and back). The station-guard painting's '04' stencil is not reproduced in the sprite. The thug E painting's small backpack is dropped so it matches S/N (no pack). The bounty target uses a small backpack in every facing (the E painting's shoulder bag is not used). The guard amber ID band is kept on the character's left arm in every facing. The bounty target SE pistol ghost from S is dropped. The thug E profile is widened by ~1px of shoulder/arm mass. Option A is the interim Turgan bruiser; B and C are provenance only. Turgan still has only an S (option A) painting.
 
 Source paths on the build box (2026-11-20): `/workspace/art-dir/concept/soldier.jpg`, `/workspace/art-dir/concept/props.jpg`, `/workspace/art-dir/concept/soldier-diag-SE-NE.jpg`, `/workspace/art-dir/concept/soldier-east-walk.jpg`, `/workspace/art-dir/concept/soldier-8dir-failed.jpg` (failed attempt, provenance only). A-03 also used `/workspace/art-dir/concept/soldier-actions-E.jpg` and `/workspace/art-dir/concept/soldier-reload-E.jpg`. A-03b used `/workspace/art-dir/concept/` files with hyphens instead of underscores (e.g. `eva-dir-S.jpg`, `soldier-v4-d-eva.jpg`, `env-v3-warship.jpg`). A-03d used `/workspace/art-dir/concept/eva-idle-{S,SE,E,NE,N}.jpg` and `eva-walkE-{contact,passing}.jpg`. A-03e used `/workspace/art-dir/concept/eva-walk{S,N}-{contact,passing}.jpg`. A-03f used `/workspace/art-dir/concept/eva-walk{SE,NE}-{contact,passing}.jpg`.
+
+## ISO concept references (2026-11-21) — mood only, NOT sources
+
+Two AI concept images Stefan reviewed before choosing the ITB-style isometric direction (docs/ISO_PLAN.md). They are **direction / mood references only**. The generator copied Into the Breach interface elements into them (panel titles such as "POWER GRID", "Bonus Objectives", "Destroy the Dam", "Chasm Tile", "Breached Hull Tile", the left portrait column and its frame shapes). **Nothing from these images may be traced, cut, colour-picked as a UI scheme, or used as a pixel source.** Burnfold's UI, portraits, icons, fonts and frame shapes are drawn new (ISO_PLAN rule 2). Only the general read (2:1 tile boards on slabs, cutaway ship interiors) informed the plan.
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `itb_concept_ship.jpg` | 308698 | `769a4e99fbc2c5cdc4983695c6bed9571b30da26271f5dda8a12c9806702a890` |
+| `itb_concept_cqb.jpg` | 321686 | `16bedf3b4712aa7aa0df60a4b72e6ce841971a830e4dcd0f98024db3a2a0dd7a` |
+
+Source paths on the build box: `/workspace/art-dir/itb-concept/itb-concept-ship.jpg`, `/workspace/art-dir/itb-concept/itb-concept-cqb.jpg` (1280×720 JPEG).

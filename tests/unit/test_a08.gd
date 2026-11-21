@@ -24,6 +24,7 @@ func test_both_ships_use_equal_panels_and_whole_ship_zoom() -> void:
 	screen.live = false
 	screen.start_combat(_registry(), "sparrow", "smuggler_runner", 5)
 	var map: ShipMapView = screen._map
+	map.iso = false  # ISO-1: checks the A-08 top-down look (kept behind --topdown)
 	map.focus_enemy = false
 	map._rebuild()
 	var player_area: Rect2 = map.area_for(false)

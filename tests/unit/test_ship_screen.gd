@@ -98,11 +98,12 @@ func test_cursor_snaps_to_a_linked_room() -> void:
 	s.player_cursor = "bridge"
 	s.focus_enemy = false
 	var start: String = s.player_cursor
-	assert_true(s.handle_event(_pad("ship_cursor_down")))
+	# ISO-1: arrows follow the screen. On the iso board the bridge's linked rail_a sits straight
+	# above it, so Up prefers that linked room (A-11 "linked first" still holds).
+	assert_true(s.handle_event(_pad("ship_cursor_up")))
 	assert_ne(s.player_cursor, start)
 	var links: Array = s.combat.player.rooms[start].get("links", [])
-	# Down on the one-deck plan prefers a linked room below the bridge (A-11).
-	assert_true(links.has(s.player_cursor), "bridge-down lands on a linked room")
+	assert_true(links.has(s.player_cursor), "bridge-up lands on a linked room")
 	assert_true(s.combat.player.rooms.has(s.player_cursor))
 
 
