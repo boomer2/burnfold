@@ -97,6 +97,8 @@ func _process(_delta: float) -> void:
 	if key != _built_key:
 		_rebuild()
 	_sync_crew()
+	if iso:
+		_sync_turrets()
 	queue_redraw()
 
 
@@ -295,6 +297,9 @@ func _room_at_plan(ship: ShipState, area: Rect2, pos: Vector2) -> String:
 		# Inverse projection on the deck plane, then the same plan lookup as top-down.
 		if not area.has_point(pos):
 			return ""
+		var tall: String = _tall_hit(ship, plan, origin, tile, pos)
+		if tall != "":
+			return tall
 		return str(ShipLayout.room_at(plan, Iso.cell_at(local, tile)).get("id", ""))
 	if local.x < 0.0 or local.y < 0.0:
 		return ""
@@ -361,6 +366,7 @@ func _rebuild() -> void:
 	_clear_world(_player_world)
 	_clear_world(_enemy_world)
 	_crew_nodes.clear()
+	_turret_nodes.clear()
 	if combat == null or combat.player == null:
 		return
 	_build_ship(combat.player, area_for(false), _player_world, false)
@@ -484,6 +490,171 @@ func _build_ship_iso(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: boo
 	painted.position = area.position
 	painted.z_index = -10
 	parent.add_child(painted)
+	# Fire / breach overlays sit on the deck, under the crew.
+	var hz_layer: _IsoHazardLayer = _IsoHazardLayer.new()
+	hz_layer.name = "Hazards"
+	hz_layer.map = self
+	hz_layer.enemy = is_enemy
+	hz_layer.z_index = -5
+	parent.add_child(hz_layer)
+	# ISO-2: turrets are 8-direction sprites, y-sorted with the crew, aimed in _sync_turrets.
+	var plan: Dictionary = _plan(ship)
+	var m: Dictionary = view_metrics(ship, area)
+	var idx: int = 0
+	for mv: Variant in ShipPainter.exterior_of(plan).get("modules", []):
+		if typeof(mv) != TYPE_DICTIONARY or str((mv as Dictionary).get("kind", "")) != "turret":
+			continue
+		var md: Dictionary = mv
+		var spr: Sprite2D = Sprite2D.new()
+		spr.name = "Turret%d" % idx
+		spr.centered = false
+		spr.set_meta("module", md)
+		spr.set_meta("dir8", -1)
+		spr.position = ((m["origin"] as Vector2) + Iso.to_screen(Vector2(float(md.get("x", 0)), float(md.get("y", 0))), int(m["cell"]))).floor()
+		parent.add_child(spr)
+		_turret_nodes["%s:%d" % ["enemy" if is_enemy else "player", idx]] = spr
+		idx += 1
+	_sync_turrets()
+
+
+var _turret_nodes: Dictionary = {}  # "player:0" -> Sprite2D
+var _turret_tex: Dictionary = {}
+
+
+## Point every turret at its target: player guns at the aimed enemy room, enemy guns at the
+## selected player room. Visual only (the sim has no turret facing).
+func _sync_turrets() -> void:
+	if combat == null or combat.enemy == null:
+		return
+	var enemy_c: Dictionary = room_centers(combat.enemy, true)
+	var player_c: Dictionary = room_centers(combat.player, false)
+	for k: Variant in _turret_nodes.keys():
+		var spr: Sprite2D = _turret_nodes[k] as Sprite2D
+		if spr == null or not is_instance_valid(spr):
+			continue
+		var enemy_side: bool = str(k).begins_with("enemy")
+		var md: Dictionary = spr.get_meta("module", {})
+		var target: Vector2 = Vector2.ZERO
+		var has_target: bool = false
+		if not enemy_side and enemy_c.has(aim_cursor):
+			target = enemy_c[aim_cursor]
+			has_target = true
+		elif enemy_side and player_c.has(player_cursor):
+			target = player_c[player_cursor]
+			has_target = true
+		var d: int = IsoShipPainter.data_dir8(md)
+		if has_target:
+			d = IsoShipPainter.dir8(Iso.screen_dir_to_plan((target - spr.position).normalized()))
+		if int(spr.get_meta("dir8", -1)) == d and spr.texture != null:
+			continue
+		var m: Dictionary = view_metrics(combat.enemy if enemy_side else combat.player, area_for(enemy_side))
+		var tw: int = int(m["cell"])
+		var tkey: String = "%s|%d|%d" % [JSON.stringify(md), d, tw]
+		var t: Dictionary = IsoShipPainter.turret_image(md, d, tw, enemy_side)
+		if not _turret_tex.has(tkey + str(enemy_side)):
+			_turret_tex[tkey + str(enemy_side)] = ImageTexture.create_from_image(t["image"])
+		spr.texture = _turret_tex[tkey + str(enemy_side)]
+		spr.offset = -Vector2(t["anchor"])
+		spr.set_meta("dir8", d)
+
+
+## Clicks on tall things (crew bodies, machines and their badges) select that room.
+func _tall_hit(ship: ShipState, plan: Dictionary, origin: Vector2, tw: int, pos: Vector2) -> String:
+	var side: String = "enemy" if ship != combat.player else "player"
+	# Crew bodies first (they stand in front of everything on their cell).
+	var best_y: float = -INF
+	var crew_room: String = ""
+	for k: Variant in _crew_nodes.keys():
+		if not str(k).begins_with(side + ":"):
+			continue
+		var spr: Node2D = _crew_nodes[k] as Node2D
+		if spr == null or not is_instance_valid(spr) or not spr.visible:
+			continue
+		var sc: float = spr.scale.x
+		var body: Rect2 = Rect2(spr.position + Vector2(-6.0, -26.0) * sc, Vector2(12.0, 27.0) * sc)
+		if body.has_point(pos) and spr.position.y > best_y:
+			best_y = spr.position.y
+			crew_room = str(spr.get_meta("room", ""))
+	if crew_room != "":
+		return crew_room
+	# Front-most machine wins (larger depth is drawn later, i.e. on top).
+	var best: String = ""
+	var best_depth: int = -1
+	for rid: String in ship.rooms.keys():
+		var src: Dictionary = _room_src(plan, rid)
+		if src.is_empty():
+			continue
+		if IsoShipPainter.machine_hit(src, tw, pos - origin, side == "enemy"):
+			var d: int = Iso.depth(ShipLayout.rect(src).position)
+			if d > best_depth:
+				best_depth = d
+				best = rid
+	return best
+
+
+## Fire (3-frame flicker) and breach holes drawn on room tiles, under the crew.
+func draw_hazards_iso(node: CanvasItem, is_enemy: bool) -> void:
+	var frame: int = int(Time.get_ticks_msec() / 160) % IsoShipPainter.HAZARD_FRAMES
+	for it: Dictionary in hazard_draw_list(is_enemy, frame):
+		var tw: int = int(it["tw"])
+		var key: String = "%s|%d|%d" % [it["kind"], int(it["frame"]), tw]
+		if not _turret_tex.has(key):
+			_turret_tex[key] = ImageTexture.create_from_image(IsoShipPainter.hazard_image(str(it["kind"]), int(it["frame"]), tw))
+		node.draw_texture(_turret_tex[key], it["pos"])
+
+
+## What the hazard layer draws: [{kind, frame, tw, pos (top-left), room}] (tests read this too).
+func hazard_draw_list(is_enemy: bool, frame: int = 0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if combat == null:
+		return out
+	var ship: ShipState = combat.enemy if is_enemy else combat.player
+	var hz: ShipHazards = combat.enemy_hazards if is_enemy else combat.player_hazards
+	if ship == null or hz == null:
+		return out
+	var plan: Dictionary = _plan(ship)
+	var m: Dictionary = view_metrics(ship, area_for(is_enemy))
+	var tw: int = int(m["cell"])
+	var origin: Vector2 = m["origin"]
+	for rid: String in ship.rooms.keys():
+		var src: Dictionary = _room_src(plan, rid)
+		if src.is_empty():
+			continue
+		var cells: Array[Vector2i] = hazard_cells(src)
+		if cells.is_empty():
+			continue
+		var items: Array = []
+		if hz.is_on_fire(rid):
+			for i: int in mini(3, cells.size()):
+				items.append(["fire", frame + i, cells[i]])
+		if hz.is_breached(rid):
+			items.append(["breach", frame, cells[cells.size() - 1]])
+		for itv: Variant in items:
+			var a: Array = itv
+			var n: Vector2 = origin + Iso.to_screen(Vector2(a[2] as Vector2i), tw)
+			out.append({"kind": a[0], "frame": posmod(int(a[1]), IsoShipPainter.HAZARD_FRAMES), "tw": tw, "room": rid,
+				"pos": (n - Vector2(float(tw) * 0.5, float(tw) * 0.5)).floor()})
+	return out
+
+
+## Cells hazards use in a room: the open floor (not the machine corner), back to front.
+func hazard_cells(src: Dictionary) -> Array[Vector2i]:
+	var out: Array[Vector2i] = _iso_slots(src)
+	out.reverse()
+	return out
+
+
+class _IsoHazardLayer:
+	extends Node2D
+	var map: ShipMapView
+	var enemy: bool = false
+
+	func _process(_delta: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		if map != null:
+			map.draw_hazards_iso(self, enemy)
 
 
 ## Cells a room's crew stand on, front-most last; the back corner holds the machine.
@@ -558,12 +729,7 @@ func _draw_ship_hud_iso(ship: ShipState, plan: Dictionary, origin: Vector2, tw: 
 			var col: Color = Color(1.0, 0.86, 0.24) if i < pwr else Color(0.18, 0.2, 0.24)
 			draw_rect(Rect2(x0 + float(i) * 5.0, s.y - 6.0, 4.0, 3.0), Color(0.05, 0.06, 0.08))
 			draw_rect(Rect2(x0 + float(i) * 5.0 + 1.0, s.y - 5.0, 2.0, 1.0), col)
-		if hz != null:
-			var mid: Vector2 = (q[0] + q[2]) * 0.5
-			if hz.is_on_fire(rid) and _fire_tex != null:
-				draw_texture_rect(_fire_tex, Rect2(mid - Vector2(8, 10), Vector2(8, 8)), false)
-			if hz.is_breached(rid) and _breach_tex != null:
-				draw_texture_rect(_breach_tex, Rect2(mid + Vector2(1, -10), Vector2(8, 8)), false)
+		# ISO-2: fire and breach are drawn on the board by the hazard layer (under the crew).
 
 
 ## Yellow tile outlines on every cell of the room (the "your move / your room" tiles).
@@ -709,6 +875,7 @@ func _sync_crew_side(ship: ShipState, crew: ShipCrew, area: Rect2, parent: Node2
 				spr.set_facing_yaw(90.0)
 			parent.add_child(spr)
 			_crew_nodes[key] = spr
+		spr.set_meta("room", room_id)
 		var src: Dictionary = _room_src(plan, room_id)
 		if src.is_empty():
 			continue
