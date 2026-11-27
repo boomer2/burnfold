@@ -64,6 +64,26 @@ static func turret_sheet(tw: int, is_enemy: bool) -> Image:
 	return _sheet(true, tw, is_enemy)
 
 
+## ISO-9b: the PDC body only (pedestal, head and a short breech block, no barrel voxels), for
+## the hybrid turret whose barrels are hand-placed pixel lines (IsoHybridTurret). Same camera,
+## light and size as `turret_image`. Also returns the exact float anchor so callers can project
+## model points with `project` and land on the same pixels as the body.
+static func turret_body_image(d: int, tw: int, is_enemy: bool) -> Dictionary:
+	var key: String = "pdc_body|%d|%d|%s" % [posmod(d, DIRS), tw, is_enemy]
+	if _cache.has(key):
+		return _cache[key]
+	var out: Dictionary = _render(_pdc_body_grid(), tw, posmod(d, DIRS), is_enemy, true)
+	_cache[key] = out
+	return out
+
+
+## Screen offset (px, from the render anchor) of a body-space model point at yaw `d`.
+static func project(p: Vector3, d: int, tw: int) -> Vector2:
+	var cam: Array[Vector3] = _basis()
+	var w: Vector3 = Basis(Vector3(0, 0, 1), float(posmod(d, DIRS)) * PI / 4.0) * p
+	return Vector2(w.dot(cam[0]), w.dot(cam[1])) * (float(tw) / 28.0)
+
+
 ## Reactor machine, facing the default board yaw (back-corner pose, no spin).
 static func machine_image(tw: int, is_enemy: bool) -> Dictionary:
 	var key: String = "reactor|%d|%s" % [tw, is_enemy]
@@ -167,6 +187,20 @@ static func _pdc_grid() -> Dictionary:
 		_cyl(g, "x", c, 1.45, 17.5, 18.5, "dark")
 		_cyl(g, "x", c, 1.1, 18.5, 21.0, "muzzle")
 		_cyl(g, "x", c, 0.6, 19.5, 21.0, "dark")
+	return g
+
+
+## ISO-9b body: pedestal, head and a breech block where the barrel lines start. No barrel
+## voxels: at 28px they turn to mush, so IsoHybridTurret draws them as pixel lines. Footprint
+## and height follow the painted PDC (IsoShipPainter.turret_image at r 0.45: base about 0.38
+## tile, head about 0.27 tile, 6px tall) so the barrels keep the painted length past the body.
+static func _pdc_body_grid() -> Dictionary:
+	var g: Dictionary = {}
+	_cyl(g, "z", Vector3.ZERO, 8.5, 0.0, 2.5, "steel_lo")
+	_cyl(g, "z", Vector3.ZERO, 7.5, 2.5, 3.5, "dark")
+	_cyl(g, "z", Vector3.ZERO, 6.5, 3.5, 6.0, "steel")
+	_cyl(g, "z", Vector3.ZERO, 5.5, 6.0, 7.5, "zone")
+	_box(g, Vector3(3.0, -3.0, 3.5), Vector3(8.0, 3.0, 6.5), "dark")
 	return g
 
 
@@ -281,7 +315,7 @@ static func _render(g: Dictionary, tw: int, d: int, is_enemy: bool, with_shadow:
 				edge.append(q)
 	for e: Vector2i in edge:
 		img.set_pixelv(e, INK)
-	return {"image": img, "anchor": Vector2i(roundi(an.x), roundi(an.y))}
+	return {"image": img, "anchor": Vector2i(roundi(an.x), roundi(an.y)), "anchor_f": an}
 
 
 static func _mix_tone(base: Color, tone: float) -> Color:
