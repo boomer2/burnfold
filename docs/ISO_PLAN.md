@@ -126,6 +126,8 @@ UI (ISO-4·6, 전부 우리 것):
 | ISO-5 | CQB 렌더러: 등각 판, 벽 조각 y 정렬, 앞 벽 흐림, 고르기, 대각 입력, 카메라 — 완료: PR #54(49439c1, ART_DIRECTION Art-ISO-5) |
 | ISO-6 | CQB 아트와 HUD: 타일, 소품, 문, 엄폐, 행동 휠, 초상화, 경보, 이동·위험 칸, 공격 화살표 — 완료: PR #55(3603dbc, ART_DIRECTION Art-ISO-6) |
 | ISO-7 | 정리: `--topdown`, `ShipPainter` 탑다운, 쓰지 않는 스택 경로를 지우고 시험을 옮긴다. Mac 빌드와 플레이 테스트 — 완료: PR #56, 커밋 5eec870(밤사이 자동 머지, Stefan 검토 대기). Mac 빌드 68.5 MiB |
+| ISO-9 | 복셀 모델 시험(PDC 포탑·원자로). 초안 브랜치 `iso-9-voxel-pilot`, 함선 판에는 아직 연결하지 않음. Stefan 검토 대기 |
+| ISO-9b | 하이브리드 PDC 시험(복셀 몸체 + 방향별 1px 포신 선, `IsoHybridTurret`). 같은 초안 PR #61, 함선 판에는 연결하지 않음. Stefan 검토 대기 |
 | ISO-8 | 여유: 애니메이션, 효과, 다듬기 — CQB: PR #57, 커밋 1a6aa5a(Art-ISO-8). 함선 판: 브랜치 `iso8b-ship-polish`(Art-ISO-8b: 옆모습 작업, 파공 경보, 프레임 미리 칠하기, 번호판 위층). 밤사이 자동 머지, Stefan 검토 대기 |
 
 ## 7. 미리보기
