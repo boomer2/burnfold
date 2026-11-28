@@ -54,8 +54,9 @@ static var _cache: Dictionary = {}
 const ELEV: float = PI / 6.0  # 2:1 iso = 30 degree camera elevation
 ## Art-ITB-19: the 3:4 ship projection looks down at asin(0.75) = 48.6 degrees.
 const ELEV_ITB: float = 0.848062
-## Art-ITB-19: ITB crew are mech-sized: about 1.6x the model scale, so a unit is nearly a tile wide.
-const ITB_SCALE: float = 1.7
+## Art-ITB-19/28: ITB crew are mech-sized. On the big display tiles (tw 40-80) 1.05x the model scale
+## makes a unit about one tile tall (it was 1.7x on the small tiles of v2).
+const ITB_SCALE: float = 1.0
 
 
 static func elev() -> float:

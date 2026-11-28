@@ -132,6 +132,102 @@ func test_itb_pick_round_trip_and_crew_frame() -> void:
 					ink += 1
 	assert_gt(opaque, 400, "ITB crew frame has a body")
 	assert_gt(ink, 60, "ITB crew has the near-black outline")
-	assert_gt(IsoCrewPainter.body_h(32), Iso.tile_h(32), "ITB crew stands taller than a tile")
+	assert_gte(IsoCrewPainter.body_h(32), Iso.tile_h(32), "ITB crew is at least a tile tall")
 	Iso.itb = false
 	assert_lt(IsoCrewPainter.body_h(32), 40, "default crew size unchanged")
+
+
+# ---- v3: display layout (Art-ITB-23..28) -------------------------------------------------------
+
+func _itb_screen() -> Control:
+	var screen: Control = load("res://game/scenes/ship/ship_screen.tscn").instantiate()
+	add_child_autofree(screen)
+	screen.live = false
+	ItbStyle.set_enabled(true)  # after _ready (which reads --style) so the board is built in ITB mode
+	screen.start_combat(reg, "sparrow", "smuggler_runner", 5)
+	return screen
+
+
+func test_display_layout_is_coarse_valid_and_leaves_the_sim_alone() -> void:
+	for id: String in ["sparrow", "smuggler_runner"]:
+		var sim: Dictionary = reg.ship(id)
+		var d: Dictionary = ShipDisplay.build(sim)
+		var cells: int = int(d["grid"]["w"]) * int(d["grid"]["h"])
+		assert_lte(cells, 18, "%s: coarse board (%d tiles)" % [id, cells])
+		assert_eq((d["rooms"] as Array).size(), (sim["rooms"] as Array).size(), "same rooms")
+		var rects: Dictionary = {}
+		for rv: Variant in d["rooms"]:
+			var r: Dictionary = rv
+			rects[str(r["id"])] = ShipLayout.rect(r)
+			assert_gte(ShipLayout.rect(r).size.x, 1)
+			assert_gte(ShipLayout.rect(r).size.y, 1)
+		var ids: Array = rects.keys()
+		for i: int in ids.size():
+			for j: int in range(i + 1, ids.size()):
+				assert_false((rects[ids[i]] as Rect2i).intersects(rects[ids[j]]), "%s/%s do not overlap" % [ids[i], ids[j]])
+		for rv2: Variant in sim["rooms"]:
+			var a: Dictionary = rv2
+			for b: Variant in a.get("links", []):
+				var sb: Dictionary = ShipLayout.room(sim, str(b))
+				if ShipLayout.touches(ShipLayout.rect(a), ShipLayout.rect(sb)):
+					assert_true(ShipLayout.touches(rects[str(a["id"])], rects[str(b)]), "%s-%s still share a wall" % [a["id"], b])
+	var bridge: Dictionary = ShipLayout.room(reg.ship("sparrow"), "bridge")
+	assert_eq(ShipLayout.rect(bridge), Rect2i(10, 2, 4, 3), "sim plan data is untouched")
+	assert_eq(int(ShipDisplay.build(reg.ship("sparrow"))["grid"]["w"]) * int(ShipDisplay.build(reg.ship("sparrow"))["grid"]["h"]), 12, "Sparrow: 12 big tiles")
+
+
+func test_clicking_each_display_tile_selects_its_room() -> void:
+	var screen: Control = _itb_screen()
+	var map: ShipMapView = screen._map
+	map._process(0.0)
+	assert_true(map.display_layout())
+	var offsets: Array[Vector2] = [Vector2(0.5, 0.5), Vector2(0.85, 0.85), Vector2(0.15, 0.85), Vector2(0.85, 0.15), Vector2(0.3, 0.3), Vector2(0.1, 0.1), Vector2(0.5, 0.15), Vector2(0.15, 0.5), Vector2(0.5, 0.85), Vector2(0.85, 0.5)]
+	for side: Array in [[screen.combat.player, false], [screen.combat.enemy, true]]:
+		var ship: ShipState = side[0]
+		var plan: Dictionary = map._plan(ship)
+		var m: Dictionary = map.view_metrics(ship, map.area_for(side[1]))
+		var tw: int = int(m["cell"])
+		var origin: Vector2 = m["origin"]
+		for rv: Variant in plan["rooms"]:
+			var room: Dictionary = rv
+			var rc: Rect2i = ShipLayout.rect(room)
+			var clicks: int = 0
+			for y: int in range(rc.position.y, rc.end.y):
+				for x: int in range(rc.position.x, rc.end.x):
+					for off: Vector2 in offsets:
+						var pt: Vector2 = origin + Iso.to_screen(Vector2(x, y) + off, tw)
+						# The deck plane always inverts to the tile (the same transform the painter uses).
+						assert_eq(str(ShipLayout.room_at(plan, Iso.cell_at(pt - origin, tw)).get("id", "")), str(room["id"]))
+						var tall: String = map._tall_hit(ship, plan, origin, tw, pt)
+						if tall != "" and tall != str(room["id"]):
+							continue  # another room's crew body or machine stands there: it selects its own room
+						var hit: Dictionary = map.room_at(pt)
+						assert_eq(str(hit.get("room", "")), str(room["id"]), "click in %s tile (%d,%d)" % [room["id"], x, y])
+						clicks += 1
+			assert_gt(clicks, 0, "room %s can be clicked" % room["id"])
+	# Crew stand on their own room's tiles.
+	for k: Variant in map._crew_nodes.keys():
+		var spr: Node2D = map._crew_nodes[k] as Node2D
+		var is_enemy: bool = str(k).begins_with("enemy")
+		var ship2: ShipState = screen.combat.enemy if is_enemy else screen.combat.player
+		var m2: Dictionary = map.view_metrics(ship2, map.area_for(is_enemy))
+		var rp: Vector2 = Iso.to_plan(spr.position - (m2["origin"] as Vector2), int(m2["cell"]))
+		var src: Dictionary = ShipLayout.room(map._plan(ship2), str(spr.get_meta("room", "")))
+		assert_true(Rect2(ShipLayout.rect(src)).grow(0.25).has_point(rp), "%s stands in its room (%s)" % [k, rp])
+	# Arrow keys still find neighbours on the display board.
+	var moved: int = 0
+	for dv: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if screen._neighbor(screen.combat.player, "life", dv) != "":
+			moved += 1
+	assert_gte(moved, 2, "arrow keys move between display rooms")
+
+
+func test_display_board_is_bigger_and_default_is_untouched() -> void:
+	var screen: Control = _itb_screen()
+	var map: ShipMapView = screen._map
+	var pm: Dictionary = map.view_metrics(screen.combat.player, map.area_for(false))
+	assert_gte(int(pm["cell"]), 48, "ITB display tiles are big (v2 used 32)")
+	ItbStyle.set_enabled(false)
+	Iso.itb = false
+	var plain: Dictionary = map.view_metrics(screen.combat.player, map.area_for(false))
+	assert_eq(int(plain["cell"]), 28, "default style keeps the 28 px board")

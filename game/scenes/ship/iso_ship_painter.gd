@@ -73,10 +73,10 @@ static func heights(tw: int) -> Dictionary:
 	if Iso.itb:
 		# Art-ITB-16: chunky blocks - a thick slab and walls about a tile tall.
 		return {
-			"slab": maxi(6, th * 6 / 10),
-			"wall": maxi(8, th * 9 / 10),
-			"part": maxi(4, th / 3 + 1),
-			"stub": maxi(3, th / 4),
+			"slab": maxi(6, th / 2),
+			"wall": maxi(8, th * 62 / 100),
+			"part": maxi(4, th / 8),
+			"stub": 3,
 			"machine": maxi(6, th * 9 / 10),
 			"module": maxi(5, th * 6 / 10),
 			"turret": maxi(4, th * 4 / 10 + 1),
@@ -188,7 +188,8 @@ static func extent(plan: Dictionary, tw: int) -> Rect2:
 		r = Rect2(s, Vector2.ZERO) if first else r.expand(s)
 		first = false
 	var up: float = float(maxi(int(h["wall"]), int(h["machine"])) + 3)
-	return Rect2(r.position.x - 2.0, r.position.y - up, r.size.x + 4.0, r.size.y + up + float(h["slab"]) + 3.0)
+	var plate: float = 16.0 if Iso.itb else 0.0  # Art-ITB-26: the navy plate under the board
+	return Rect2(r.position.x - 2.0, r.position.y - up, r.size.x + 4.0, r.size.y + up + float(h["slab"]) + 3.0 + plate)
 
 
 ## Largest tile width (multiple of 4, TW_MIN..TW_MAX) whose board fits `avail`.
@@ -383,7 +384,16 @@ static func _n_screen(c: Vector2i, tw: int, o: Vector2i) -> Vector2i:
 	return o + Vector2i((c.x - c.y) * Iso.half_w(tw), (c.x + c.y) * Iso.half_h(tw))
 
 
+## Art-ITB-25: ITB display tiles keep the machine in the back part of its tile (the crew stand in
+## front), so machine plan points are pulled toward the room's back corner by this factor.
+const MACHINE_SCALE: float = 0.56
+static var _mscale: float = 1.0
+static var _morigin: Vector2 = Vector2.ZERO
+
+
 static func _p(p: Vector2, z: float, tw: int, o: Vector2i) -> Vector2:
+	if _mscale != 1.0:
+		p = _morigin + (p - _morigin) * _mscale
 	return Vector2(o) + Iso.to_screen(p, tw) - Vector2(0.0, z)
 
 
@@ -424,7 +434,7 @@ static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dicti
 	var rivet: bool = not is_room and hs % 3 == 0
 	# Top face: back-edge seams, a soft front-edge shade, grate slits / rivets for texture.
 	if ItbStyle.enabled:
-		_itb_top(cv, n, tw, top, is_room, hs, grate, pal)
+		_itb_top(cv, n, tw, top, is_room, hs, grate, pal, str(room.get("system", "")), (c.x + c.y) % 2)
 	else:
 		for r: int in th:
 			var sp: Vector2i = Iso.row_span(r, tw)
@@ -530,7 +540,7 @@ static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dicti
 
 ## SR-7 (Art-ITB): flat top face with a lit back-left rim, dark seams on the other three edges and
 ## a few clustered speckles (never per-pixel noise). Colours come from the ITB ramps in `pal`.
-static func _itb_top(cv: _Canvas, n: Vector2i, tw: int, top: Color, is_room: bool, hs: int, grate: bool, pal: Dictionary) -> void:
+static func _itb_top(cv: _Canvas, n: Vector2i, tw: int, top: Color, is_room: bool, hs: int, grate: bool, pal: Dictionary, sys: String = "", parity: int = 0) -> void:
 	var th: int = Iso.tile_h(tw)
 	var hi: Color = pal["hi"]
 	var lo: Color = pal["lo"]
@@ -546,6 +556,9 @@ static func _itb_top(cv: _Canvas, n: Vector2i, tw: int, top: Color, is_room: boo
 			elif grate and r % 2 == 1 and r > 1 and r < th - 2 and x > sp.x + 2 and x < sp.y - 2:
 				col = lo
 			cv.put(n.x + x, n.y + r, col)
+	if tw >= 40:
+		_itb_plating(cv, n, tw, top, is_room, hs, pal, sys, parity)
+		return
 	# Speckle clusters: 2px, placed by the cell hash so they never move.
 	if hs % 3 == 0:
 		var sx: int = (hs / 3) % maxi(1, tw / 4) - tw / 8
@@ -555,6 +568,52 @@ static func _itb_top(cv: _Canvas, n: Vector2i, tw: int, top: Color, is_room: boo
 	elif hs % 4 == 1 and is_room:
 		var hx: int = (hs / 5) % maxi(1, tw / 4) - tw / 8
 		cv.put(n.x + hx, n.y + th / 2, hi)
+
+
+## Art-ITB-24: big-tile top texture, flat tones only. An inset deck plate (darker panel inside a
+## light rim, 1px groove between them), a rivet at each corner, and hazard stripes along the front
+## rim of the engineering rooms (drive, reactor, radiators, fold drive). Weapon rooms get a red
+## chevron mark and the bridge a lit centre strip. Positions come from the tile diamond only, so
+## the texture never moves or flickers.
+const HAZARD_SYSTEMS: Array[String] = ["main_drive", "reactor", "radiators", "fold_drive"]
+
+
+static func _itb_plating(cv: _Canvas, n: Vector2i, tw: int, top: Color, is_room: bool, hs: int, pal: Dictionary, sys: String, parity: int) -> void:
+	var th: int = Iso.tile_h(tw)
+	var hw: int = Iso.half_w(tw)
+	var hh: float = float(th) * 0.5
+	var hi: Color = pal["hi"]
+	var lo: Color = pal["lo"]
+	var groove: Color = (pal["seam"] as Color).lightened(0.35)
+	var panel: Color = top.darkened(0.14 if parity == 0 else 0.2)
+	var hazard: bool = HAZARD_SYSTEMS.has(sys)
+	var accent: Color = (ItbStyle.ACCENTS["orange"] as Array)[1]
+	for r: int in th:
+		var sp: Vector2i = Iso.row_span(r, tw)
+		for x: int in range(sp.x + 1, sp.y):
+			var px: float = (float(x) + 0.5) / float(hw)
+			var py: float = (float(r) + 0.5 - hh) / hh
+			var d: float = absf(px) + absf(py)
+			var col: Color = top
+			if d < 0.70:
+				col = panel
+			if absf(d - 0.72) * hh < 0.62:
+				col = groove
+			if hazard and d > 0.80 and d < 0.97 and py > -0.05:
+				col = accent if ((x + 2 * r) / 3) % 2 == 0 else ItbStyle.OUTLINE
+			if is_room and sys != "" and d < 0.70:
+				if sys == "bridge" and absf(py) < 0.12 and absf(px) < 0.45:
+					col = hi
+				elif (sys == "railgun_mount" or sys == "pdc") and absf(px) < 0.34 and absf(py - 0.25) < 0.12 + (0.34 - absf(px)) * 0.1 and py > 0.0:
+					col = (ItbStyle.ACCENTS["red"] as Array)[1]
+			cv.put(n.x + x, n.y + r, col)
+	# Rivets at the four plate corners.
+	for v: Vector2 in [Vector2(-0.86, 0.0), Vector2(0.86, 0.0), Vector2(0.0, -0.86), Vector2(0.0, 0.86)]:
+		var rx: int = n.x + roundi(v.x * float(hw)) - (1 if v.x > 0.0 else 0)
+		var ry: int = n.y + roundi(hh + v.y * hh) - (1 if v.y > 0.0 else 0)
+		if not hazard or v.y <= 0.0:
+			cv.put(rx, ry, hi)
+			cv.put(rx + 1, ry, lo)
 
 
 static func _box(cv: _Canvas, r: Rect2, z0: float, z1: float, tw: int, o: Vector2i, top: Color, left: Color, right: Color) -> void:
@@ -593,7 +652,9 @@ static func _bands(cv: _Canvas, r: Rect2, z0: float, z1: float, tw: int, o: Vect
 			cv.line(_p(Vector2(r.end.x, y), z1, tw, o), _p(Vector2(r.end.x, y), z0, tw, o), col)
 
 
-## Art-ITB-18: a soft drop shadow of the whole board (two offset silhouettes), so the board floats.
+## Art-ITB-26 (replaces the soft shadow of Art-ITB-18): the board floats over a flat navy plate,
+## the board silhouette dropped 16 px with a near-black core 8 px under it, so the underside reads
+## against the dark backdrop.
 static func board_shadow(img: Image) -> Image:
 	var w: int = img.get_width()
 	var h: int = img.get_height()
@@ -601,16 +662,22 @@ static func board_shadow(img: Image) -> Image:
 	var out: PackedByteArray = PackedByteArray()
 	out.resize(w * h * 4)
 	out.fill(0)
-	for y: int in h:
-		for x: int in w:
-			if src[(y * w + x) * 4 + 3] == 0:
-				continue
-			for layer: Vector2i in [Vector2i(10, 70), Vector2i(18, 40)]:
-				var yy: int = y + layer.x
-				if yy >= h:
+	var layers: Array = [[16, Color8(34, 48, 82)], [8, Color8(10, 13, 24)]]
+	for lv: Variant in layers:
+		var layer: Array = lv
+		var c: Color = layer[1]
+		for y: int in h:
+			var yy: int = y + int(layer[0])
+			if yy >= h:
+				break
+			for x: int in w:
+				if src[(y * w + x) * 4 + 3] == 0:
 					continue
-				var j: int = (yy * w + x) * 4 + 3
-				out[j] = maxi(out[j], layer.y)
+				var j: int = (yy * w + x) * 4
+				out[j] = c.r8
+				out[j + 1] = c.g8
+				out[j + 2] = c.b8
+				out[j + 3] = 255
 	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out)
 
 
@@ -740,8 +807,8 @@ static func _hash(x: int, y: int, s: int) -> int:
 ## Vertical cylinder (plan circle radius `rad` around `c`), shaded left-lit; optional top colour.
 static func _vcyl(cv: _Canvas, c: Vector2, rad: float, z0: float, z1: float, tw: int, o: Vector2i, body: Color, top: Color) -> void:
 	var sc: Vector2 = _p(c, 0.0, tw, o)
-	var a: float = rad * 1.4142 * float(Iso.half_w(tw))
-	var b: float = rad * 1.4142 * float(Iso.half_h(tw))
+	var a: float = rad * _mscale * 1.4142 * float(Iso.half_w(tw))
+	var b: float = rad * _mscale * 1.4142 * float(Iso.half_h(tw))
 	var x0: int = floori(sc.x - a)
 	var x1: int = ceili(sc.x + a)
 	for x: int in range(x0, x1 + 1):
@@ -773,7 +840,7 @@ static func _dot(cv: _Canvas, p: Vector2, z: float, tw: int, o: Vector2i, c: Col
 ## Machine height scale (px) for a tile width.
 static func machine_h(tw: int) -> float:
 	if Iso.itb:
-		return float(maxi(8, tw / 2))  # Art-ITB-16: machines stand taller
+		return float(maxi(8, tw * 9 / 25))  # Art-ITB-16/25: props about 0.7 tile tall on the big tiles
 	return float(maxi(6, (tw * 2) / 5))
 
 
@@ -818,6 +885,14 @@ static func _draw_machine(cv: _Canvas, room: Dictionary, tw: int, o: Vector2i, h
 
 
 static func draw_machine_at(cv: _Canvas, sys: String, p: Vector2, room_size: Vector2i, tw: int, o: Vector2i, is_enemy: bool) -> void:
+	if Iso.itb:
+		_mscale = MACHINE_SCALE
+		_morigin = p
+	_draw_machine_raw(cv, sys, p, room_size, tw, o, is_enemy)
+	_mscale = 1.0
+
+
+static func _draw_machine_raw(cv: _Canvas, sys: String, p: Vector2, room_size: Vector2i, tw: int, o: Vector2i, is_enemy: bool) -> void:
 	var z: Color = ZONE[zone_of(sys)]
 	var steel: Color = Color8(92, 98, 108) if not is_enemy else Color8(100, 90, 80)
 	var dark: Color = steel.darkened(0.35)

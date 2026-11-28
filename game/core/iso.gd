@@ -16,7 +16,7 @@ const TW_MAX: int = 48
 static var itb: bool = false
 
 const TW_MIN_ITB: int = 16
-const TW_MAX_ITB: int = 64
+const TW_MAX_ITB: int = 80
 
 
 static func tw_min() -> int:
