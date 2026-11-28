@@ -52,6 +52,56 @@ const EMISSIVE: Array[String] = ["glint", "lamp", "tool"]
 static var _cache: Dictionary = {}
 
 const ELEV: float = PI / 6.0  # 2:1 iso = 30 degree camera elevation
+## Art-ITB-19: the 3:4 ship projection looks down at asin(0.75) = 48.6 degrees.
+const ELEV_ITB: float = 0.848062
+## Art-ITB-19: ITB crew are mech-sized: about 1.6x the model scale, so a unit is nearly a tile wide.
+const ITB_SCALE: float = 1.7
+
+
+static func elev() -> float:
+	return ELEV_ITB if Iso.itb else ELEV
+
+
+static func unit_scale() -> float:
+	return ITB_SCALE if Iso.itb else 1.0
+
+
+## Art-ITB-19: flat team palette (steel body, one saturated team accent, near-black joints).
+static func _itb_pal(is_enemy: bool, variant: String) -> Dictionary:
+	var st: Array[Color] = ItbStyle.RUST if is_enemy else ItbStyle.STEEL
+	var acc: Array = ItbStyle.ACCENTS["orange"] if is_enemy else ItbStyle.ACCENTS["cyan"]
+	var vis: Array = ItbStyle.ACCENTS["yellow"] if is_enemy else ItbStyle.ACCENTS["blue"]
+	var team: Array = ItbStyle.ACCENTS["red"] if is_enemy else ItbStyle.ACCENTS["blue"]
+	if variant == "turgan":
+		team = ItbStyle.ACCENTS["green"]
+		acc = ItbStyle.ACCENTS["yellow"]
+	return {
+		"suit": st[4] if not is_enemy else st[3], "limb": st[3] if not is_enemy else st[2],
+		"joint": st[1], "boot": st[0], "pack": st[2], "band": team[1],
+		"visor": vis[0] if not is_enemy else vis[1], "glint": ItbStyle.WHITES[1], "plate": st[1],
+		"stencil": st[1], "gun": st[0], "tool": ItbStyle.ACCENTS["orange"][2],
+		"pad": team[1], "lamp": acc[2],
+	}
+
+
+## Art-ITB-19: chunkier proportions (thicker limbs and torso, no tiny stencil marks).
+static func _chunk(src: Array) -> Array:
+	var out: Array = []
+	for pr: Array in src:
+		if str(pr[4]) == "stencil":
+			continue
+		var q: Array = pr.duplicate()
+		if str(q[0]) == "c":
+			q[3] = float(q[3]) * 1.3
+		else:
+			var r: Vector3 = q[2]
+			var key: String = str(q[4])
+			if key == "suit" or key == "pack" or key == "pad":
+				q[2] = Vector3(r.x * 1.12, r.y * 1.12, r.z * 1.04)
+			elif key == "boot":
+				q[2] = Vector3(r.x * 1.2, r.y * 1.25, r.z * 1.15)
+		out.append(q)
+	return out
 
 
 static func clear_cache() -> void:
@@ -60,10 +110,12 @@ static func clear_cache() -> void:
 
 ## Crew height in screen pixels (helmet top to the soles) for a tile width.
 static func body_h(tw: int) -> int:
-	return int(round(MODEL_TOP * cos(ELEV) * float(tw) / 28.0)) + 1
+	return int(round(MODEL_TOP * cos(elev()) * unit_scale() * float(tw) / 28.0)) + 1
 
 
 static func frame_size(tw: int) -> Vector2i:
+	if Iso.itb:
+		return Vector2i(tw * 3 / 2 + 16, body_h(tw) + tw / 2 + 8)
 	return Vector2i(tw + 16, body_h(tw) + tw / 2 + 8)
 
 
@@ -74,7 +126,7 @@ static func anchor(tw: int) -> Vector2i:
 
 ## Body rect relative to the feet (for picking).
 static func body_rect(tw: int) -> Rect2:
-	var w: float = float(tw) * 0.55
+	var w: float = float(tw) * (0.85 if Iso.itb else 0.55)
 	var h: float = float(body_h(tw))
 	return Rect2(-w * 0.5, -h, w, h + 2.0)
 
@@ -146,6 +198,8 @@ static func sheet(is_enemy: bool, tw: int) -> Image:
 # end 2), r (capsule radius), colour key, group id (for inner lines)].
 
 static func _parts(anim: String, f: int, is_enemy: bool, variant: String = "") -> Array:
+	if Iso.itb:
+		return _parts_itb(anim, f, is_enemy, variant)
 	var p: Array = []
 	var swing: float = 0.0
 	var bob: float = 0.0
@@ -245,6 +299,55 @@ static func _parts(anim: String, f: int, is_enemy: bool, variant: String = "") -
 	return p
 
 
+## Art-ITB-19: the ITB crew is a little boxy mech (original design): block legs and feet, a wide
+## torso with a team-coloured chest bar, big shoulder blocks, a cannon arm, a square head with a
+## glowing visor slit and an antenna lamp. Kind "b" = axis-aligned box (centre, half extents).
+static func _parts_itb(anim: String, f: int, is_enemy: bool, variant: String) -> Array:
+	var p: Array = []
+	var swing: float = 0.0
+	var bob: float = 0.0
+	if anim == "walk":
+		swing = [1.0, 0.0, -1.0, 0.0][f]
+		bob = 0.8 if f % 2 == 1 else 0.0
+	elif anim == "idle":
+		bob = 0.7 if f == 1 else 0.0
+	var up: Vector3 = Vector3(0, 0, -bob)
+	var wide: float = 1.15 if (is_enemy and variant == "turgan") else 1.0
+	for s: int in [-1, 1]:
+		var st: float = swing * float(s) * 2.6
+		var lift: float = 1.4 if (anim == "walk" and ((f == 1 and s < 0) or (f == 3 and s > 0))) else 0.0
+		p.append(["b", Vector3(st, 3.8 * s, 5.2 + lift), Vector3(2.7, 2.3, 3.4), 0.0, "limb", 1 + (s + 1) / 2])
+		p.append(["b", Vector3(st + 1.6, 3.8 * s, 1.5 + lift), Vector3(4.2, 3.0, 1.5), 0.0, "boot", 1 + (s + 1) / 2])
+	p.append(["b", Vector3(0, 0, 9.4) + up, Vector3(3.4, 5.6, 1.4), 0.0, "joint", 3])
+	p.append(["b", Vector3(0, 0, 15.6) + up, Vector3(4.8 * wide, 6.6 * wide, 5.0), 0.0, "suit", 3])
+	p.append(["b", Vector3(5.0 * wide, 0, 17.4) + up, Vector3(0.5, 4.4, 1.5), 0.0, "band", 3])
+	p.append(["b", Vector3(5.0 * wide, 0, 13.6) + up, Vector3(0.5, 3.0, 1.5), 0.0, "plate", 3])
+	p.append(["b", Vector3(-5.8, 0, 16.6) + up, Vector3(1.8, 4.8, 4.2), 0.0, "pack", 4])
+	for s2: int in [-1, 1]:
+		var sy: float = 8.8 * float(s2) * wide
+		p.append(["b", Vector3(0.2, sy, 20.0) + up, Vector3(3.4, 2.8, 2.6), 0.0, "pad", 7])
+		var gun_arm: bool = s2 < 0
+		var reach: float = 0.0
+		if anim == "work":
+			reach = 3.6 + (1.0 if f == 1 else 0.0)
+		elif anim == "walk":
+			reach = -swing * float(s2) * 2.0
+		if gun_arm:
+			# Cannon arm: a long dark barrel block along the forearm.
+			p.append(["b", Vector3(1.2 + reach * 0.5, sy, 15.0) + up, Vector3(2.0, 2.1, 3.6), 0.0, "limb", 5])
+			p.append(["b", Vector3(5.4 + reach, sy, 13.2) + up, Vector3(4.6, 1.9, 1.9), 0.0, "gun", 5])
+		else:
+			p.append(["b", Vector3(1.0 + reach * 0.5, sy, 14.6) + up, Vector3(2.0, 2.1, 4.0), 0.0, "limb", 6])
+			p.append(["b", Vector3(2.4 + reach, sy, 10.4) + up, Vector3(2.4, 2.4, 1.8), 0.0, "joint", 6])
+	if anim == "work":
+		p.append(["b", Vector3(10.6, -8.8 * wide, 13.2), Vector3(1.0, 1.0, 1.0), 0.0, "tool", 8])
+	p.append(["b", Vector3(0, 0, 21.8) + up, Vector3(2.0, 2.4, 0.8), 0.0, "joint", 9])
+	p.append(["b", Vector3(0.4, 0, 25.0) + up, Vector3(3.8, 4.2, 3.1), 0.0, "suit", 9])
+	p.append(["b", Vector3(4.3, 0, 25.4) + up, Vector3(0.5, 3.4, 1.2), 0.0, "visor", 9])
+	p.append(["b", Vector3(-0.6, 0, 29.0) + up, Vector3(1.0, 1.0, 1.0), 0.0, "lamp", 9])
+	return p
+
+
 ## ISO-8: Turgan boarders (option A) get their own silhouette on the shared rig: a broad,
 ## hunched torso with a back hump, huge hazard pads, thick limbs, a low small helmet sunk
 ## between the shoulders with a slit visor and jaw guards (tusks), and a stubby shotgun.
@@ -325,15 +428,21 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, varia
 	var pal: Dictionary = PAL_ENEMY if is_enemy else PAL_PLAYER
 	if is_enemy and variant == "turgan":
 		pal = PAL_TURGAN
-	var k: float = float(tw) / 28.0
+	var itb: bool = Iso.itb
+	if itb:
+		pal = _itb_pal(is_enemy, variant)
+	var k: float = float(tw) / 28.0 * unit_scale()
+	var el: float = elev()
 	var dead: bool = anim == "dead"
 	var parts: Array = _parts("idle" if dead else anim, 0 if dead else f, is_enemy, variant)
 	if dead:
 		parts = _parts("dead", 0, is_enemy, variant)
+	if itb:
+		parts = _chunk(parts)
 	# Camera basis in world space (x, y plan, z up): right R, screen-down Y, toward-camera V.
 	var R: Vector3 = Vector3(1, -1, 0).normalized()
-	var Y: Vector3 = Vector3(sin(ELEV) / sqrt(2.0), sin(ELEV) / sqrt(2.0), -cos(ELEV))
-	var V: Vector3 = Vector3(cos(ELEV) / sqrt(2.0), cos(ELEV) / sqrt(2.0), sin(ELEV))
+	var Y: Vector3 = Vector3(sin(el) / sqrt(2.0), sin(el) / sqrt(2.0), -cos(el))
+	var V: Vector3 = Vector3(cos(el) / sqrt(2.0), cos(el) / sqrt(2.0), sin(el))
 	var L: Vector3 = (V * 0.55 - R * 0.65 + Vector3(0, 0, 0.55)).normalized()
 	# World -> body: undo yaw (and the fall for the dead pose: lying on the back, feet forward).
 	var yaw: float = float(d) * PI / 4.0
@@ -344,8 +453,8 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, varia
 	var dir_b: Vector3 = to_body * (-V)
 	var lift: Vector3 = Vector3(6.0, 0, -15.0) if dead else Vector3.ZERO  # dead: lie on the back, centred on the cell
 	# Shadow under the feet.
-	var rx: float = float(tw) * (0.42 if dead else 0.26)
-	var ry: float = rx * 0.5
+	var rx: float = float(tw) * (0.42 if dead else 0.26) * (1.35 if itb else 1.0)
+	var ry: float = rx * (0.75 if itb else 0.5)
 	for y: int in range(int(an.y - ry) - 1, int(an.y + ry) + 2):
 		for x: int in range(int(an.x - rx) - 1, int(an.x + rx) + 2):
 			var dx: float = (float(x) + 0.5 - an.x) / rx
@@ -365,7 +474,14 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, varia
 			var best_n: Vector3 = Vector3.ZERO
 			for i: int in parts.size():
 				var pr: Array = parts[i]
-				var hit: Vector4 = _hit_e(o, dir_b, pr[1], pr[2]) if str(pr[0]) == "e" else _hit_c(o, dir_b, pr[1], pr[2], float(pr[3]))
+				var hit: Vector4
+				match str(pr[0]):
+					"e":
+						hit = _hit_e(o, dir_b, pr[1], pr[2])
+					"b":
+						hit = _hit_b(o, dir_b, pr[1], pr[2])
+					_:
+						hit = _hit_c(o, dir_b, pr[1], pr[2], float(pr[3]))
 				if hit.w > 0.0 and hit.w < best_t:
 					best_t = hit.w
 					best = i
@@ -378,10 +494,20 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, varia
 			if not EMISSIVE.has(key) and not (is_enemy and key == "visor"):
 				var nw: Vector3 = (to_world * best_n).normalized()
 				var ndl: float = nw.dot(L)
-				if ndl > 0.55:
-					col = base.lightened(0.16)
+				if itb:
+					# Fixed 3 tones: top face light, screen-left faces base, screen-right faces dark.
+					if nw.z > 0.6:
+						col = ItbStyle.snap(base.lightened(0.3))
+					elif nw.dot(R) > 0.05:
+						col = ItbStyle.snap(base.darkened(0.42))
+				elif ndl > 0.55:
+					col = base.lightened(0.16 if not itb else 0.0)
+					if itb:
+						col = ItbStyle.snap(base.lightened(0.28))
 				elif ndl < 0.08:
-					col = base.darkened(0.32)
+					col = base.darkened(0.32 if not itb else 0.42)
+			if itb:
+				col = ItbStyle.snap(col)
 			img.set_pixel(px, py, col)
 			depth[Vector2i(px, py)] = best_t
 			group[Vector2i(px, py)] = int(parts[best][5])
@@ -396,7 +522,7 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, varia
 				dark.append(p)
 				break
 	for p2: Vector2i in dark:
-		img.set_pixelv(p2, img.get_pixelv(p2).darkened(0.5))
+		img.set_pixelv(p2, img.get_pixelv(p2).darkened(0.5) if not itb else ItbStyle.snap(img.get_pixelv(p2).darkened(0.55)))
 	# Bold 1px ink outline around the silhouette.
 	var edge: Array[Vector2i] = []
 	for kv2: Variant in depth.keys():
@@ -406,8 +532,35 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, varia
 			if not depth.has(q2) and q2.x >= 0 and q2.y >= 0 and q2.x < fs.x and q2.y < fs.y:
 				edge.append(q2)
 	for e: Vector2i in edge:
-		img.set_pixelv(e, INK)
+		img.set_pixelv(e, ItbStyle.OUTLINE if itb else INK)
 	return img
+
+
+## Ray / axis-aligned box (centre c, half extents h). Returns (normal.xyz, t) with t < 0 on a miss.
+static func _hit_b(o: Vector3, d: Vector3, c: Vector3, h: Vector3) -> Vector4:
+	var tmin: float = -INF
+	var tmax: float = INF
+	var nrm: Vector3 = Vector3.ZERO
+	for ax: int in 3:
+		var dv: float = d[ax]
+		if absf(dv) < 1e-9:
+			dv = 1e-9
+		var t1: float = (c[ax] - h[ax] - o[ax]) / dv
+		var t2: float = (c[ax] + h[ax] - o[ax]) / dv
+		var sgn: float = -1.0
+		if t1 > t2:
+			var tmp: float = t1
+			t1 = t2
+			t2 = tmp
+			sgn = 1.0
+		if t1 > tmin:
+			tmin = t1
+			nrm = Vector3.ZERO
+			nrm[ax] = sgn
+		tmax = minf(tmax, t2)
+	if tmax < tmin or tmax <= 0.0:
+		return Vector4(0, 0, 0, -1)
+	return Vector4(nrm.x, nrm.y, nrm.z, tmin)
 
 
 ## Ray / axis-aligned ellipsoid. Returns (normal.xyz, t) with t < 0 on a miss.

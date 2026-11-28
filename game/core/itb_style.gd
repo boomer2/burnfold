@@ -52,6 +52,7 @@ static var _panel_cache: Dictionary = {}
 
 ## Switch the variant. Painter caches are keyed without the style, so they are cleared here.
 static func set_enabled(on: bool) -> void:
+	Iso.itb = on
 	if on == enabled:
 		return
 	enabled = on
@@ -73,6 +74,14 @@ static func init_from_env() -> void:
 		elif a == "--style=default":
 			want = false
 	set_enabled(want)
+	Iso.itb = enabled  # ship view only; CQB resets it to 2:1
+
+
+## Art-ITB-21: bold UI text. Two OFL pixel fonts (Pixelify Sans, Jersey 10) were tried at 12-14 px
+## and rejected: their letter forms break up at HUD sizes (G/B/6/8 merge) and they lack CJK. The
+## HUD keeps Fusion Pixel (OFL, already shipped, all four languages) and draws each line twice, one
+## pixel apart, for a heavy blocky stroke. Rendering effect only; the font file is untouched.
+const BOLD_DX: float = 1.0
 
 
 static func palette() -> Array[Color]:
@@ -92,12 +101,12 @@ static func ship_palette(is_enemy: bool) -> Dictionary:
 	var s: Array[Color] = RUST if is_enemy else STEEL
 	var f: Array[Color] = RUST_FLOOR if is_enemy else FLOOR
 	return {
-		"deck_a": s[2], "deck_b": s[1],
-		"floor_a": f[3], "floor_b": f[3], "seam": f[1],
+		"deck_a": s[3], "deck_b": s[3],
+		"floor_a": f[4], "floor_b": f[4], "seam": f[1],
 		"slab_l": s[2], "slab_r": s[1], "rim": f[4],
 		"wall_y": s[2], "wall_x": s[1], "cap": s[4],
 		"cut": s[1], "armor": s[1],
-		"hi": f[4], "lo": f[1], "deep": s[0],
+		"hi": WHITES[0], "lo": f[1], "deep": s[0],
 	}
 
 
@@ -180,6 +189,21 @@ static func panel_image(size: Vector2i, accent: Color, opts: Dictionary = {}) ->
 
 
 ## Pip row (power-grid / health style): `filled` of `total` pips, each 5x8 with a 1px dark rim.
+## Art-ITB-20: chunky segmented bar (ink frame, `segs` 3px-gap cells, lit top row), like the ITB
+## power-grid strip. `frac` 0..1 fills whole segments from the left (a partial one rounds up).
+static func draw_segbar(ci: CanvasItem, r: Rect2, frac: float, col: Color, segs: int = 8) -> void:
+	ci.draw_rect(r, OUTLINE)
+	var inner: Rect2 = r.grow(-1.0)
+	var gap: float = 1.0
+	var cw: float = floorf((inner.size.x - gap * float(segs - 1)) / float(segs))
+	var lit: int = ceili(clampf(frac, 0.0, 1.0) * float(segs) - 0.001)
+	for i: int in segs:
+		var cr: Rect2 = Rect2(inner.position.x + float(i) * (cw + gap), inner.position.y, cw, inner.size.y)
+		ci.draw_rect(cr, col if i < lit else UI_FILL_2)
+		if i < lit:
+			ci.draw_rect(Rect2(cr.position, Vector2(cr.size.x, 1.0)), col.lightened(0.4))
+
+
 static func draw_pips(ci: CanvasItem, at: Vector2, filled: int, total: int, col: Color) -> float:
 	var x: float = at.x
 	for i: int in total:

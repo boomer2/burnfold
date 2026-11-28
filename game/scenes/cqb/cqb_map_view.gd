@@ -32,6 +32,7 @@ var _iso_board: CqbIsoBoard
 
 
 func _ready() -> void:
+	Iso.itb = false  # Art-ITB-15: CQB always runs the 2:1 projection
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	clip_contents = true

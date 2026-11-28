@@ -210,25 +210,34 @@ func _draw_system_slot(sr: Rect2, slot: Dictionary) -> void:
 	_text(Vector2(sr.position.x + 2.0, sr.position.y + 1.0), name, ncol, sr.size.x - 3.0)
 	var cap: int = int(slot.get("power_cap", 0))
 	var pwr: int = int(slot.get("power", 0))
-	if cap > 0:
+	if cap > 0 and ItbStyle.enabled:
+		ItbStyle.draw_pips(self, Vector2(sr.position.x + 2.0, sr.position.y + (14.0 if iso_layout else 16.0)), pwr, cap, ItbStyle.UI_POWER if not offline else ItbStyle.UI_THREAT)
+	elif cap > 0:
 		CqbHudStyle.draw_pips(self, Vector2(sr.position.x + 2.0, sr.position.y + (14.0 if iso_layout else 16.0)), cap, pwr, 0, CqbHudStyle.CRT if not offline else CqbHudStyle.RED)
 	var charge: float = float(slot.get("charge", 0.0))
 	if bool(slot.get("weapon", false)):
 		# A-10: brighter charge bar — dark well, lit outline, bright fill with a highlight
 		# row and quarter ticks; full charge turns CRT green. Meaning also in the length.
 		var bar: Rect2 = Rect2(sr.position.x + 2.0, sr.position.y + (22.0 if iso_layout else 26.0), maxf(8.0, sr.size.x - 6.0), 6.0)
-		draw_rect(bar, CqbHudStyle.INK)
-		draw_rect(bar, CqbHudStyle.PANEL_EDGE, false)
-		var fill_w: float = floorf((bar.size.x - 2.0) * clampf(charge, 0.0, 1.0))
-		var ccol: Color = CHARGE if charge < 1.0 else CqbHudStyle.CRT
-		if fill_w > 0.0:
-			draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(fill_w, bar.size.y - 2.0)), ccol)
-			draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(fill_w, 1.0)), ccol.lightened(0.45))
-		for q: int in range(1, 4):
-			var tx: float = bar.position.x + 1.0 + floorf((bar.size.x - 2.0) * float(q) / 4.0)
-			draw_rect(Rect2(tx, bar.position.y + 1.0, 1.0, 1.0), CqbHudStyle.TEXT_DIM)
+		if ItbStyle.enabled:
+			ItbStyle.draw_segbar(self, bar, charge, CHARGE if charge < 1.0 else ItbStyle.UI_HEALTH, 8)
+		else:
+			draw_rect(bar, CqbHudStyle.INK)
+			draw_rect(bar, CqbHudStyle.PANEL_EDGE, false)
+			var fill_w: float = floorf((bar.size.x - 2.0) * clampf(charge, 0.0, 1.0))
+			var ccol: Color = CHARGE if charge < 1.0 else CqbHudStyle.CRT
+			if fill_w > 0.0:
+				draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(fill_w, bar.size.y - 2.0)), ccol)
+				draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(fill_w, 1.0)), ccol.lightened(0.45))
+			for q: int in range(1, 4):
+				var tx: float = bar.position.x + 1.0 + floorf((bar.size.x - 2.0) * float(q) / 4.0)
+				draw_rect(Rect2(tx, bar.position.y + 1.0, 1.0, 1.0), CqbHudStyle.TEXT_DIM)
 	if bool(slot.get("repairing", false)):
 		_text(Vector2(sr.position.x + 2.0, sr.position.y + (27.0 if iso_layout else 34.0)), tr("UI_SHIP_REPAIR"), CqbHudStyle.CRT, sr.size.x - 3.0)
+
+
+func _fs() -> int:
+	return CqbHudStyle.FONT_SIZE
 
 
 func _draw_log() -> void:
@@ -250,7 +259,11 @@ func _draw_hint() -> void:
 
 func _text(pos: Vector2, s: String, col: Color, width: float = -1.0) -> void:
 	var f: Font = font if font != null else CqbHudStyle.font(self)
-	draw_string(f, pos + Vector2(0, 10), _elide(s, width), HORIZONTAL_ALIGNMENT_LEFT, width, CqbHudStyle.FONT_SIZE, col)
+	var shown: String = _elide(s, width)
+	if ItbStyle.enabled:
+		# Art-ITB-21: faux bold, the second pass one pixel to the right.
+		draw_string(f, pos + Vector2(ItbStyle.BOLD_DX, 10), shown, HORIZONTAL_ALIGNMENT_LEFT, width, _fs(), col)
+	draw_string(f, pos + Vector2(0, 10), shown, HORIZONTAL_ALIGNMENT_LEFT, width, _fs(), col)
 
 
 ## ISO-8 (playtest): text wider than `width` ends in "…" (same rule as the CQB HUD).
@@ -280,7 +293,7 @@ func _label_value(pos: Vector2, label: String, value: String, col: Color, width:
 
 func _width(s: String) -> float:
 	var f: Font = font if font != null else CqbHudStyle.font(self)
-	return f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, CqbHudStyle.FONT_SIZE).x
+	return f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, _fs()).x
 
 
 func _hull_color(hp: int, mx: int, base: Color) -> Color:

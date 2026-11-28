@@ -439,6 +439,14 @@ func _build_ship(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: bool) -
 ## ISO-1: one painted slab-board image per panel; crew stay sprites on top. No stacks, no lights.
 func _build_ship_iso(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: bool) -> void:
 	var img: Image = paint_panel(ship, area, is_enemy)
+	if ItbStyle.enabled:
+		var shadow: Sprite2D = Sprite2D.new()
+		shadow.name = "BoardShadow"
+		shadow.centered = false
+		shadow.texture = ImageTexture.create_from_image(IsoShipPainter.board_shadow(img))
+		shadow.position = area.position
+		shadow.z_index = -11
+		parent.add_child(shadow)
 	var painted: Sprite2D = Sprite2D.new()
 	painted.name = "Painted"
 	painted.centered = false
@@ -1146,7 +1154,7 @@ func _iso_metrics(ship: ShipState, area: Rect2) -> Dictionary:
 	# ISO-4: each iso board takes its own largest fit (player 28px, enemy 20px today).
 	var e: Rect2 = IsoShipPainter.extent(plan, tw)
 	var origin: Vector2 = (area.position + (area.size - e.size) * 0.5 - e.position).floor()
-	return {"origin": origin, "cell": tw, "tw": tw, "th": tw / 2, "iso": true, "extent": e, "bounds": view_bounds(ship)}
+	return {"origin": origin, "cell": tw, "tw": tw, "th": Iso.tile_h(tw), "iso": true, "extent": e, "bounds": view_bounds(ship)}
 
 
 func _has_arg(flag: String) -> bool:

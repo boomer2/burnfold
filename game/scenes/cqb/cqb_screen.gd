@@ -87,6 +87,7 @@ var _iso_hud: CqbIsoHud
 
 
 func _ready() -> void:
+	Iso.itb = false  # Art-ITB-15: CQB always runs the 2:1 projection
 	_map.cell_hovered.connect(_on_cell_hovered)
 	_map.cell_clicked.connect(_on_cell_clicked)
 	_end_btn.pressed.connect(func() -> void: handle_action("cqb_end_turn"))
