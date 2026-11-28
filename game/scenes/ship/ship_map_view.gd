@@ -92,6 +92,7 @@ func _process(delta: float) -> void:
 	_sync_crew()
 	_sync_turrets()
 	_sync_enemy_badges()
+	_sync_player_badges()
 	_warm_step()
 	shot_fx.tw_of = _fx_tw
 	shot_fx.observe(combat, fx_pos, delta)
@@ -409,6 +410,8 @@ func _rebuild() -> void:
 	_clear_world(_enemy_world)
 	_enemy_badges = null
 	_enemy_badge_room = "__unset__"
+	_player_badges = null
+	_player_badge_room = "__unset__"
 	_crew_nodes.clear()
 	_turret_nodes.clear()
 	if combat == null or combat.player == null:
@@ -439,6 +442,14 @@ func _build_ship(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: bool) -
 ## ISO-1: one painted slab-board image per panel; crew stay sprites on top. No stacks, no lights.
 func _build_ship_iso(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: bool) -> void:
 	var img: Image = paint_panel(ship, area, is_enemy)
+	if ItbStyle.enabled:
+		var shadow: Sprite2D = Sprite2D.new()
+		shadow.name = "BoardShadow"
+		shadow.centered = false
+		shadow.texture = ImageTexture.create_from_image(IsoShipPainter.board_shadow(img))
+		shadow.position = area.position
+		shadow.z_index = -11
+		parent.add_child(shadow)
 	var painted: Sprite2D = Sprite2D.new()
 	painted.name = "Painted"
 	painted.centered = false
@@ -450,13 +461,18 @@ func _build_ship_iso(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: boo
 	var badges: Sprite2D = Sprite2D.new()
 	badges.name = "Badges"
 	badges.centered = false
-	badges.texture = ImageTexture.create_from_image(badge_panel(ship, area, is_enemy, aim_cursor if is_enemy else ""))
+	var only_room: String = aim_cursor if is_enemy else (player_cursor if display_layout() else "")
+	badges.texture = ImageTexture.create_from_image(badge_panel(ship, area, is_enemy, only_room))
 	badges.position = area.position
 	badges.z_index = 5
 	parent.add_child(badges)
 	if is_enemy:
 		_enemy_badges = badges
 		_enemy_badge_room = aim_cursor
+	elif display_layout():
+		# Art-ITB-25: display boards show only the selected room's badge.
+		_player_badges = badges
+		_player_badge_room = player_cursor
 	# ISO-3b: machines are repeated as y-sorted sprites (sorted at their back-corner cell), so a
 	# crew member standing behind another room's machine is drawn behind it.
 	var mplan: Dictionary = _plan(ship)
@@ -472,7 +488,7 @@ func _build_ship_iso(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: boo
 		if layer["image"] == null:
 			continue
 		var used: Rect2i = layer["rect"]
-		var sort_at: Vector2 = (mo + Iso.cell_center(ShipLayout.rect(room).position, mtile)).floor() + Vector2(0.0, float(Iso.half_h(mtile)) * 0.5).floor()
+		var sort_at: Vector2 = (mo + Iso.cell_center(ShipLayout.rect(room).position, mtile)).floor() + Vector2(0.0, float(Iso.half_h(mtile)) * (0.0 if display_layout() else 0.5)).floor()
 		var ms: Sprite2D = Sprite2D.new()
 		ms.name = "Machine_" + str(room.get("id", ""))
 		ms.centered = false
@@ -685,6 +701,11 @@ func hazard_draw_list(is_enemy: bool, frame: int = 0) -> Array[Dictionary]:
 ## Cells hazards use in a room: the open floor (not the machine corner), back to front.
 func hazard_cells(src: Dictionary) -> Array[Vector2i]:
 	var out: Array[Vector2i] = _iso_slots(src)
+	if display_layout():
+		# Art-ITB-23: the machine tile burns too (a 1 x 1 room has no other tile).
+		var rc: Rect2i = ShipLayout.rect(src)
+		out.append(rc.position)
+		out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return Iso.depth(a) > Iso.depth(b))
 	out.reverse()
 	return out
 
@@ -911,7 +932,7 @@ func paint_panel(ship: ShipState, area: Rect2, is_enemy: bool) -> Image:
 	var origin: Vector2 = metrics["origin"]
 	var img_origin: Vector2i = Vector2i(int(origin.x - area.position.x), int(origin.y - area.position.y))
 	# ISO-8e: the enemy hull is painted without baked badges; the overlay keeps only the aimed room.
-	IsoShipPainter.omit_badges = is_enemy
+	IsoShipPainter.omit_badges = is_enemy or display_layout()  # Art-ITB-25: no baked badges on display boards
 	var img: Image = IsoShipPainter.paint(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy, _radiators_out(is_enemy))
 	IsoShipPainter.omit_badges = false
 	return img
@@ -928,6 +949,20 @@ func _sync_enemy_badges() -> void:
 	_enemy_badge_room = aim_cursor
 	var area: Rect2 = area_for(true)
 	_enemy_badges.texture = ImageTexture.create_from_image(badge_panel(combat.enemy, area, true, aim_cursor))
+
+
+var _player_badges: Sprite2D = null
+var _player_badge_room: String = "__unset__"
+
+
+## Art-ITB-25: on the display board the player's badge follows the cursor room.
+func _sync_player_badges() -> void:
+	if _player_badges == null or combat == null or not display_layout():
+		return
+	if player_cursor == _player_badge_room:
+		return
+	_player_badge_room = player_cursor
+	_player_badges.texture = ImageTexture.create_from_image(badge_panel(combat.player, area_for(false), false, player_cursor))
 
 
 ## Rooms that show power pips: every room on the player board; none on the enemy board
@@ -1036,6 +1071,10 @@ func _sync_iso_crew(md: Dictionary, key: String, side: String, plan: Dictionary,
 	var slots: Array[Vector2i] = _crew_slots(src, plan)
 	var cell: Vector2i = slots[n % slots.size()] if not slots.is_empty() else ShipLayout.rect(src).position
 	var feet: Vector2 = (origin + Iso.cell_center(cell, tile)).floor() + Vector2(0.0, float(Iso.half_h(tile)) * 0.3).floor()
+	var stand: Vector2 = Vector2(cell) + Vector2(0.5, 0.5)
+	if display_layout():
+		stand = display_slot(src, n)
+		feet = (origin + Iso.to_screen(stand, tile)).floor()
 	# ISO-8e: on the 20px enemy board, fan crew in the same room a few pixels apart so
 	# their 15px bodies don't merge into one clump. Sim rooms are unchanged.
 	if side == "enemy":
@@ -1050,7 +1089,7 @@ func _sync_iso_crew(md: Dictionary, key: String, side: String, plan: Dictionary,
 	elif ISO_WORK_TASKS.has(task) and str(md.get("target", room_id)) == room_id:
 		# Work at the machine in the room's back corner, side-on (ISO-8).
 		var mc: Vector2 = Vector2(ShipLayout.rect(src).position) + Vector2(0.5, 0.5)
-		spr.dir8 = work_dir8(mc - (Vector2(cell) + Vector2(0.5, 0.5)), n)
+		spr.dir8 = work_dir8(mc - stand, n)
 		spr.anim = "work"
 	else:
 		spr.dir8 = ISO_CREW_REST_ENEMY if side == "enemy" else ISO_CREW_REST_PLAYER
@@ -1087,7 +1126,35 @@ func crew_ids_of(side: String) -> Array[String]:
 func _plan(ship: ShipState) -> Dictionary:
 	if combat == null or combat.registry == null or ship == null:
 		return {}
-	return combat.registry.ship(ship.ship_id)
+	var plan: Dictionary = combat.registry.ship(ship.ship_id)
+	if Iso.itb and ItbStyle.enabled:
+		return ShipDisplay.build(plan)  # Art-ITB-23: presentation-only diorama layout
+	return plan
+
+
+## True when the board shows the ITB display layout (big tiles) instead of the sim floor plan.
+func display_layout() -> bool:
+	return Iso.itb and ItbStyle.enabled
+
+
+## Art-ITB-27: where the n-th crew member of a display room stands (plan units). Tiles of the room
+## other than the machine tile come first (their centres), then the front of the machine tile.
+static func display_slot(src: Dictionary, n: int) -> Vector2:
+	var rc: Rect2i = ShipLayout.rect(src)
+	var pts: Array[Vector2] = []
+	var cells: Array[Vector2i] = []
+	for y: int in range(rc.position.y, rc.end.y):
+		for x: int in range(rc.position.x, rc.end.x):
+			if Vector2i(x, y) != rc.position:
+				cells.append(Vector2i(x, y))
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return Iso.depth(a) > Iso.depth(b))
+	for c: Vector2i in cells:
+		pts.append(Vector2(c) + Vector2(0.6, 0.6))
+	var base: Vector2 = Vector2(rc.position)
+	pts.append(base + Vector2(0.78, 0.78))
+	pts.append(base + Vector2(0.34, 1.0))
+	pts.append(base + Vector2(1.0, 0.34))
+	return pts[n % pts.size()]
 
 
 func _room_src(plan: Dictionary, rid: String) -> Dictionary:
@@ -1146,7 +1213,7 @@ func _iso_metrics(ship: ShipState, area: Rect2) -> Dictionary:
 	# ISO-4: each iso board takes its own largest fit (player 28px, enemy 20px today).
 	var e: Rect2 = IsoShipPainter.extent(plan, tw)
 	var origin: Vector2 = (area.position + (area.size - e.size) * 0.5 - e.position).floor()
-	return {"origin": origin, "cell": tw, "tw": tw, "th": tw / 2, "iso": true, "extent": e, "bounds": view_bounds(ship)}
+	return {"origin": origin, "cell": tw, "tw": tw, "th": Iso.tile_h(tw), "iso": true, "extent": e, "bounds": view_bounds(ship)}
 
 
 func _has_arg(flag: String) -> bool:

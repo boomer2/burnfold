@@ -32,6 +32,8 @@ static func clear_cache() -> void:
 ## opts: "tab" (header tab width, 0 = none), "hazard" (bool), "hollow" (bool: rim only, for
 ## the board panels), "grooves" (Array of x positions for vertical separators).
 static func frame_image(size: Vector2i, accent: Color, opts: Dictionary = {}) -> Image:
+	if ItbStyle.enabled:
+		return ItbStyle.panel_image(size, accent, opts)
 	var key: String = "%d,%d|%s|%s" % [size.x, size.y, accent.to_html(), str(opts)]
 	if _cache.has(key):
 		return _cache[key]

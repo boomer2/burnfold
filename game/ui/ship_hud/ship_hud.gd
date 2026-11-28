@@ -48,6 +48,9 @@ func _draw_top(framed: bool = false) -> void:
 		CqbHudStyle.draw_panel(self, r, false)
 	if combat == null:
 		return
+	if framed and ItbStyle.enabled:
+		_draw_top_itb(r)
+		return
 	var x: float = 6.0
 	var y: float = r.position.y + 3.0
 	# Reserved pause slot so other fields never slide under the badge.
@@ -90,6 +93,54 @@ func _draw_top(framed: bool = false) -> void:
 	_label_value(Vector2(x, y), tr("UI_SHIP_DV"), "%d" % dv, CqbHudStyle.TEXT_DIM, 70.0)
 	x += 72.0
 	_label_value(Vector2(x, y), tr("UI_SHIP_FOLD"), "%d%%" % fold_pct, CqbHudStyle.TEXT, 70.0)
+
+
+## SR-7 (Art-ITB-9..13): the top strip in the ITB-like UI language. Hull as pip rows (green for us,
+## red for the enemy), numbers dim, labels white, the pause badge in the power-grid orange.
+func _draw_top_itb(r: Rect2) -> void:
+	var x: float = 6.0
+	var y: float = r.position.y + 3.0
+	var pause_w: float = 72.0
+	if combat.paused:
+		draw_rect(Rect2(4, 3, pause_w - 4.0, 14), ItbStyle.UI_POWER.darkened(0.55))
+		draw_rect(Rect2(4, 3, pause_w - 4.0, 1), ItbStyle.UI_POWER)
+		_text(Vector2(x, y), tr("UI_PAUSE"), ItbStyle.UI_POWER, pause_w - 8.0)
+	x = 6.0 + pause_w
+	var sides: Array[Dictionary] = [
+		{"ship": combat.player, "name": tr("UI_SHIP_PLAYER"), "col": ItbStyle.UI_HEALTH},
+		{"ship": combat.enemy, "name": tr("UI_SHIP_ENEMY"), "col": ItbStyle.UI_THREAT},
+	]
+	for sd: Dictionary in sides:
+		var ship: ShipState = sd["ship"]
+		var hp: int = ship.hull if ship != null else 0
+		var mx: int = maxi(1, ship.hull_max if ship != null else 1)
+		var total: int = clampi(mx, 1, 8)
+		var filled: int = (hp * total + mx - 1) / mx if hp > 0 else 0
+		_text(Vector2(x, y), str(sd["name"]), ItbStyle.UI_TEXT, 56.0)
+		var pw: float = ItbStyle.draw_pips(self, Vector2(x + 58.0, y + 1.0), filled, total, sd["col"])
+		_text(Vector2(x + 62.0 + pw, y), "%d" % hp, ItbStyle.UI_TEXT_DIM, 24.0)
+		x += 134.0
+	var range_u: int = 0
+	var dv: int = 0
+	var fold_pct: int = 0
+	if combat.pursuit != null:
+		range_u = int(combat.pursuit.range_milli / 1000)
+		dv = int(combat.pursuit.dv_milli("player") / 1000)
+		fold_pct = int(round(float(combat.pursuit.fold_charge_milli("player")) / 10.0))
+	var heat: int = combat.player_heat.heat_points() if combat.player_heat != null else 0
+	var heat_col: Color = ItbStyle.UI_TEXT
+	if heat >= 80:
+		heat_col = ItbStyle.UI_THREAT
+	elif heat >= 50:
+		heat_col = ItbStyle.UI_POWER
+	_label_value(Vector2(x, y), tr("UI_SHIP_RANGE"), "%d" % range_u, ItbStyle.UI_TEXT, 78.0)
+	x += 80.0
+	_label_value(Vector2(x, y), tr("UI_SHIP_HEAT"), "%d%%" % heat, heat_col, 72.0)
+	x += 74.0
+	_label_value(Vector2(x, y), tr("UI_SHIP_DV"), "%d" % dv, ItbStyle.UI_TEXT_DIM, 70.0)
+	x += 72.0
+	_label_value(Vector2(x, y), tr("UI_SHIP_FOLD"), "%d%%" % fold_pct, ItbStyle.UI_TEXT, 70.0)
+
 
 
 func _draw_titles(is_enemy: bool) -> void:
@@ -159,25 +210,34 @@ func _draw_system_slot(sr: Rect2, slot: Dictionary) -> void:
 	_text(Vector2(sr.position.x + 2.0, sr.position.y + 1.0), name, ncol, sr.size.x - 3.0)
 	var cap: int = int(slot.get("power_cap", 0))
 	var pwr: int = int(slot.get("power", 0))
-	if cap > 0:
+	if cap > 0 and ItbStyle.enabled:
+		ItbStyle.draw_pips(self, Vector2(sr.position.x + 2.0, sr.position.y + (14.0 if iso_layout else 16.0)), pwr, cap, ItbStyle.UI_POWER if not offline else ItbStyle.UI_THREAT)
+	elif cap > 0:
 		CqbHudStyle.draw_pips(self, Vector2(sr.position.x + 2.0, sr.position.y + (14.0 if iso_layout else 16.0)), cap, pwr, 0, CqbHudStyle.CRT if not offline else CqbHudStyle.RED)
 	var charge: float = float(slot.get("charge", 0.0))
 	if bool(slot.get("weapon", false)):
 		# A-10: brighter charge bar — dark well, lit outline, bright fill with a highlight
 		# row and quarter ticks; full charge turns CRT green. Meaning also in the length.
 		var bar: Rect2 = Rect2(sr.position.x + 2.0, sr.position.y + (22.0 if iso_layout else 26.0), maxf(8.0, sr.size.x - 6.0), 6.0)
-		draw_rect(bar, CqbHudStyle.INK)
-		draw_rect(bar, CqbHudStyle.PANEL_EDGE, false)
-		var fill_w: float = floorf((bar.size.x - 2.0) * clampf(charge, 0.0, 1.0))
-		var ccol: Color = CHARGE if charge < 1.0 else CqbHudStyle.CRT
-		if fill_w > 0.0:
-			draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(fill_w, bar.size.y - 2.0)), ccol)
-			draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(fill_w, 1.0)), ccol.lightened(0.45))
-		for q: int in range(1, 4):
-			var tx: float = bar.position.x + 1.0 + floorf((bar.size.x - 2.0) * float(q) / 4.0)
-			draw_rect(Rect2(tx, bar.position.y + 1.0, 1.0, 1.0), CqbHudStyle.TEXT_DIM)
+		if ItbStyle.enabled:
+			ItbStyle.draw_segbar(self, bar, charge, CHARGE if charge < 1.0 else ItbStyle.UI_HEALTH, 8)
+		else:
+			draw_rect(bar, CqbHudStyle.INK)
+			draw_rect(bar, CqbHudStyle.PANEL_EDGE, false)
+			var fill_w: float = floorf((bar.size.x - 2.0) * clampf(charge, 0.0, 1.0))
+			var ccol: Color = CHARGE if charge < 1.0 else CqbHudStyle.CRT
+			if fill_w > 0.0:
+				draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(fill_w, bar.size.y - 2.0)), ccol)
+				draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2(fill_w, 1.0)), ccol.lightened(0.45))
+			for q: int in range(1, 4):
+				var tx: float = bar.position.x + 1.0 + floorf((bar.size.x - 2.0) * float(q) / 4.0)
+				draw_rect(Rect2(tx, bar.position.y + 1.0, 1.0, 1.0), CqbHudStyle.TEXT_DIM)
 	if bool(slot.get("repairing", false)):
 		_text(Vector2(sr.position.x + 2.0, sr.position.y + (27.0 if iso_layout else 34.0)), tr("UI_SHIP_REPAIR"), CqbHudStyle.CRT, sr.size.x - 3.0)
+
+
+func _fs() -> int:
+	return CqbHudStyle.FONT_SIZE
 
 
 func _draw_log() -> void:
@@ -199,7 +259,11 @@ func _draw_hint() -> void:
 
 func _text(pos: Vector2, s: String, col: Color, width: float = -1.0) -> void:
 	var f: Font = font if font != null else CqbHudStyle.font(self)
-	draw_string(f, pos + Vector2(0, 10), _elide(s, width), HORIZONTAL_ALIGNMENT_LEFT, width, CqbHudStyle.FONT_SIZE, col)
+	var shown: String = _elide(s, width)
+	if ItbStyle.enabled:
+		# Art-ITB-21: faux bold, the second pass one pixel to the right.
+		draw_string(f, pos + Vector2(ItbStyle.BOLD_DX, 10), shown, HORIZONTAL_ALIGNMENT_LEFT, width, _fs(), col)
+	draw_string(f, pos + Vector2(0, 10), shown, HORIZONTAL_ALIGNMENT_LEFT, width, _fs(), col)
 
 
 ## ISO-8 (playtest): text wider than `width` ends in "…" (same rule as the CQB HUD).
@@ -229,7 +293,7 @@ func _label_value(pos: Vector2, label: String, value: String, col: Color, width:
 
 func _width(s: String) -> float:
 	var f: Font = font if font != null else CqbHudStyle.font(self)
-	return f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, CqbHudStyle.FONT_SIZE).x
+	return f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, _fs()).x
 
 
 func _hull_color(hp: int, mx: int, base: Color) -> Color:

@@ -63,9 +63,24 @@ static func clear_cache() -> void:
 	_cache.clear()
 
 
+static func clear_turret_cache() -> void:
+	_turret_cache.clear()
+
+
 ## Pixel heights for a tile width (all scale with the tile).
 static func heights(tw: int) -> Dictionary:
-	var th: int = tw / 2
+	var th: int = Iso.tile_h(tw)
+	if Iso.itb:
+		# Art-ITB-16: chunky blocks - a thick slab and walls about a tile tall.
+		return {
+			"slab": maxi(6, th / 2),
+			"wall": maxi(8, th * 62 / 100),
+			"part": maxi(4, th / 8),
+			"stub": 3,
+			"machine": maxi(6, th * 9 / 10),
+			"module": maxi(5, th * 6 / 10),
+			"turret": maxi(4, th * 4 / 10 + 1),
+		}
 	return {
 		"slab": maxi(4, th / 2 + 2),
 		"wall": maxi(5, th),
@@ -173,18 +188,19 @@ static func extent(plan: Dictionary, tw: int) -> Rect2:
 		r = Rect2(s, Vector2.ZERO) if first else r.expand(s)
 		first = false
 	var up: float = float(maxi(int(h["wall"]), int(h["machine"])) + 3)
-	return Rect2(r.position.x - 2.0, r.position.y - up, r.size.x + 4.0, r.size.y + up + float(h["slab"]) + 3.0)
+	var plate: float = 16.0 if Iso.itb else 0.0  # Art-ITB-26: the navy plate under the board
+	return Rect2(r.position.x - 2.0, r.position.y - up, r.size.x + 4.0, r.size.y + up + float(h["slab"]) + 3.0 + plate)
 
 
 ## Largest tile width (multiple of 4, TW_MIN..TW_MAX) whose board fits `avail`.
 static func fit_tw(plan: Dictionary, avail: Vector2) -> int:
-	var tw: int = Iso.TW_MAX
-	while tw > Iso.TW_MIN:
+	var tw: int = Iso.tw_max()
+	while tw > Iso.tw_min():
 		var e: Rect2 = extent(plan, tw)
 		if e.size.x <= avail.x and e.size.y <= avail.y:
 			return tw
-		tw -= 4
-	return Iso.TW_MIN
+		tw -= Iso.tw_step()
+	return Iso.tw_min()
 
 
 # ------------------------------------------------------------------ canvas ----
@@ -266,6 +282,18 @@ class _Canvas:
 			var p: Vector2 = a.lerp(b, float(i) / float(steps))
 			put(floori(p.x), floori(p.y), c)
 
+	## Opaque pixels of `src` (same size) replace what is here.
+	func composite(src: _Canvas) -> void:
+		var n: int = mini(data.size(), src.data.size()) / 4
+		for i: int in n:
+			var j: int = i * 4
+			if src.data[j + 3] == 0:
+				continue
+			data[j] = src.data[j]
+			data[j + 1] = src.data[j + 1]
+			data[j + 2] = src.data[j + 2]
+			data[j + 3] = 255
+
 	func image() -> Image:
 		return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, data)
 
@@ -276,11 +304,13 @@ class _Canvas:
 ## ISO-2: turrets are separate 8-direction sprites, so the board leaves them out unless
 ## `with_turrets` (sheets / tests).
 static func paint(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_enemy: bool, radiators_deployed: bool = false, with_turrets: bool = false) -> Image:
-	var key: String = "%s|%d|%d,%d|%d,%d|%s|%s|%s|%s" % [str(plan.get("id", "")), tw, o.x, o.y, size.x, size.y, is_enemy, radiators_deployed, with_turrets, omit_badges]
+	var key: String = "%s|%d|%d,%d|%d,%d|%s|%s|%s|%s|%s" % [str(plan.get("id", "")), tw, o.x, o.y, size.x, size.y, is_enemy, radiators_deployed, with_turrets, omit_badges, ItbStyle.enabled]
 	if _cache.has(key):
 		return _cache[key]
 	var cv: _Canvas = _Canvas.new(maxi(1, size.x), maxi(1, size.y))
 	var pal: Dictionary = PAL_ENEMY if is_enemy else PAL_PLAYER
+	if ItbStyle.enabled:
+		pal = ItbStyle.ship_palette(is_enemy)
 	var cells: Dictionary = hull_cells(plan)
 	var doors: Dictionary = door_edges(plan)
 	var mods: Array[Dictionary] = _modules(plan)
@@ -342,6 +372,8 @@ static func paint(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_ene
 		return ra.get_center().x + ra.get_center().y < rb.get_center().x + rb.get_center().y)
 	for m5: Dictionary in overlay:
 		_draw_module(cv, m5, tw, o, h, pal, is_enemy, radiators_deployed)
+	if ItbStyle.enabled:
+		ItbStyle.snap_bytes(cv.data)
 	_outline(cv)
 	var img: Image = cv.image()
 	_cache[key] = img
@@ -352,7 +384,16 @@ static func _n_screen(c: Vector2i, tw: int, o: Vector2i) -> Vector2i:
 	return o + Vector2i((c.x - c.y) * Iso.half_w(tw), (c.x + c.y) * Iso.half_h(tw))
 
 
+## Art-ITB-25: ITB display tiles keep the machine in the back part of its tile (the crew stand in
+## front), so machine plan points are pulled toward the room's back corner by this factor.
+const MACHINE_SCALE: float = 0.56
+static var _mscale: float = 1.0
+static var _morigin: Vector2 = Vector2.ZERO
+
+
 static func _p(p: Vector2, z: float, tw: int, o: Vector2i) -> Vector2:
+	if _mscale != 1.0:
+		p = _morigin + (p - _morigin) * _mscale
 	return Vector2(o) + Iso.to_screen(p, tw) - Vector2(0.0, z)
 
 
@@ -376,7 +417,8 @@ static func _deck_color(c: Vector2i, tints: Array[Dictionary], livery: Color, pa
 
 
 static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dictionary, tints: Array[Dictionary], livery: Color, tw: int, o: Vector2i, h: Dictionary, pal: Dictionary, is_enemy: bool) -> void:
-	var th: int = tw / 2
+	var th: int = Iso.tile_h(tw)
+	var hw: int = Iso.half_w(tw)
 	var n: Vector2i = _n_screen(c, tw, o)
 	var room: Dictionary = cells[c]
 	var is_room: bool = not room.is_empty()
@@ -391,25 +433,29 @@ static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dicti
 	var grate: bool = is_room and hs % 5 == 0
 	var rivet: bool = not is_room and hs % 3 == 0
 	# Top face: back-edge seams, a soft front-edge shade, grate slits / rivets for texture.
-	for r: int in th:
-		var sp: Vector2i = Iso.row_span(r, tw)
-		for x: int in range(sp.x, sp.y + 1):
-			var col: Color = top
-			if r < th / 2 and (x == sp.x or x == sp.y):
-				col = pal["seam"] if is_room else top.darkened(0.14)
-			elif r >= th / 2 and (x == sp.x or x == sp.y):
-				col = top.darkened(0.06)
-			elif grate and r % 2 == 1 and r > 1 and r < th - 2 and x > sp.x + 2 and x < sp.y - 2:
-				col = top.darkened(0.2)
-			elif rivet and r == th / 2 and (x == -1 or x == 0):
-				col = top.lightened(0.25)
-			cv.put(n.x + x, n.y + r, col)
+	if ItbStyle.enabled:
+		_itb_top(cv, n, tw, top, is_room, hs, grate, pal, str(room.get("system", "")), (c.x + c.y) % 2)
+	else:
+		for r: int in th:
+			var sp: Vector2i = Iso.row_span(r, tw)
+			for x: int in range(sp.x, sp.y + 1):
+				var col: Color = top
+				if r < th / 2 and (x == sp.x or x == sp.y):
+					col = pal["seam"] if is_room else top.darkened(0.14)
+				elif r >= th / 2 and (x == sp.x or x == sp.y):
+					col = top.darkened(0.06)
+				elif grate and r % 2 == 1 and r > 1 and r < th - 2 and x > sp.x + 2 and x < sp.y - 2:
+					col = top.darkened(0.2)
+				elif rivet and r == th / 2 and (x == -1 or x == 0):
+					col = top.lightened(0.25)
+				cv.put(n.x + x, n.y + r, col)
+
 	# Slab side faces where the board ends.
 	var slab: int = int(h["slab"])
 	var open_y: bool = not cells.has(c + Vector2i(0, 1))
 	var open_x: bool = not cells.has(c + Vector2i(1, 0))
 	var side_tint: Color = top if not is_room else (pal["deck_a"] as Color)
-	for u: int in range(-(th - 1), th - 1):
+	for u: int in range(-(hw - 1), hw - 1):
 		var left: bool = u < 0
 		if (left and not open_y) or (not left and not open_x):
 			continue
@@ -417,15 +463,15 @@ static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dicti
 		var base: Color = pal["slab_l"] if left else pal["slab_r"]
 		if not is_room and side_tint != (pal["deck_a"] as Color) and side_tint != (pal["deck_b"] as Color):
 			base = side_tint.darkened(0.35 if left else 0.5)  # livery / patch carries down the side
-		var window: bool = slab >= 6 and hs % 2 == 0 and (u == -th / 2 or u == -th / 2 - 1 or u == th / 2 - 1 or u == th / 2 - 2)
+		var window: bool = slab >= 6 and hs % 2 == 0 and (u == -hw / 2 or u == -hw / 2 - 1 or u == hw / 2 - 1 or u == hw / 2 - 2)
 		for k: int in range(1, slab + 1):
 			var col2: Color = base
 			if k == 1:
 				col2 = pal["rim"]
 			elif k == slab:
 				col2 = base.darkened(0.35)
-			elif u == -(th - 1) or u == 0:
-				col2 = base.darkened(0.2)  # panel joint at each cell
+			elif u == -(hw - 1) or u == 0:
+				col2 = pal["deep"] if ItbStyle.enabled else base.darkened(0.2)  # panel joint at each cell
 			elif window and k == slab / 2:
 				col2 = (WINDOW_ENEMY if is_enemy else WINDOW_PLAYER).darkened(0.0 if left else 0.25)
 			cv.put(n.x + u, n.y + br + k, col2)
@@ -444,8 +490,8 @@ static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dicti
 		var hh: int = int(h["part"]) if partition else int(h["wall"])
 		var door: bool = doors.has("%d,%d:%d,%d" % [c.x, c.y, nb.x, nb.y])
 		var face: Color = pal["wall_y"] if side == 0 else pal["wall_x"]
-		var u0: int = 0 if side == 0 else -(th - 1)
-		var u1: int = th - 2 if side == 0 else -1
+		var u0: int = 0 if side == 0 else -(hw - 1)
+		var u1: int = hw - 2 if side == 0 else -1
 		for u2: int in range(u0, u1 + 1):
 			var tr: int = Iso.top_row(u2)
 			var along: float = float(u2 - u0) / float(maxi(1, u1 - u0))
@@ -459,9 +505,15 @@ static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dicti
 				for kp: int in ph:
 					cv.put(n.x + u2, n.y + tr - kp, pal["cap"] if kp == ph - 1 else (pal["cut"] as Color).darkened(0.1))
 				continue
+			if ItbStyle.enabled and not partition:
+				cv.put(n.x + u2, n.y + tr - hh, ItbStyle.OUTLINE)  # Art-ITB-17: ink line above the cap
 			for k2: int in hh:
 				var col3: Color = face
-				if k2 == hh - 1:
+				if ItbStyle.enabled and (u2 == u0 or u2 == u1) and not partition and k2 > 0:
+					col3 = pal["deep"]  # Art-ITB-17: dark joint between wall blocks
+				elif ItbStyle.enabled and k2 == 0:
+					col3 = ItbStyle.OUTLINE  # ink line where the wall meets the floor
+				elif k2 == hh - 1:
 					col3 = pal["cap"]
 				elif not partition and (k2 == hh / 2 or k2 == hh / 2 + 1):
 					col3 = zone.darkened(0.15 if k2 == hh / 2 else 0.35)  # zone stripe along the back hull wall
@@ -478,12 +530,90 @@ static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dicti
 		if not other2.is_empty():
 			continue  # another room draws its back partition there
 		var s: int = int(h["stub"])
-		var v0: int = -(th - 1) if side2 == 0 else 0
-		var v1: int = -1 if side2 == 0 else th - 2
+		var v0: int = -(hw - 1) if side2 == 0 else 0
+		var v1: int = -1 if side2 == 0 else hw - 2
 		for u3: int in range(v0, v1 + 1):
 			var br2: int = Iso.bottom_row(u3, tw)
 			for k3: int in s:
 				cv.put(n.x + u3, n.y + br2 - k3, pal["cap"] if k3 == s - 1 else pal["cut"])
+
+
+## SR-7 (Art-ITB): flat top face with a lit back-left rim, dark seams on the other three edges and
+## a few clustered speckles (never per-pixel noise). Colours come from the ITB ramps in `pal`.
+static func _itb_top(cv: _Canvas, n: Vector2i, tw: int, top: Color, is_room: bool, hs: int, grate: bool, pal: Dictionary, sys: String = "", parity: int = 0) -> void:
+	var th: int = Iso.tile_h(tw)
+	var hi: Color = pal["hi"]
+	var lo: Color = pal["lo"]
+	for r: int in th:
+		var sp: Vector2i = Iso.row_span(r, tw)
+		for x: int in range(sp.x, sp.y + 1):
+			var col: Color = top
+			if x == sp.x or x == sp.y:
+				if r < th / 2 and x == sp.x:
+					col = hi
+				else:
+					col = lo
+			elif grate and r % 2 == 1 and r > 1 and r < th - 2 and x > sp.x + 2 and x < sp.y - 2:
+				col = lo
+			cv.put(n.x + x, n.y + r, col)
+	if tw >= 40:
+		_itb_plating(cv, n, tw, top, is_room, hs, pal, sys, parity)
+		return
+	# Speckle clusters: 2px, placed by the cell hash so they never move.
+	if hs % 3 == 0:
+		var sx: int = (hs / 3) % maxi(1, tw / 4) - tw / 8
+		var sy: int = th / 2 - 1 + (hs / 7) % 2
+		cv.put(n.x + sx, n.y + sy, lo)
+		cv.put(n.x + sx + 1, n.y + sy, lo)
+	elif hs % 4 == 1 and is_room:
+		var hx: int = (hs / 5) % maxi(1, tw / 4) - tw / 8
+		cv.put(n.x + hx, n.y + th / 2, hi)
+
+
+## Art-ITB-24: big-tile top texture, flat tones only. An inset deck plate (darker panel inside a
+## light rim, 1px groove between them), a rivet at each corner, and hazard stripes along the front
+## rim of the engineering rooms (drive, reactor, radiators, fold drive). Weapon rooms get a red
+## chevron mark and the bridge a lit centre strip. Positions come from the tile diamond only, so
+## the texture never moves or flickers.
+const HAZARD_SYSTEMS: Array[String] = ["main_drive", "reactor", "radiators", "fold_drive"]
+
+
+static func _itb_plating(cv: _Canvas, n: Vector2i, tw: int, top: Color, is_room: bool, hs: int, pal: Dictionary, sys: String, parity: int) -> void:
+	var th: int = Iso.tile_h(tw)
+	var hw: int = Iso.half_w(tw)
+	var hh: float = float(th) * 0.5
+	var hi: Color = pal["hi"]
+	var lo: Color = pal["lo"]
+	var groove: Color = (pal["seam"] as Color).lightened(0.35)
+	var panel: Color = top.darkened(0.14 if parity == 0 else 0.2)
+	var hazard: bool = HAZARD_SYSTEMS.has(sys)
+	var accent: Color = (ItbStyle.ACCENTS["orange"] as Array)[1]
+	for r: int in th:
+		var sp: Vector2i = Iso.row_span(r, tw)
+		for x: int in range(sp.x + 1, sp.y):
+			var px: float = (float(x) + 0.5) / float(hw)
+			var py: float = (float(r) + 0.5 - hh) / hh
+			var d: float = absf(px) + absf(py)
+			var col: Color = top
+			if d < 0.70:
+				col = panel
+			if absf(d - 0.72) * hh < 0.62:
+				col = groove
+			if hazard and d > 0.80 and d < 0.97 and py > -0.05:
+				col = accent if ((x + 2 * r) / 3) % 2 == 0 else ItbStyle.OUTLINE
+			if is_room and sys != "" and d < 0.70:
+				if sys == "bridge" and absf(py) < 0.12 and absf(px) < 0.45:
+					col = hi
+				elif (sys == "railgun_mount" or sys == "pdc") and absf(px) < 0.34 and absf(py - 0.25) < 0.12 + (0.34 - absf(px)) * 0.1 and py > 0.0:
+					col = (ItbStyle.ACCENTS["red"] as Array)[1]
+			cv.put(n.x + x, n.y + r, col)
+	# Rivets at the four plate corners.
+	for v: Vector2 in [Vector2(-0.86, 0.0), Vector2(0.86, 0.0), Vector2(0.0, -0.86), Vector2(0.0, 0.86)]:
+		var rx: int = n.x + roundi(v.x * float(hw)) - (1 if v.x > 0.0 else 0)
+		var ry: int = n.y + roundi(hh + v.y * hh) - (1 if v.y > 0.0 else 0)
+		if not hazard or v.y <= 0.0:
+			cv.put(rx, ry, hi)
+			cv.put(rx + 1, ry, lo)
 
 
 static func _box(cv: _Canvas, r: Rect2, z0: float, z1: float, tw: int, o: Vector2i, top: Color, left: Color, right: Color) -> void:
@@ -522,7 +652,52 @@ static func _bands(cv: _Canvas, r: Rect2, z0: float, z1: float, tw: int, o: Vect
 			cv.line(_p(Vector2(r.end.x, y), z1, tw, o), _p(Vector2(r.end.x, y), z0, tw, o), col)
 
 
+## Art-ITB-26 (replaces the soft shadow of Art-ITB-18): the board floats over a flat navy plate,
+## the board silhouette dropped 16 px with a near-black core 8 px under it, so the underside reads
+## against the dark backdrop.
+static func board_shadow(img: Image) -> Image:
+	var w: int = img.get_width()
+	var h: int = img.get_height()
+	var src: PackedByteArray = img.get_data()
+	var out: PackedByteArray = PackedByteArray()
+	out.resize(w * h * 4)
+	out.fill(0)
+	var layers: Array = [[16, Color8(34, 48, 82)], [8, Color8(10, 13, 24)]]
+	for lv: Variant in layers:
+		var layer: Array = lv
+		var c: Color = layer[1]
+		for y: int in h:
+			var yy: int = y + int(layer[0])
+			if yy >= h:
+				break
+			for x: int in w:
+				if src[(y * w + x) * 4 + 3] == 0:
+					continue
+				var j: int = (yy * w + x) * 4
+				out[j] = c.r8
+				out[j + 1] = c.g8
+				out[j + 2] = c.b8
+				out[j + 3] = 255
+	return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out)
+
+
+## Art-ITB-17: in the ITB style every object gets its own near-black outline (not only the board).
+static func _outlined(cv: _Canvas, draw: Callable) -> void:
+	if not ItbStyle.enabled:
+		draw.call(cv)
+		return
+	var sc: _Canvas = _Canvas.new(cv.w, cv.h)
+	draw.call(sc)
+	ItbStyle.snap_bytes(sc.data)
+	_outline(sc)
+	cv.composite(sc)
+
+
 static func _draw_module(cv: _Canvas, m: Dictionary, tw: int, o: Vector2i, h: Dictionary, pal: Dictionary, is_enemy: bool, radiators_deployed: bool) -> void:
+	_outlined(cv, func(c: _Canvas) -> void: _draw_module_raw(c, m, tw, o, h, pal, is_enemy, radiators_deployed))
+
+
+static func _draw_module_raw(cv: _Canvas, m: Dictionary, tw: int, o: Vector2i, h: Dictionary, pal: Dictionary, is_enemy: bool, radiators_deployed: bool) -> void:
 	var kind: String = str(m.get("kind", ""))
 	var slab: float = float(h["slab"])
 	var mh: float = float(h["module"])
@@ -632,8 +807,8 @@ static func _hash(x: int, y: int, s: int) -> int:
 ## Vertical cylinder (plan circle radius `rad` around `c`), shaded left-lit; optional top colour.
 static func _vcyl(cv: _Canvas, c: Vector2, rad: float, z0: float, z1: float, tw: int, o: Vector2i, body: Color, top: Color) -> void:
 	var sc: Vector2 = _p(c, 0.0, tw, o)
-	var a: float = rad * 1.4142 * float(Iso.half_w(tw))
-	var b: float = rad * 1.4142 * float(Iso.half_h(tw))
+	var a: float = rad * _mscale * 1.4142 * float(Iso.half_w(tw))
+	var b: float = rad * _mscale * 1.4142 * float(Iso.half_h(tw))
 	var x0: int = floori(sc.x - a)
 	var x1: int = ceili(sc.x + a)
 	for x: int in range(x0, x1 + 1):
@@ -664,6 +839,8 @@ static func _dot(cv: _Canvas, p: Vector2, z: float, tw: int, o: Vector2i, c: Col
 
 ## Machine height scale (px) for a tile width.
 static func machine_h(tw: int) -> float:
+	if Iso.itb:
+		return float(maxi(8, tw * 9 / 25))  # Art-ITB-16/25: props about 0.7 tile tall on the big tiles
 	return float(maxi(6, (tw * 2) / 5))
 
 
@@ -686,10 +863,11 @@ static func machine_hit(room: Dictionary, tw: int, local: Vector2, is_enemy: boo
 	if sys == "":
 		return false
 	var rc: Rect2i = ShipLayout.rect(room)
-	var key: String = "%s|%s|%d|%d" % [sys, rc.size, tw, int(is_enemy)]
-	var o: Vector2i = Vector2i(tw + 4, 48)
+	var key: String = "%s|%s|%d|%d|%d" % [sys, rc.size, tw, int(is_enemy), int(Iso.itb)]
+	var oy: int = 48 + (tw / 2 if Iso.itb else 0)
+	var o: Vector2i = Vector2i(tw + 4, oy)
 	if not _mask_cache.has(key):
-		var cv: _Canvas = _Canvas.new(tw * 2 + 8, 48 + tw + 8)
+		var cv: _Canvas = _Canvas.new(tw * 2 + 8, oy + Iso.tile_h(tw) * 2 + 8)
 		draw_machine_at(cv, sys, Vector2.ZERO, rc.size, tw, o, is_enemy)
 		_mask_cache[key] = cv.image()
 	var img: Image = _mask_cache[key]
@@ -703,10 +881,18 @@ static func machine_hit(room: Dictionary, tw: int, local: Vector2, is_enemy: boo
 ## working top, and a small badge above it.
 static func _draw_machine(cv: _Canvas, room: Dictionary, tw: int, o: Vector2i, h: Dictionary, is_enemy: bool) -> void:
 	var rc: Rect2i = ShipLayout.rect(room)
-	draw_machine_at(cv, str(room.get("system", "")), Vector2(rc.position), rc.size, tw, o, is_enemy)
+	_outlined(cv, func(c: _Canvas) -> void: draw_machine_at(c, str(room.get("system", "")), Vector2(rc.position), rc.size, tw, o, is_enemy))
 
 
 static func draw_machine_at(cv: _Canvas, sys: String, p: Vector2, room_size: Vector2i, tw: int, o: Vector2i, is_enemy: bool) -> void:
+	if Iso.itb:
+		_mscale = MACHINE_SCALE
+		_morigin = p
+	_draw_machine_raw(cv, sys, p, room_size, tw, o, is_enemy)
+	_mscale = 1.0
+
+
+static func _draw_machine_raw(cv: _Canvas, sys: String, p: Vector2, room_size: Vector2i, tw: int, o: Vector2i, is_enemy: bool) -> void:
 	var z: Color = ZONE[zone_of(sys)]
 	var steel: Color = Color8(92, 98, 108) if not is_enemy else Color8(100, 90, 80)
 	var dark: Color = steel.darkened(0.35)
@@ -831,7 +1017,7 @@ static func badge_layer(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, 
 ## ISO-3b: one room's machine alone (same pixels as in paint()), cropped to its used rect, for a
 ## y-sorted sprite so taller crew standing behind it are covered. "rect" is in image coords.
 static func machine_layer(room: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_enemy: bool) -> Dictionary:
-	var key: String = "machine|%s|%d|%d,%d|%d,%d|%s" % [str(room.get("id", "")), tw, o.x, o.y, size.x, size.y, is_enemy]
+	var key: String = "machine|%s|%d|%d,%d|%d,%d|%s|%s" % [str(room.get("id", "")), tw, o.x, o.y, size.x, size.y, is_enemy, ItbStyle.enabled]
 	if _cache.has(key):
 		return _cache[key]
 	var cv: _Canvas = _Canvas.new(maxi(1, size.x), maxi(1, size.y))
@@ -839,6 +1025,8 @@ static func machine_layer(room: Dictionary, tw: int, o: Vector2i, size: Vector2i
 	_badge_cv = scratch  # badges have their own top layer
 	_draw_machine(cv, room, tw, o, heights(tw), is_enemy)
 	_badge_cv = null
+	if ItbStyle.enabled:
+		ItbStyle.snap_bytes(cv.data)
 	var full: Image = cv.image()
 	var used: Rect2i = full.get_used_rect()
 	var out: Dictionary = {"image": full.get_region(used) if used.has_area() else null, "rect": used}
@@ -902,7 +1090,7 @@ static func machine_sheet(tw: int, is_enemy: bool) -> Image:
 		for cy: int in 2:
 			for cx: int in 2:
 				var n: Vector2i = o + Vector2i((cx - cy) * Iso.half_w(tw), (cx + cy) * Iso.half_h(tw))
-				for r: int in tw / 2:
+				for r: int in Iso.tile_h(tw):
 					var sp: Vector2i = Iso.row_span(r, tw)
 					for x: int in range(sp.x, sp.y + 1):
 						var f: Color = pal["floor_a"] if (cx + cy) % 2 == 0 else pal["floor_b"]
@@ -979,6 +1167,8 @@ static func turret_image(m: Dictionary, d: int, tw: int, is_enemy: bool) -> Dict
 	_vcyl(cv, Vector2.ZERO, rr * 0.6, th2 * 0.6, th2, tw, anchor, steel, z)
 	if tip_front:
 		draw_barrels.call()
+	if ItbStyle.enabled:
+		ItbStyle.snap_bytes(cv.data)
 	_outline(cv)
 	var out: Dictionary = {"image": cv.image(), "anchor": anchor}
 	_turret_cache[key] = out
@@ -1021,8 +1211,9 @@ static func hazard_image(kind: String, frame: int, tw: int) -> Image:
 	var key: String = "%s|%d|%d" % [kind, posmod(frame, HAZARD_FRAMES), tw]
 	if _hazard_cache.has(key):
 		return _hazard_cache[key]
-	var cv: _Canvas = _Canvas.new(tw, tw)
-	var th: int = tw / 2
+	var th: int = Iso.tile_h(tw)
+	var hw: int = Iso.half_w(tw)
+	var cv: _Canvas = _Canvas.new(tw, tw / 2 + th)
 	var n: Vector2i = Vector2i(tw / 2, tw / 2)
 	var f: int = posmod(frame, HAZARD_FRAMES)
 	if kind == "fire":
@@ -1032,7 +1223,7 @@ static func hazard_image(kind: String, frame: int, tw: int) -> Image:
 			for x: int in range(sp.x + 1, sp.y):
 				if _hash(x, r, 5) % 3 != 0:
 					cv.put_a(n.x + x, n.y + r, Color(0.05, 0.03, 0.02, 0.45))
-		var tongues: Array[Vector2i] = [Vector2i(-th / 2, th / 2 + 1), Vector2i(0, th / 2 + 2), Vector2i(th / 2 - 1, th / 2)]
+		var tongues: Array[Vector2i] = [Vector2i(-hw / 2, th / 2 + 1), Vector2i(0, th / 2 + 2), Vector2i(hw / 2 - 1, th / 2)]
 		for i: int in tongues.size():
 			var base: Vector2i = n + tongues[i]
 			var hgt: int = maxi(4, th / 2 + 2 + ((i + f) % 3) * 2 - (1 if i == 1 else 0))
@@ -1054,8 +1245,8 @@ static func hazard_image(kind: String, frame: int, tw: int) -> Image:
 		for r2: int in th:
 			var sp2: Vector2i = Iso.row_span(r2, tw)
 			for x3: int in range(sp2.x, sp2.y + 1):
-				var px: float = float(x3) / float(th)
-				var py: float = (float(r2) - float(th) * 0.5 + 0.5) / float(th) * 2.0
+				var px: float = float(x3) / float(hw)
+				var py: float = (float(r2) - float(th) * 0.5 + 0.5) / (float(th) * 0.5)
 				var d2: float = absf(px) + absf(py)
 				var jag: float = float(_hash(x3, r2, 11) % 100) / 100.0 * 0.14
 				var edge: bool = x3 <= sp2.x or x3 >= sp2.y
@@ -1070,9 +1261,9 @@ static func hazard_image(kind: String, frame: int, tw: int) -> Image:
 		# Streaks rush toward the hole (frame-shifted).
 		for s: int in 4:
 			var ang: float = float(s) * PI * 0.5 + 0.6
-			var rad: float = float(th) * (0.95 - float(f) * 0.12)
+			var rad: float = float(hw) * (0.95 - float(f) * 0.12)
 			var sx: float = float(n.x) + cos(ang) * rad
-			var sy: float = float(n.y + th / 2) + sin(ang) * rad * 0.5
+			var sy: float = float(n.y + th / 2) + sin(ang) * rad * Iso.slope()
 			for k2: int in 3:
 				var t2: float = float(k2) * 0.12
 				cv.put_a(roundi(lerpf(sx, float(n.x), t2)), roundi(lerpf(sy, float(n.y + th / 2), t2)), VACUUM_STREAK)
@@ -1082,6 +1273,7 @@ static func hazard_image(kind: String, frame: int, tw: int) -> Image:
 
 ## Bold 1px ink outline around everything (the board reads against space).
 static func _outline(cv: _Canvas) -> void:
+	var ink: Color = ItbStyle.OUTLINE if ItbStyle.enabled else INK
 	var edge: Array[Vector2i] = []
 	for y: int in cv.h:
 		for x: int in cv.w:
@@ -1090,4 +1282,4 @@ static func _outline(cv: _Canvas) -> void:
 			if cv.alpha(x - 1, y) != 0 or cv.alpha(x + 1, y) != 0 or cv.alpha(x, y - 1) != 0 or cv.alpha(x, y + 1) != 0:
 				edge.append(Vector2i(x, y))
 	for e: Vector2i in edge:
-		cv.put(e.x, e.y, INK)
+		cv.put(e.x, e.y, ink)
