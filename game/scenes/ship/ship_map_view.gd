@@ -54,6 +54,7 @@ func _ready() -> void:
 		var tex: Resource = load("res://art/placeholder/sys_%s.png" % id)
 		if tex is Texture2D:
 			_sys_tex[id] = tex
+	add_child(sfx)
 	set_process(true)
 
 
@@ -88,13 +89,28 @@ func _process(delta: float) -> void:
 	_sync_crew()
 	_sync_turrets()
 	_warm_step()
+	shot_fx.tw_of = _fx_tw
 	shot_fx.observe(combat, fx_pos, delta)
+	for cue: String in shot_fx.take_events():
+		sfx.play(cue)
 	queue_redraw()
 
 
 ## ISO-8d: shot effects (muzzle flash, tracer, hit burst / miss) read from the sim state.
 var shot_fx: ShipShotFx = ShipShotFx.new()
 var fx_pos: Callable = _fx_room_pos
+## ISO-8d: shot sounds (audio/sfx), played from the cues the effects queue. Visual/audio only.
+var sfx: ShotSfx = ShotSfx.new()
+
+
+## Tile width of a board for effect sizes: the board's own zoom-to-fit (28px player, 20px enemy).
+func _fx_tw(side: String) -> int:
+	if combat == null or use_placeholder:
+		return ShipShotFx.default_tw(side)
+	var ship: ShipState = combat.player if side == "player" else combat.enemy
+	if ship == null:
+		return ShipShotFx.default_tw(side)
+	return int(view_metrics(ship, area_for(side == "enemy")).get("tw", ShipShotFx.default_tw(side)))
 
 
 ## Screen position of a room on its board for shot effects (Vector2.INF when unknown).

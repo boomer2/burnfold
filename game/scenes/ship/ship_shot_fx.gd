@@ -10,20 +10,36 @@ extends RefCounted
 ##  * A mount whose charge drops from full with no shot in flight (a weapon that resolves at
 ##    once) gets the same flash and slug, already resolved.
 
+##  * The art is IsoFxPainter pixel sprites (muzzle flash, hit spark, small explosion, glance /
+##    PDC pop) and dithered 1px tracers, sized by each board's tile width.
+##  * A shot the defender's PDC shot down (the attacker's `intercepts` rose) pops mid-flight with
+##    a short PDC burst from the defender's pdc room.
+##  * `events` queues sound cues ("rail_fire", "torp_launch", "pdc_fire", "pop", "hit",
+##    "explosion", "miss"); the board plays them through ShotSfx and clears the queue.
+
 const FULL: int = 1000
 const FLASH_SEC: float = 0.12
 const SLUG_SEC: float = 0.3
-const IMPACT_SEC: float = 0.36
+const IMPACT_SEC: float = 0.30
+const BOOM_SEC: float = 0.48
+const POP_SEC: float = 0.20
+const BURST_SEC: float = 0.16
 const MISS_SEC: float = 0.22
 const MISS_OVERSHOOT: float = 16.0
-const SLUG: Color = Color(1.0, 0.93, 0.7)
-const TRAIL: Color = Color(1.0, 0.62, 0.22)
-const BURST: Color = Color(1.0, 0.55, 0.15)
+## Hull lost in one resolved shot at which the hit is a small explosion, not just a spark.
+const BOOM_DMG: int = 3
+## Effects are drawn this many tile-widths above the deck point (a machine's height).
+const LIFT: float = 0.15
 
-## Short effects: {kind: "flash"|"impact"|"miss", a, b, t, dur}
+## Short effects: {kind: "flash"|"impact"|"boom"|"pop"|"burst"|"miss", a, b, t, dur, side, dir}
 var fx: Array[Dictionary] = []
-## Slugs: key -> {side, from, target, t, dur, resolved, hit}
+## Slugs: key -> {side, from, target, t, dur, resolved, hit, dmg, icpt}
 var slugs: Dictionary = {}
+## Sound cues since the last `take_events()`.
+var events: Array[String] = []
+## Tile width of a board by side ("player" / "enemy"); the ship map sets its real metrics.
+var tw_of: Callable = Callable(ShipShotFx, "default_tw")
+var _inter: Dictionary = {}    # side -> last attacker `intercepts`
 var _charge: Dictionary = {}   # "side:room" -> last charge_milli
 var _target: Dictionary = {}   # "side:room" -> last target room
 var _hull: Dictionary = {}     # side -> last hull
@@ -36,19 +52,42 @@ static func other(side: String) -> String:
 	return "enemy" if side == "player" else "player"
 
 
+static func default_tw(side: String) -> int:
+	return 28 if side == "player" else 20
+
+
+func take_events() -> Array[String]:
+	var out: Array[String] = events
+	events = []
+	return out
+
+
+static func fire_sound(weapon: String) -> String:
+	return "torp_launch" if weapon.begins_with("torp") else "rail_fire"
+
+
 ## One frame. `pos` is Callable(side, room) -> Vector2 on screen (Vector2.INF when unknown).
 func observe(combat: ShipCombat, pos: Callable, delta: float) -> void:
 	_age(delta, pos)
 	if combat == null or combat.player == null or combat.enemy == null:
 		return
 	var hz: float = float(maxi(1, combat.tick_hz))
+	for sd: String in ["player", "enemy"]:
+		var ship: ShipState = combat.player if sd == "player" else combat.enemy
+		_rooms_of[sd] = ""
+		for rid: String in ship.rooms.keys():
+			if str((ship.rooms[rid] as Dictionary).get("system", "")) == "pdc":
+				_rooms_of[sd] = rid
 	var hull_now: Dictionary = {"player": combat.player.hull, "enemy": combat.enemy.hull}
 	for side: String in ["player", "enemy"]:
 		var wpn: ShipWeapons = combat.player_weapons if side == "player" else combat.enemy_weapons
 		if wpn == null:
 			continue
 		var d: String = other(side)
-		var dropped: bool = _ready and int(hull_now[d]) < int(_hull.get(d, hull_now[d]))
+		var drop: int = maxi(0, int(_hull.get(d, hull_now[d])) - int(hull_now[d])) if _ready else 0
+		var dropped: bool = drop > 0
+		var inter_new: int = maxi(0, wpn.intercepts - int(_inter.get(side, wpn.intercepts))) if _ready else 0
+		_inter[side] = wpn.intercepts
 		var st: Dictionary = wpn.state_dict()
 		# Mounts that fired since the last frame: charge fell from full.
 		var fired: Array[Dictionary] = []
@@ -83,34 +122,70 @@ func observe(combat: ShipCombat, pos: Callable, delta: float) -> void:
 					if str((mv2 as Dictionary).get("weapon", "")) == str(sh.get("weapon", "")):
 						from = str((mv2 as Dictionary)["room"])
 						break
-			_launch(k, side, from, str(sh.get("target", "")), maxf(SLUG_SEC, float(int(sh.get("ticks_left", 1))) / hz), pos)
+			_launch(k, side, from, str(sh.get("target", "")), maxf(SLUG_SEC, float(int(sh.get("ticks_left", 1))) / hz), pos, str(sh.get("weapon", "")))
+			if slugs.has(k):
+				slugs[k]["icpt"] = bool(sh.get("interceptable", false))
 		for k4: Variant in _seen.keys():
 			if str(k4).begins_with(side + ":") and not live.has(k4):
 				_seen.erase(k4)
 		for k2: Variant in slugs.keys():
 			var sl: Dictionary = slugs[k2]
 			if str(sl["side"]) == side and not bool(sl["resolved"]) and not str(k2).contains(":now") and not live.has(k2):
+				if bool(sl.get("icpt", false)) and inter_new > 0 and not dropped:
+					inter_new -= 1
+					_intercept(k2, pos)
+					continue
 				sl["resolved"] = true
 				sl["hit"] = dropped
+				sl["dmg"] = drop
 		# Fired with no shot in flight: the sim resolved it at once.
 		for f: Dictionary in fired:
 			var k3: String = "%s:now%d" % [side, _seq]
 			_seq += 1
-			_launch(k3, side, str(f["room"]), str(f["target"]), SLUG_SEC, pos)
+			_launch(k3, side, str(f["room"]), str(f["target"]), SLUG_SEC, pos, str(f["weapon"]))
 			if slugs.has(k3):
 				slugs[k3]["resolved"] = true
 				slugs[k3]["hit"] = dropped
+				slugs[k3]["dmg"] = drop
 	_hull = hull_now
 	_ready = true
 
 
-func _launch(k: String, side: String, from: String, target: String, dur: float, pos: Callable) -> void:
+func _launch(k: String, side: String, from: String, target: String, dur: float, pos: Callable, weapon: String = "") -> void:
 	var a: Vector2 = pos.call(side, from)
 	var b: Vector2 = pos.call(other(side), target)
 	if a == Vector2.INF or b == Vector2.INF:
 		return
-	fx.append({"kind": "flash", "a": a, "b": a, "t": 0.0, "dur": FLASH_SEC})
-	slugs[k] = {"side": side, "from": from, "target": target, "t": 0.0, "dur": dur, "resolved": false, "hit": false}
+	fx.append({"kind": "flash", "a": a, "b": a, "t": 0.0, "dur": FLASH_SEC, "side": side, "dir": b - a})
+	events.append(fire_sound(weapon))
+	slugs[k] = {"side": side, "from": from, "target": target, "t": 0.0, "dur": dur, "resolved": false, "hit": false, "dmg": 0, "icpt": false}
+
+
+## The defender's PDC shot this slug down: a burst from its pdc room, a pop where the slug was.
+func _intercept(k: Variant, pos: Callable) -> void:
+	var s: Dictionary = slugs[k]
+	var side: String = str(s["side"])
+	var d: String = other(side)
+	var a: Vector2 = pos.call(side, str(s["from"]))
+	var b: Vector2 = pos.call(d, str(s["target"]))
+	slugs.erase(k)
+	events.append("pdc_fire")
+	if a == Vector2.INF or b == Vector2.INF:
+		return
+	var at: Vector2 = a.lerp(b, minf(slug_progress(s), 0.96))
+	var pdc: Vector2 = pos.call(d, _pdc_room(d))
+	if pdc != Vector2.INF:
+		fx.append({"kind": "flash", "a": pdc, "b": pdc, "t": 0.0, "dur": FLASH_SEC, "side": d, "dir": at - pdc})
+		fx.append({"kind": "burst", "a": pdc, "b": at, "t": 0.0, "dur": BURST_SEC, "side": d})
+	fx.append({"kind": "pop", "a": at, "b": at, "t": -0.06, "dur": POP_SEC, "side": d})
+	events.append("pop")
+
+
+var _rooms_of: Dictionary = {}   # side -> pdc room id
+
+
+func _pdc_room(side: String) -> String:
+	return str(_rooms_of.get(side, ""))
 
 
 func _age(delta: float, pos: Callable) -> void:
@@ -124,13 +199,21 @@ func _age(delta: float, pos: Callable) -> void:
 		var s: Dictionary = slugs[k]
 		s["t"] = float(s["t"]) + maxf(0.0, delta)
 		if float(s["t"]) >= float(s["dur"]) and bool(s["resolved"]):
-			var a: Vector2 = pos.call(str(s["side"]), str(s["from"]))
-			var b: Vector2 = pos.call(other(str(s["side"])), str(s["target"]))
+			var side: String = str(s["side"])
+			var a: Vector2 = pos.call(side, str(s["from"]))
+			var b: Vector2 = pos.call(other(side), str(s["target"]))
 			if a != Vector2.INF and b != Vector2.INF:
+				var dside: String = other(side)
 				if bool(s["hit"]):
-					fx.append({"kind": "impact", "a": b, "b": b, "t": 0.0, "dur": IMPACT_SEC})
+					fx.append({"kind": "impact", "a": b, "b": b, "t": 0.0, "dur": IMPACT_SEC, "side": dside})
+					if int(s.get("dmg", 0)) >= BOOM_DMG:
+						fx.append({"kind": "boom", "a": b, "b": b, "t": 0.0, "dur": BOOM_SEC, "side": dside})
+						events.append("explosion")
+					else:
+						events.append("hit")
 				else:
-					fx.append({"kind": "miss", "a": b, "b": b + (b - a).normalized() * MISS_OVERSHOOT, "t": 0.0, "dur": MISS_SEC})
+					fx.append({"kind": "miss", "a": a, "b": b + (b - a).normalized() * MISS_OVERSHOOT, "t": 0.0, "dur": MISS_SEC, "side": dside, "from": b})
+					events.append("miss")
 			slugs.erase(k)
 
 
@@ -140,35 +223,47 @@ static func slug_progress(s: Dictionary) -> float:
 	return k if bool(s["resolved"]) else minf(k, 0.96)
 
 
+func _lift(side: String) -> Vector2:
+	return Vector2(0.0, floorf(float(int(tw_of.call(side))) * LIFT))
+
+
 func draw(ci: CanvasItem, pos: Callable) -> void:
 	for k: Variant in slugs.keys():
 		var s: Dictionary = slugs[k]
-		var a: Vector2 = pos.call(str(s["side"]), str(s["from"]))
-		var b: Vector2 = pos.call(other(str(s["side"])), str(s["target"]))
+		var side: String = str(s["side"])
+		var a: Vector2 = pos.call(side, str(s["from"]))
+		var b: Vector2 = pos.call(other(side), str(s["target"]))
 		if a != Vector2.INF and b != Vector2.INF:
-			_slug(ci, a, b, slug_progress(s), 1.0)
+			var lf: Vector2 = _lift(side)
+			var from: Vector2 = a - lf
+			IsoFxPainter.draw_tracer(ci, from, from.lerp(b - _lift(other(side)), slug_progress(s)), int(tw_of.call(side)), 1.0)
 	for e: Dictionary in fx:
-		var t: float = clampf(float(e["t"]) / float(e["dur"]), 0.0, 1.0)
-		var p: Vector2 = (e["a"] as Vector2).floor()
+		var side2: String = str(e["side"])
+		var tw: int = int(tw_of.call(side2))
+		var tt: float = float(e["t"])
+		if tt < 0.0:
+			continue
+		var p: Vector2 = ((e["a"] as Vector2) - _lift(side2)).floor()
 		match str(e["kind"]):
 			"flash":
-				var r: float = floorf(2.0 + 3.0 * (1.0 - t))
-				ci.draw_rect(Rect2(p - Vector2(r, 0), Vector2(r * 2.0 + 1.0, 1.0)), Color(SLUG, 1.0 - t))
-				ci.draw_rect(Rect2(p - Vector2(0, r), Vector2(1.0, r * 2.0 + 1.0)), Color(SLUG, 1.0 - t))
-				ci.draw_rect(Rect2(p - Vector2(1, 1), Vector2(3, 3)), Color(1, 1, 1, 1.0 - t))
+				IsoFxPainter.draw(ci, "flash", IsoFxPainter.frame_at("flash", tt), tw, p, IsoShipPainter.dir8(e.get("dir", Vector2.RIGHT)))
 			"miss":
-				_slug(ci, e["a"], e["b"], t, 1.0 - t)
+				var k2: float = clampf(tt / float(e["dur"]), 0.0, 1.0)
+				var lift: Vector2 = _lift(side2)
+				var a2: Vector2 = (e["a"] as Vector2) - lift
+				var b2: Vector2 = (e["b"] as Vector2) - lift
+				IsoFxPainter.draw_tracer(ci, a2, ((e["from"] as Vector2) - lift).lerp(b2, k2), tw, 1.0 - k2)
 			"impact":
-				var rr: float = 2.0 + 7.0 * t
-				ci.draw_circle(p, rr, Color(BURST, 0.55 * (1.0 - t)))
-				ci.draw_circle(p, maxf(1.0, rr * 0.45), Color(SLUG, 1.0 - t))
-				for i: int in 6:
-					var dv: Vector2 = Vector2.RIGHT.rotated(float(i) * TAU / 6.0 + 0.4) * (3.0 + 9.0 * t)
-					ci.draw_rect(Rect2((p + dv * Vector2(1.0, 0.6)).floor(), Vector2.ONE), Color(TRAIL, 1.0 - t))
-
-
-func _slug(ci: CanvasItem, a: Vector2, b: Vector2, k: float, alpha: float) -> void:
-	var p: Vector2 = a.lerp(b, k).floor()
-	var dir: Vector2 = (b - a).normalized()
-	ci.draw_line(p - dir * 14.0, p - dir * 4.0, Color(TRAIL, 0.45 * alpha), 1.0)
-	ci.draw_line(p - dir * 4.0, p, Color(SLUG, alpha), 2.0)
+				IsoFxPainter.draw(ci, "spark", IsoFxPainter.frame_at("spark", tt), tw, p)
+			"boom":
+				IsoFxPainter.draw(ci, "boom", IsoFxPainter.frame_at("boom", tt), tw, p)
+			"pop":
+				IsoFxPainter.draw(ci, "glance", IsoFxPainter.frame_at("glance", tt), tw, p)
+			"burst":
+				var lf2: Vector2 = _lift(side2)
+				var pa: Vector2 = (e["a"] as Vector2) - lf2
+				var pb: Vector2 = (e["b"] as Vector2) - lf2
+				for i: int in 3:
+					var kk: float = (tt - float(i) * 0.035) / (float(e["dur"]) * 0.6)
+					if kk > 0.0 and kk < 1.0:
+						IsoFxPainter.draw_tracer(ci, pa, pa.lerp(pb, kk), tw, 1.0)

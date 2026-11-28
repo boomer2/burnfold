@@ -1,0 +1,13 @@
+{
+  "_note": "ISO-8d sound params for tools/gen_sfx.py (sfxr-style, original). wave: 0 square, 1 saw, 2 sine, 3 noise. 'seed' fixes the noise buffer. 'burst' repeats a sound (count, gap_ms, falloff). Edit, then run: python3 tools/gen_sfx.py",
+  "sounds": {
+    "pdc_fire": {"seed": 11, "burst": {"count": 3, "gap_ms": 62, "falloff": 0.85}, "params": {"wave": 3, "base_freq": 0.5, "freq_ramp": -0.05, "env_attack": 0.0, "env_sustain": 0.05, "env_decay": 0.16, "env_punch": 0.5, "hpf_freq": 0.1, "lpf_freq": 0.6}},
+    "rail_fire": {"seed": 12, "params": {"wave": 1, "base_freq": 0.55, "freq_limit": 0.05, "freq_ramp": -0.38, "env_attack": 0.0, "env_sustain": 0.09, "env_decay": 0.26, "env_punch": 0.6, "lpf_freq": 0.72, "hpf_freq": 0.04}},
+    "torp_launch": {"seed": 13, "params": {"wave": 3, "base_freq": 0.2, "freq_ramp": 0.1, "env_attack": 0.12, "env_sustain": 0.14, "env_decay": 0.3, "lpf_freq": 0.34, "lpf_ramp": 0.12, "hpf_freq": 0.02}},
+    "hit": {"seed": 14, "params": {"wave": 3, "base_freq": 0.34, "freq_ramp": -0.3, "env_attack": 0.0, "env_sustain": 0.04, "env_decay": 0.2, "env_punch": 0.7, "lpf_freq": 0.6, "hpf_freq": 0.06}},
+    "explosion": {"seed": 15, "params": {"wave": 3, "base_freq": 0.16, "freq_ramp": -0.12, "freq_dramp": 0.0, "env_attack": 0.0, "env_sustain": 0.12, "env_decay": 0.38, "env_punch": 0.8, "lpf_freq": 0.42, "lpf_ramp": -0.1, "pha_offset": 0.3, "pha_ramp": -0.2}},
+    "miss": {"seed": 16, "params": {"wave": 2, "base_freq": 0.62, "freq_ramp": -0.32, "env_attack": 0.0, "env_sustain": 0.0, "env_decay": 0.17, "hpf_freq": 0.2}},
+    "pop": {"seed": 17, "params": {"wave": 0, "duty": 0.3, "base_freq": 0.58, "freq_ramp": -0.5, "env_attack": 0.0, "env_sustain": 0.0, "env_decay": 0.16, "env_punch": 0.4, "lpf_freq": 0.8}},
+    "cqb_shot": {"seed": 18, "params": {"wave": 3, "base_freq": 0.5, "freq_ramp": -0.25, "env_attack": 0.0, "env_sustain": 0.02, "env_decay": 0.16, "env_punch": 0.7, "lpf_freq": 0.62, "hpf_freq": 0.08}}
+  }
+}
