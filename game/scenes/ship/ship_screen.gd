@@ -36,6 +36,7 @@ var _backdrop: ShipBackdrop
 
 
 func _ready() -> void:
+	ItbStyle.init_from_env()  # SR-7: --style=itb / settings.cfg [art] style (default off)
 	_build()
 	var locale_arg: String = _arg("--locale=")
 	if locale_arg != "" and get_node_or_null("/root/L10n") != null:

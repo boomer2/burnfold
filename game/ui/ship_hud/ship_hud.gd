@@ -48,6 +48,9 @@ func _draw_top(framed: bool = false) -> void:
 		CqbHudStyle.draw_panel(self, r, false)
 	if combat == null:
 		return
+	if framed and ItbStyle.enabled:
+		_draw_top_itb(r)
+		return
 	var x: float = 6.0
 	var y: float = r.position.y + 3.0
 	# Reserved pause slot so other fields never slide under the badge.
@@ -90,6 +93,54 @@ func _draw_top(framed: bool = false) -> void:
 	_label_value(Vector2(x, y), tr("UI_SHIP_DV"), "%d" % dv, CqbHudStyle.TEXT_DIM, 70.0)
 	x += 72.0
 	_label_value(Vector2(x, y), tr("UI_SHIP_FOLD"), "%d%%" % fold_pct, CqbHudStyle.TEXT, 70.0)
+
+
+## SR-7 (Art-ITB-9..13): the top strip in the ITB-like UI language. Hull as pip rows (green for us,
+## red for the enemy), numbers dim, labels white, the pause badge in the power-grid orange.
+func _draw_top_itb(r: Rect2) -> void:
+	var x: float = 6.0
+	var y: float = r.position.y + 3.0
+	var pause_w: float = 72.0
+	if combat.paused:
+		draw_rect(Rect2(4, 3, pause_w - 4.0, 14), ItbStyle.UI_POWER.darkened(0.55))
+		draw_rect(Rect2(4, 3, pause_w - 4.0, 1), ItbStyle.UI_POWER)
+		_text(Vector2(x, y), tr("UI_PAUSE"), ItbStyle.UI_POWER, pause_w - 8.0)
+	x = 6.0 + pause_w
+	var sides: Array[Dictionary] = [
+		{"ship": combat.player, "name": tr("UI_SHIP_PLAYER"), "col": ItbStyle.UI_HEALTH},
+		{"ship": combat.enemy, "name": tr("UI_SHIP_ENEMY"), "col": ItbStyle.UI_THREAT},
+	]
+	for sd: Dictionary in sides:
+		var ship: ShipState = sd["ship"]
+		var hp: int = ship.hull if ship != null else 0
+		var mx: int = maxi(1, ship.hull_max if ship != null else 1)
+		var total: int = clampi(mx, 1, 8)
+		var filled: int = (hp * total + mx - 1) / mx if hp > 0 else 0
+		_text(Vector2(x, y), str(sd["name"]), ItbStyle.UI_TEXT, 56.0)
+		var pw: float = ItbStyle.draw_pips(self, Vector2(x + 58.0, y + 1.0), filled, total, sd["col"])
+		_text(Vector2(x + 62.0 + pw, y), "%d" % hp, ItbStyle.UI_TEXT_DIM, 24.0)
+		x += 134.0
+	var range_u: int = 0
+	var dv: int = 0
+	var fold_pct: int = 0
+	if combat.pursuit != null:
+		range_u = int(combat.pursuit.range_milli / 1000)
+		dv = int(combat.pursuit.dv_milli("player") / 1000)
+		fold_pct = int(round(float(combat.pursuit.fold_charge_milli("player")) / 10.0))
+	var heat: int = combat.player_heat.heat_points() if combat.player_heat != null else 0
+	var heat_col: Color = ItbStyle.UI_TEXT
+	if heat >= 80:
+		heat_col = ItbStyle.UI_THREAT
+	elif heat >= 50:
+		heat_col = ItbStyle.UI_POWER
+	_label_value(Vector2(x, y), tr("UI_SHIP_RANGE"), "%d" % range_u, ItbStyle.UI_TEXT, 78.0)
+	x += 80.0
+	_label_value(Vector2(x, y), tr("UI_SHIP_HEAT"), "%d%%" % heat, heat_col, 72.0)
+	x += 74.0
+	_label_value(Vector2(x, y), tr("UI_SHIP_DV"), "%d" % dv, ItbStyle.UI_TEXT_DIM, 70.0)
+	x += 72.0
+	_label_value(Vector2(x, y), tr("UI_SHIP_FOLD"), "%d%%" % fold_pct, ItbStyle.UI_TEXT, 70.0)
+
 
 
 func _draw_titles(is_enemy: bool) -> void:

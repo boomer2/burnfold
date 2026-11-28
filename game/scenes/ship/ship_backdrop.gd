@@ -43,6 +43,12 @@ func offsets() -> Vector2i:
 
 
 func _draw() -> void:
+	if ItbStyle.enabled:
+		# Art-ITB: a flat near-black field with only faint dust; the board is the star.
+		draw_rect(Rect2(Vector2.ZERO, size), ItbStyle.UI_BG)
+		modulate = Color(1, 1, 1, 0.35)
+	else:
+		modulate = Color(1, 1, 1, 1)
 	var off: Vector2i = offsets()
 	_draw_layer(far_tex, off.x)
 	_draw_layer(near_tex, off.y)
