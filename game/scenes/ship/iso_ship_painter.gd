@@ -276,7 +276,7 @@ class _Canvas:
 ## ISO-2: turrets are separate 8-direction sprites, so the board leaves them out unless
 ## `with_turrets` (sheets / tests).
 static func paint(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_enemy: bool, radiators_deployed: bool = false, with_turrets: bool = false) -> Image:
-	var key: String = "%s|%d|%d,%d|%d,%d|%s|%s|%s" % [str(plan.get("id", "")), tw, o.x, o.y, size.x, size.y, is_enemy, radiators_deployed, with_turrets]
+	var key: String = "%s|%d|%d,%d|%d,%d|%s|%s|%s|%s" % [str(plan.get("id", "")), tw, o.x, o.y, size.x, size.y, is_enemy, radiators_deployed, with_turrets, omit_badges]
 	if _cache.has(key):
 		return _cache[key]
 	var cv: _Canvas = _Canvas.new(maxi(1, size.x), maxi(1, size.y))
@@ -802,12 +802,14 @@ static func draw_machine_at(cv: _Canvas, sys: String, p: Vector2, room_size: Vec
 
 ## ISO-3b: while set, machine badges go to this canvas instead (see badge_layer).
 static var _badge_cv: _Canvas = null
+## ISO-8e: when true, _badge is a no-op (enemy hull is painted without room badges).
+static var omit_badges: bool = false
 
 
 ## ISO-3b: only the room badges, at the same pixels as in paint(), so the map can lay them over
 ## the bigger crew (a crew member standing in front of a machine must not hide its badge).
-static func badge_layer(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_enemy: bool) -> Image:
-	var key: String = "badges|%s|%d|%d,%d|%d,%d|%s" % [str(plan.get("id", "")), tw, o.x, o.y, size.x, size.y, is_enemy]
+static func badge_layer(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_enemy: bool, only_id: String = "") -> Image:
+	var key: String = "badges|%s|%d|%d,%d|%d,%d|%s|%s" % [str(plan.get("id", "")), tw, o.x, o.y, size.x, size.y, is_enemy, only_id]
 	if _cache.has(key):
 		return _cache[key]
 	var scratch: _Canvas = _Canvas.new(maxi(1, size.x), maxi(1, size.y))
@@ -815,8 +817,11 @@ static func badge_layer(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, 
 	var h: Dictionary = heights(tw)
 	_badge_cv = out
 	for rv: Variant in plan.get("rooms", []):
-		if typeof(rv) == TYPE_DICTIONARY:
-			_draw_machine(scratch, rv, tw, o, h, is_enemy)
+		if typeof(rv) != TYPE_DICTIONARY:
+			continue
+		if only_id != "" and str((rv as Dictionary).get("id", "")) != only_id:
+			continue
+		_draw_machine(scratch, rv, tw, o, h, is_enemy)
 	_badge_cv = null
 	var img: Image = out.image()
 	_cache[key] = img
@@ -861,6 +866,8 @@ static func badge_icon(sys: String) -> Image:
 
 ## 7x7 room badge: zone border, dark plate, our own 5x5 glyph.
 static func _badge(cv: _Canvas, sys: String, at: Vector2, z: Color) -> void:
+	if omit_badges:
+		return
 	var rows: Array = BADGE.get(sys, [])
 	if rows.is_empty():
 		return

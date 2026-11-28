@@ -30,6 +30,9 @@ var _viewport: SubViewport
 var _world: Node2D
 var _player_world: Node2D
 var _enemy_world: Node2D
+## ISO-8e: the enemy board shows only the aimed room's badge.
+var _enemy_badges: Sprite2D
+var _enemy_badge_room: String = "__unset__"
 var _crew_nodes: Dictionary = {}  # "player:id" / "enemy:id" -> IsoCrewSprite
 var _built_key: String = ""
 var _built: bool = false
@@ -88,6 +91,7 @@ func _process(delta: float) -> void:
 		_rebuild()
 	_sync_crew()
 	_sync_turrets()
+	_sync_enemy_badges()
 	_warm_step()
 	shot_fx.tw_of = _fx_tw
 	shot_fx.observe(combat, fx_pos, delta)
@@ -403,6 +407,8 @@ func _rebuild() -> void:
 	_ensure_world()
 	_clear_world(_player_world)
 	_clear_world(_enemy_world)
+	_enemy_badges = null
+	_enemy_badge_room = "__unset__"
 	_crew_nodes.clear()
 	_turret_nodes.clear()
 	if combat == null or combat.player == null:
@@ -444,10 +450,13 @@ func _build_ship_iso(ship: ShipState, area: Rect2, parent: Node2D, is_enemy: boo
 	var badges: Sprite2D = Sprite2D.new()
 	badges.name = "Badges"
 	badges.centered = false
-	badges.texture = ImageTexture.create_from_image(badge_panel(ship, area, is_enemy))
+	badges.texture = ImageTexture.create_from_image(badge_panel(ship, area, is_enemy, aim_cursor if is_enemy else ""))
 	badges.position = area.position
 	badges.z_index = 5
 	parent.add_child(badges)
+	if is_enemy:
+		_enemy_badges = badges
+		_enemy_badge_room = aim_cursor
 	# ISO-3b: machines are repeated as y-sorted sprites (sorted at their back-corner cell), so a
 	# crew member standing behind another room's machine is drawn behind it.
 	var mplan: Dictionary = _plan(ship)
@@ -779,14 +788,16 @@ func _draw_ship_hud_iso(ship: ShipState, plan: Dictionary, origin: Vector2, tw: 
 		if int(room["damaged"]) > 0:
 			_draw_quad_outline(q, Color(0.85, 0.2, 0.12), 1.0)
 		# Power pips just inside the room's front (S) corner, left to right.
-		var cap: int = int(room["power_cap"])
-		var pwr: int = int(room["power"])
-		var s: Vector2 = q[2]
-		var x0: float = floorf(s.x - float(cap) * 2.5)
-		for i: int in cap:
-			var col: Color = Color(1.0, 0.86, 0.24) if i < pwr else Color(0.18, 0.2, 0.24)
-			draw_rect(Rect2(x0 + float(i) * 5.0, s.y - 6.0, 4.0, 3.0), Color(0.05, 0.06, 0.08))
-			draw_rect(Rect2(x0 + float(i) * 5.0 + 1.0, s.y - 5.0, 2.0, 1.0), col)
+		# ISO-8e: the enemy board skips pips so they don't sit on the targeting hatch.
+		if not is_enemy:
+			var cap: int = int(room["power_cap"])
+			var pwr: int = int(room["power"])
+			var s: Vector2 = q[2]
+			var x0: float = floorf(s.x - float(cap) * 2.5)
+			for i: int in cap:
+				var col: Color = Color(1.0, 0.86, 0.24) if i < pwr else Color(0.18, 0.2, 0.24)
+				draw_rect(Rect2(x0 + float(i) * 5.0, s.y - 6.0, 4.0, 3.0), Color(0.05, 0.06, 0.08))
+				draw_rect(Rect2(x0 + float(i) * 5.0 + 1.0, s.y - 5.0, 2.0, 1.0), col)
 		# ISO-2: fire and breach are drawn on the board by the hazard layer (under the crew).
 
 
@@ -899,16 +910,45 @@ func paint_panel(ship: ShipState, area: Rect2, is_enemy: bool) -> Image:
 	var metrics: Dictionary = view_metrics(ship, area)
 	var origin: Vector2 = metrics["origin"]
 	var img_origin: Vector2i = Vector2i(int(origin.x - area.position.x), int(origin.y - area.position.y))
-	return IsoShipPainter.paint(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy, _radiators_out(is_enemy))
+	# ISO-8e: the enemy hull is painted without baked badges; the overlay keeps only the aimed room.
+	IsoShipPainter.omit_badges = is_enemy
+	var img: Image = IsoShipPainter.paint(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy, _radiators_out(is_enemy))
+	IsoShipPainter.omit_badges = false
+	return img
 
 
 ## ISO-3b: the badge-only layer matching paint_panel (iso boards only).
-func badge_panel(ship: ShipState, area: Rect2, is_enemy: bool) -> Image:
+
+## ISO-8e: enemy badges stay off except for the room under the target cursor.
+func _sync_enemy_badges() -> void:
+	if _enemy_badges == null or combat == null or combat.enemy == null:
+		return
+	if aim_cursor == _enemy_badge_room:
+		return
+	_enemy_badge_room = aim_cursor
+	var area: Rect2 = area_for(true)
+	_enemy_badges.texture = ImageTexture.create_from_image(badge_panel(combat.enemy, area, true, aim_cursor))
+
+
+## Rooms that show power pips: every room on the player board; none on the enemy board
+## (the target panel already shows the aimed room's HP, and pips were colliding with the hatch).
+func pip_rooms(ship: ShipState, is_enemy: bool) -> Array[String]:
+	var out: Array[String] = []
+	if ship == null or is_enemy:
+		return out
+	for rid: String in ship.rooms.keys():
+		if int((ship.rooms[rid] as Dictionary).get("power_cap", 0)) > 0:
+			out.append(rid)
+	out.sort()
+	return out
+
+
+func badge_panel(ship: ShipState, area: Rect2, is_enemy: bool, only_id: String = "") -> Image:
 	var plan: Dictionary = _plan(ship)
 	var metrics: Dictionary = view_metrics(ship, area)
 	var origin: Vector2 = metrics["origin"]
 	var img_origin: Vector2i = Vector2i(int(origin.x - area.position.x), int(origin.y - area.position.y))
-	return IsoShipPainter.badge_layer(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy)
+	return IsoShipPainter.badge_layer(plan, int(metrics["cell"]), img_origin, Vector2i(int(area.size.x), int(area.size.y)), is_enemy, only_id)
 
 
 func _sync_crew() -> void:
@@ -996,6 +1036,11 @@ func _sync_iso_crew(md: Dictionary, key: String, side: String, plan: Dictionary,
 	var slots: Array[Vector2i] = _crew_slots(src, plan)
 	var cell: Vector2i = slots[n % slots.size()] if not slots.is_empty() else ShipLayout.rect(src).position
 	var feet: Vector2 = (origin + Iso.cell_center(cell, tile)).floor() + Vector2(0.0, float(Iso.half_h(tile)) * 0.3).floor()
+	# ISO-8e: on the 20px enemy board, fan crew in the same room a few pixels apart so
+	# their 15px bodies don't merge into one clump. Sim rooms are unchanged.
+	if side == "enemy":
+		var fan: Array[Vector2] = [Vector2(0, 0), Vector2(4, -1), Vector2(-4, 1), Vector2(3, 2)]
+		feet = (feet + fan[n % fan.size()]).floor()
 	spr.go_to(feet)
 	var task: String = str(md.get("task", "idle"))
 	if not alive:
