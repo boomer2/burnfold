@@ -54,6 +54,8 @@ var _last_cell: Dictionary = {}  # unit id -> cell the sprite was last synced to
 var _effects: Array[Dictionary] = []
 ## ISO-8d: shot sounds (audio only), created with the first shot.
 var sfx: ShotSfx
+## ISO-8d: hit-stop + shake on a downing or killing shot.
+var feel: BoardFeel = BoardFeel.new()
 var _range: Dictionary = {}
 var _range_key: String = ""
 var _built: bool = false
@@ -316,6 +318,8 @@ func is_faded(c: Vector2i) -> bool:
 func _process(delta: float) -> void:
 	if battle == null:
 		return
+	feel.tick(delta)
+	var vis: float = feel.visual_delta(delta)
 	for id: Variant in _queues.keys():
 		var spr: IsoCrewSprite = _units.get(id, null) as IsoCrewSprite
 		if spr == null:
@@ -330,7 +334,7 @@ func _process(delta: float) -> void:
 		spr.go_to(nxt)
 	var done: Array[String] = []
 	for id2: Variant in _work_left.keys():
-		var left: float = float(_work_left[id2]) - delta
+		var left: float = float(_work_left[id2]) - vis
 		if left <= 0.0:
 			done.append(str(id2))
 		else:
@@ -346,7 +350,7 @@ func _process(delta: float) -> void:
 			if bool(e.get("frozen", false)):
 				keep.append(e)
 				continue
-			e["t"] = float(e["t"]) - delta
+			e["t"] = float(e["t"]) - vis
 			if float(e["t"]) > 0.0:
 				keep.append(e)
 		_effects = keep
@@ -403,6 +407,8 @@ func play_action(unit_id: String, action: Dictionary, res: Dictionary, prev_path
 					spr.dir8 = IsoShipPainter.dir8(Vector2(t.cell - u.cell))
 				_effects.append(shot_fx(u.cell, t.cell, bool(res.get("hit", false)), battle.turn * 31 + u.ammo))
 				_play_shot_sounds(bool(res.get("hit", false)))
+				if not (res.get("dead_units", []) as Array).is_empty() or not (res.get("downed_units", []) as Array).is_empty():
+					feel.punch()
 		CqbAction.RELOAD:
 			_work_left[unit_id] = RELOAD_SEC
 		_:
@@ -504,7 +510,7 @@ func update_camera(view: Vector2, delta: float) -> Vector2:
 		_cam_pos = _cam_pos.lerp(target, 1.0 - exp(-CAM_RATE * delta))
 		if _cam_pos.distance_to(target) < 0.5:
 			_cam_pos = target
-	return _cam_pos.round()
+	return (_cam_pos + Vector2(feel.offset())).round()
 
 
 ## ISO-8: dead-zone follow. From where the camera is now, the smallest move that (a) keeps the

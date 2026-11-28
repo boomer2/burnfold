@@ -26,6 +26,9 @@ func _init() -> void:
 	# A closer crop of the enemy board (where the hits and the PDC pop land) at 5x.
 	var crop: Image = ctx.get_region(Rect2i(200, 60, 440, 240))
 	_scale(crop, 5).save_png(out + "/fx-in-context-crop-5x.png")
+	var strip: Image = _shake_strip()
+	strip.save_png(out + "/fx-shake-strip-1x.png")
+	_scale(strip, 3).save_png(out + "/fx-shake-strip-3x.png")
 	print("[iso8d] wrote previews to ", out)
 	quit()
 
@@ -166,4 +169,37 @@ func _context() -> Image:
 	# And one on the player's board: spark + explosion at 28px.
 	var hit28: Vector2 = (pc.get("life", from) as Vector2) - lift28
 	_blit(img, IsoFxPainter.frame("boom", 4, 28), Vector2i(hit28))
+	return img
+
+
+
+## 12 frames, 20 ms apart (0..220 ms): a 28px explosion on a deck tile, shaken by BoardFeel
+## after a punch. A 1px grey cross marks the unshaken origin. The first three cells are the
+## hit-stop (the explosion holds frame 0); then it grows while the shake decays to rest.
+func _shake_strip() -> Image:
+	var feel: BoardFeel = BoardFeel.new()
+	feel.enabled = true
+	feel.punch()
+	var tw: int = 28
+	var cell: int = 56
+	var n: int = 12
+	var step: float = 0.02
+	var img: Image = Image.create(2 + n * (cell + 2), cell + 4, false, Image.FORMAT_RGBA8)
+	img.fill(BG)
+	var boom_t: float = 0.12
+	for i: int in n:
+		var c: Vector2i = Vector2i(2 + i * (cell + 2) + cell / 2, 2 + cell / 2 + 4)
+		var off: Vector2i = feel.offset()
+		_deck(img, c + off, tw)
+		# Unshaken origin cross (1px, so the jump is easy to see).
+		for d: Vector2i in [Vector2i(4, 0), Vector2i(-4, 0), Vector2i(0, 4), Vector2i(0, -4), Vector2i.ZERO]:
+			var p: Vector2i = c + d
+			if p.x >= 0 and p.y >= 0 and p.x < img.get_width() and p.y < img.get_height():
+				img.set_pixelv(p, Color8(160, 168, 180))
+		var fi: int = IsoFxPainter.frame_at("boom", boom_t)
+		_blit(img, IsoFxPainter.frame("boom", fi, tw), c + off)
+		# Tick in real time (shake decays during the stop); the explosion only advances after it.
+		if feel.stop_left <= 0.0:
+			boom_t += step
+		feel.tick(step)
 	return img

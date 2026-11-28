@@ -37,6 +37,8 @@ var fx: Array[Dictionary] = []
 var slugs: Dictionary = {}
 ## Sound cues since the last `take_events()`.
 var events: Array[String] = []
+## ISO-8d: hit-stop + shake on a big hit (visual only).
+var feel: BoardFeel = BoardFeel.new()
 ## Tile width of a board by side ("player" / "enemy"); the ship map sets its real metrics.
 var tw_of: Callable = Callable(ShipShotFx, "default_tw")
 var _inter: Dictionary = {}    # side -> last attacker `intercepts`
@@ -68,7 +70,8 @@ static func fire_sound(weapon: String) -> String:
 
 ## One frame. `pos` is Callable(side, room) -> Vector2 on screen (Vector2.INF when unknown).
 func observe(combat: ShipCombat, pos: Callable, delta: float) -> void:
-	_age(delta, pos)
+	feel.tick(delta)
+	_age(feel.visual_delta(delta), pos)
 	if combat == null or combat.player == null or combat.enemy == null:
 		return
 	var hz: float = float(maxi(1, combat.tick_hz))
@@ -138,6 +141,7 @@ func observe(combat: ShipCombat, pos: Callable, delta: float) -> void:
 				sl["resolved"] = true
 				sl["hit"] = dropped
 				sl["dmg"] = drop
+				sl["kill"] = dropped and int(hull_now[d]) <= 0
 		# Fired with no shot in flight: the sim resolved it at once.
 		for f: Dictionary in fired:
 			var k3: String = "%s:now%d" % [side, _seq]
@@ -147,6 +151,7 @@ func observe(combat: ShipCombat, pos: Callable, delta: float) -> void:
 				slugs[k3]["resolved"] = true
 				slugs[k3]["hit"] = dropped
 				slugs[k3]["dmg"] = drop
+				slugs[k3]["kill"] = dropped and int(hull_now[d]) <= 0
 	_hull = hull_now
 	_ready = true
 
@@ -206,11 +211,14 @@ func _age(delta: float, pos: Callable) -> void:
 				var dside: String = other(side)
 				if bool(s["hit"]):
 					fx.append({"kind": "impact", "a": b, "b": b, "t": 0.0, "dur": IMPACT_SEC, "side": dside})
-					if int(s.get("dmg", 0)) >= BOOM_DMG:
-						fx.append({"kind": "boom", "a": b, "b": b, "t": 0.0, "dur": BOOM_SEC, "side": dside})
+					var heavy: bool = int(s.get("dmg", 0)) >= BOOM_DMG
+					if heavy:
+						fx.append({"kind": "boom", "a": b, "b": b, "t": 0.12, "dur": BOOM_SEC, "side": dside})
 						events.append("explosion")
 					else:
 						events.append("hit")
+					if heavy or bool(s.get("kill", false)):
+						feel.punch()
 				else:
 					fx.append({"kind": "miss", "a": a, "b": b + (b - a).normalized() * MISS_OVERSHOOT, "t": 0.0, "dur": MISS_SEC, "side": dside, "from": b})
 					events.append("miss")

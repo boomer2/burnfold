@@ -93,6 +93,7 @@ func _process(delta: float) -> void:
 	shot_fx.observe(combat, fx_pos, delta)
 	for cue: String in shot_fx.take_events():
 		sfx.play(cue)
+	_apply_feel()
 	queue_redraw()
 
 
@@ -101,6 +102,13 @@ var shot_fx: ShipShotFx = ShipShotFx.new()
 var fx_pos: Callable = _fx_room_pos
 ## ISO-8d: shot sounds (audio/sfx), played from the cues the effects queue. Visual/audio only.
 var sfx: ShotSfx = ShotSfx.new()
+
+
+## ISO-8d: move the painted ships by the whole-pixel feel offset (the overlay uses the same
+## offset in `_draw`). Input picking keeps the unshaken room positions.
+func _apply_feel() -> void:
+	if _world != null:
+		_world.position = Vector2(shot_fx.feel.offset())
 
 
 ## Tile width of a board for effect sizes: the board's own zoom-to-fit (28px player, 20px enemy).
@@ -157,6 +165,8 @@ func _draw() -> void:
 	_ensure_world()
 	if _build_key() != _built_key:
 		_rebuild()
+	var sh: Vector2i = shot_fx.feel.offset()
+	draw_set_transform(Vector2(sh))
 	_draw_ship_hud(combat.player, area_for(false), false, player_cursor)
 	if combat.enemy != null:
 		_draw_ship_hud(combat.enemy, area_for(true), true, aim_cursor)

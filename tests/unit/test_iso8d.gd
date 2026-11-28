@@ -260,3 +260,122 @@ func test_cqb_shots_use_sprites_sized_to_the_board_and_play_sound() -> void:
 	s.handle_action("cqb_confirm")
 	assert_not_null(board.sfx, "the first shot creates the sound player")
 	assert_true(board.sfx.played.has("cqb_shot"))
+
+
+
+# ---- hit-stop and shake (ISO-8d game-feel) --------------------------------------------------
+
+func test_feel_is_whole_pixels_deterministic_and_decays() -> void:
+	var a: BoardFeel = BoardFeel.new()
+	var b: BoardFeel = BoardFeel.new()
+	a.enabled = true
+	b.enabled = true
+	a.punch()
+	b.punch()
+	var seen: int = 0
+	for i: int in 20:
+		var oa: Vector2i = a.offset()
+		assert_eq(oa, b.offset(), "summed sines, no RNG")
+		assert_lte(absi(oa.x), BoardFeel.MAX_PX)
+		assert_lte(absi(oa.y), BoardFeel.MAX_PX)
+		if oa != Vector2i.ZERO:
+			seen += 1
+		a.tick(0.01)
+		b.tick(0.01)
+	assert_gt(seen, 0, "it actually moves")
+	# A full punch has come to rest well inside 250 ms.
+	var c: BoardFeel = BoardFeel.new()
+	c.enabled = true
+	c.punch()
+	c.tick(0.25)
+	assert_eq(c.trauma, 0.0)
+	assert_eq(c.offset(), Vector2i.ZERO)
+	assert_eq(c.stop_left, 0.0)
+
+
+func test_hit_stop_freezes_visuals_only_and_does_not_extend() -> void:
+	assert_eq(Engine.time_scale, 1.0)
+	var f: BoardFeel = BoardFeel.new()
+	f.enabled = true
+	f.punch()
+	assert_eq(f.stop_left, BoardFeel.STOP_SEC)
+	assert_eq(f.visual_delta(0.016), 0.0, "FX freeze during the stop")
+	f.tick(0.03)
+	var left: float = f.stop_left
+	assert_gt(left, 0.0)
+	assert_lt(left, BoardFeel.STOP_SEC)
+	f.punch()
+	assert_almost_eq(f.stop_left, left, 0.0001, "a second hit does not extend the freeze")
+	assert_eq(Engine.time_scale, 1.0, "the sim clock is untouched")
+	f.tick(BoardFeel.STOP_SEC)
+	assert_eq(f.stop_left, 0.0)
+	assert_eq(f.visual_delta(0.016), 0.016)
+
+
+func test_no_shake_flag_disables_stop_and_offset() -> void:
+	var f: BoardFeel = BoardFeel.new()
+	f.enabled = false
+	f.punch()
+	assert_eq(f.trauma, 0.0)
+	assert_eq(f.stop_left, 0.0)
+	assert_eq(f.offset(), Vector2i.ZERO)
+	assert_eq(f.visual_delta(0.016), 0.016)
+
+
+func test_big_hits_and_kills_punch_light_hits_do_not() -> void:
+	var fx: ShipShotFx = ShipShotFx.new()
+	fx.feel.enabled = true
+	fx.slugs["player:1"] = {"side": "player", "from": "rail_a", "target": "drive", "t": 0.29, "dur": 0.3, "resolved": true, "hit": true, "dmg": 3, "icpt": false}
+	fx.observe(null, _pos, 0.05)
+	assert_gt(fx.feel.trauma, 0.0, "a 3-hull hit punches")
+	assert_eq(fx.feel.stop_left, BoardFeel.STOP_SEC, "tick ran before the punch")
+	var fx2: ShipShotFx = ShipShotFx.new()
+	fx2.feel.enabled = true
+	fx2.slugs["player:2"] = {"side": "player", "from": "rail_b", "target": "bridge", "t": 0.29, "dur": 0.3, "resolved": true, "hit": true, "dmg": 1, "icpt": false}
+	fx2.observe(null, _pos, 0.05)
+	assert_eq(fx2.feel.trauma, 0.0, "a 1-hull hit stays still")
+	var fx3: ShipShotFx = ShipShotFx.new()
+	fx3.feel.enabled = true
+	fx3.slugs["player:3"] = {"side": "player", "from": "rail_a", "target": "drive", "t": 0.29, "dur": 0.3, "resolved": true, "hit": true, "dmg": 1, "kill": true, "icpt": false}
+	fx3.observe(null, _pos, 0.05)
+	assert_gt(fx3.feel.trauma, 0.0, "a killing blow punches even under 3 hull")
+	assert_false(fx3.fx.map(func(e: Dictionary) -> String: return str(e["kind"])).has("boom"))
+
+
+func test_ship_shake_is_visual_only_and_cqb_kills_punch() -> void:
+	var screen: Control = load("res://game/scenes/ship/ship_screen.tscn").instantiate()
+	add_child_autofree(screen)
+	screen.live = false
+	screen.start_combat(reg, "sparrow", "smuggler_runner", 5)
+	var map: ShipMapView = screen._map
+	map._process(0.016)
+	var before: String = JSON.stringify(screen.combat.state_dict())
+	var scale_before: float = Engine.time_scale
+	map.shot_fx.feel.enabled = true
+	map.shot_fx.feel.punch()
+	map._process(0.016)
+	assert_ne(map.shot_fx.feel.offset(), Vector2i.ZERO)
+	assert_eq(map._world.position, Vector2(map.shot_fx.feel.offset()))
+	assert_eq(JSON.stringify(screen.combat.state_dict()), before, "visual only")
+	assert_eq(Engine.time_scale, scale_before)
+	var s: Control = load("res://game/scenes/cqb/cqb_screen.tscn").instantiate()
+	add_child_autofree(s)
+	s.start_battle(reg, "m1_three_rooms", 5, [
+		{"id": "cap", "species": "human", "weapon": "stun_pistol", "captain": true}],
+		{"contract": "dead_or_alive", "enemies": [{"enemy": "syndicate_thug", "cell": [5, 3]}]})
+	s._select("cap")
+	var board: CqbIsoBoard = (s.get_node("%MapView") as Control).iso_board()
+	board.feel.enabled = true
+	var foe_id: String = ""
+	for u: CqbUnit in board.battle.units:
+		if u.side == CqbUnit.Side.ENEMY and not u.dead:
+			foe_id = u.id
+			break
+	assert_ne(foe_id, "")
+	board.play_action("cap", {"kind": CqbAction.SHOOT, "target": foe_id}, {"ok": true, "hit": true}, [])
+	assert_eq(board.feel.trauma, 0.0, "a plain hit does not punch")
+	board.play_action("cap", {"kind": CqbAction.SHOOT, "target": foe_id}, {"ok": true, "hit": true, "dead_units": [foe_id], "downed_units": []}, [])
+	assert_gt(board.feel.trauma, 0.0, "a killing shot punches")
+	var rest: Vector2 = board.snap_camera(Vector2(640, 360))
+	var shaken: Vector2 = board.update_camera(Vector2(640, 360), 0.0)
+	assert_eq(shaken, (rest + Vector2(board.feel.offset())).round())
