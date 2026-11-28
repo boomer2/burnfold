@@ -52,6 +52,10 @@ var _queues: Dictionary = {}   # unit id -> Array[Vector2] waypoints still to wa
 var _work_left: Dictionary = {}  # unit id -> seconds of the reload pose
 var _last_cell: Dictionary = {}  # unit id -> cell the sprite was last synced to
 var _effects: Array[Dictionary] = []
+## ISO-8d: shot sounds (audio only), created with the first shot.
+var sfx: ShotSfx
+## ISO-8d: hit-stop + shake on a downing or killing shot.
+var feel: BoardFeel = BoardFeel.new()
 var _range: Dictionary = {}
 var _range_key: String = ""
 var _built: bool = false
@@ -314,6 +318,8 @@ func is_faded(c: Vector2i) -> bool:
 func _process(delta: float) -> void:
 	if battle == null:
 		return
+	feel.tick(delta)
+	var vis: float = feel.visual_delta(delta)
 	for id: Variant in _queues.keys():
 		var spr: IsoCrewSprite = _units.get(id, null) as IsoCrewSprite
 		if spr == null:
@@ -328,7 +334,7 @@ func _process(delta: float) -> void:
 		spr.go_to(nxt)
 	var done: Array[String] = []
 	for id2: Variant in _work_left.keys():
-		var left: float = float(_work_left[id2]) - delta
+		var left: float = float(_work_left[id2]) - vis
 		if left <= 0.0:
 			done.append(str(id2))
 		else:
@@ -344,12 +350,24 @@ func _process(delta: float) -> void:
 			if bool(e.get("frozen", false)):
 				keep.append(e)
 				continue
-			e["t"] = float(e["t"]) - delta
+			e["t"] = float(e["t"]) - vis
 			if float(e["t"]) > 0.0:
 				keep.append(e)
 		_effects = keep
 		_top.queue_redraw()
 	_update_fade()
+
+
+## ISO-8d: the shot sound now, the hit or miss sound when the tracer lands. Audio only.
+func _play_shot_sounds(hit: bool) -> void:
+	if sfx == null:
+		sfx = ShotSfx.new()
+		add_child(sfx)
+	sfx.play("cqb_shot")
+	if is_inside_tree():
+		get_tree().create_timer(0.1).timeout.connect(func() -> void:
+			if is_instance_valid(sfx):
+				sfx.play("hit" if hit else "miss"))
 
 
 ## Animate a resolved action (move along its path, turn and fire, reload pose).
@@ -388,6 +406,9 @@ func play_action(unit_id: String, action: Dictionary, res: Dictionary, prev_path
 				if t.cell != u.cell:
 					spr.dir8 = IsoShipPainter.dir8(Vector2(t.cell - u.cell))
 				_effects.append(shot_fx(u.cell, t.cell, bool(res.get("hit", false)), battle.turn * 31 + u.ammo))
+				_play_shot_sounds(bool(res.get("hit", false)))
+				if not (res.get("dead_units", []) as Array).is_empty() or not (res.get("downed_units", []) as Array).is_empty():
+					feel.punch()
 		CqbAction.RELOAD:
 			_work_left[unit_id] = RELOAD_SEC
 		_:
@@ -489,7 +510,7 @@ func update_camera(view: Vector2, delta: float) -> Vector2:
 		_cam_pos = _cam_pos.lerp(target, 1.0 - exp(-CAM_RATE * delta))
 		if _cam_pos.distance_to(target) < 0.5:
 			_cam_pos = target
-	return _cam_pos.round()
+	return (_cam_pos + Vector2(feel.offset())).round()
 
 
 ## ISO-8: dead-zone follow. From where the camera is now, the smallest move that (a) keeps the
@@ -843,7 +864,7 @@ func shot_fx(from_cell: Vector2i, to_cell: Vector2i, hit: bool, seed: int = 0) -
 		var side: float = 1.0 if posmod(seed, 2) == 0 else -1.0
 		end = t + dir * 16.0 + Vector2(-dir.y, dir.x) * side * 8.0
 	return {"kind": "tracer", "t": SHOT_FX_SEC, "dur": SHOT_FX_SEC, "from": a, "to": end,
-			"target": t, "hit": hit, "dir": dir}
+			"target": t, "hit": hit, "dir": dir, "tw": tw}
 
 
 ## Screenshots: a frozen shot effect (never expires) from one cell to another.
@@ -856,52 +877,34 @@ func preview_shot_fx(from_cell: Vector2i, to_cell: Vector2i, hit: bool, phase: f
 	_top.queue_redraw()
 
 
-## Draw one shot effect by phase (0 = fired): tracer + muzzle flash first, then a hit burst
-## (orange-white star and sparks) or a miss ricochet (grey puff and a white skip off the deck).
+## Draw one shot effect by phase (0 = fired): ISO-8d pixel sprites from IsoFxPainter. A dithered
+## tracer and the muzzle flash first, then a hit spark, or a glance (grey-white puff and a skip)
+## on a miss. Sizes follow the effect's `tw` (the board's tile width, 40px).
 static func draw_shot_fx(ci: CanvasItem, e: Dictionary) -> void:
 	var dur: float = float(e.get("dur", SHOT_FX_SEC))
 	var ph: float = clampf(1.0 - float(e["t"]) / maxf(0.01, dur), 0.0, 1.0)
 	var a: Vector2 = (e["from"] as Vector2).round()
 	var b: Vector2 = (e["to"] as Vector2).round()
 	var hit: bool = bool(e.get("hit", false))
+	var fw: int = int(e.get("tw", IsoCqbPainter.TW))
 	if ph < 0.55:
 		var head: float = clampf(ph / 0.3, 0.0, 1.0)
 		var tail: float = clampf((ph - 0.2) / 0.35, 0.0, 1.0)
-		var p0: Vector2 = a.lerp(b, tail)
-		var p1: Vector2 = a.lerp(b, head)
-		pix_line(ci, p0 + Vector2(0, 1), p1 + Vector2(0, 1), Color(0.55, 0.3, 0.1, 0.6))
-		pix_line(ci, p0, p1, Color(1.0, 0.9, 0.55, 0.95))
-		ci.draw_rect(Rect2(p1 - Vector2(1, 1), Vector2(2, 2)), Color(1.0, 1.0, 0.85))
+		IsoFxPainter.draw_tracer(ci, a.lerp(b, tail), a.lerp(b, head), fw, 1.0 - tail * 0.5)
 	if ph < 0.25:
-		ci.draw_rect(Rect2(a - Vector2(2, 2), Vector2(5, 5)), Color(1.0, 0.8, 0.35))
-		ci.draw_rect(Rect2(a - Vector2(1, 4), Vector2(3, 9)), Color(1.0, 0.95, 0.75))
-		ci.draw_rect(Rect2(a - Vector2(4, 1), Vector2(9, 3)), Color(1.0, 0.95, 0.75))
+		var d8: int = IsoShipPainter.dir8(e.get("dir", Vector2.RIGHT))
+		IsoFxPainter.draw(ci, "flash", clampi(int(ph / 0.25 * 4.0), 0, 3), fw, a, d8)
 	if ph < 0.25:
 		return
 	var k: float = clampf((ph - 0.25) / 0.75, 0.0, 1.0)
 	if hit:
-		# Burst: a white core, an orange star that grows, and four sparks flying out.
-		var r: float = 2.0 + 4.0 * k
-		var col: Color = Color(1.0, 0.62, 0.2, 1.0 - k * 0.6)
-		for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-			pix_line(ci, b, b + d * r, col)
-		for d2: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-			pix_line(ci, b, b + d2 * r * 0.6, col.lightened(0.2))
-		if k < 0.5:
-			ci.draw_rect(Rect2(b - Vector2(2, 2), Vector2(5, 5)), Color(1.0, 1.0, 0.9))
-		for i: int in 4:
-			var ang: float = -PI * 0.15 - float(i) * PI * 0.23
-			var sp: Vector2 = b + Vector2(cos(ang), sin(ang)) * (4.0 + 9.0 * k) + Vector2(0, 6.0 * k * k)
-			ci.draw_rect(Rect2(sp.round(), Vector2(2, 1)), Color(1.0, 0.75, 0.3, 1.0 - k))
+		IsoFxPainter.draw(ci, "spark", clampi(int(k * 6.0), 0, 5), fw, b)
 	else:
-		# Miss: a grey puff where the round struck, and a short white skip.
-		var pr: float = 2.0 + 3.0 * k
-		var puff: Color = Color(0.72, 0.74, 0.76, 0.85 - 0.6 * k)
-		ci.draw_rect(Rect2(b - Vector2(pr, pr * 0.6), Vector2(pr * 2.0, pr * 1.2)), puff)
-		ci.draw_rect(Rect2(b - Vector2(pr * 0.5, pr * 1.1), Vector2(pr, pr * 0.6)), puff.lightened(0.15))
 		var dir: Vector2 = e.get("dir", Vector2.RIGHT)
 		var skip: Vector2 = Vector2(dir.x, -absf(dir.y) - 0.6).normalized()
-		pix_line(ci, b, b + skip * (5.0 + 6.0 * k), Color(1.0, 1.0, 1.0, 1.0 - k))
+		IsoFxPainter.draw(ci, "glance", clampi(int(k * 4.0), 0, 3), fw, b)
+		var tip: Vector2 = (b + skip * (3.0 + 7.0 * k)).round()
+		ci.draw_rect(Rect2(tip, Vector2.ONE), Color(IsoFxPainter.WHITE, 1.0 if k < 0.7 else 0.0))
 
 
 ## ISO-6: is board point `p` (on the deck of a cell whose sort y is `ground_y`) hidden by an

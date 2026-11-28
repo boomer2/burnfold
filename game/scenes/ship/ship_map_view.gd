@@ -54,6 +54,7 @@ func _ready() -> void:
 		var tex: Resource = load("res://art/placeholder/sys_%s.png" % id)
 		if tex is Texture2D:
 			_sys_tex[id] = tex
+	add_child(sfx)
 	set_process(true)
 
 
@@ -74,7 +75,7 @@ func _icon_for(system_id: String) -> Texture2D:
 	return _sys_tex.get(key, _sys_tex.get("bridge", null)) as Texture2D
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if use_placeholder or combat == null:
 		return
 	_ensure_world()
@@ -88,7 +89,47 @@ func _process(_delta: float) -> void:
 	_sync_crew()
 	_sync_turrets()
 	_warm_step()
+	shot_fx.tw_of = _fx_tw
+	shot_fx.observe(combat, fx_pos, delta)
+	for cue: String in shot_fx.take_events():
+		sfx.play(cue)
+	_apply_feel()
 	queue_redraw()
+
+
+## ISO-8d: shot effects (muzzle flash, tracer, hit burst / miss) read from the sim state.
+var shot_fx: ShipShotFx = ShipShotFx.new()
+var fx_pos: Callable = _fx_room_pos
+## ISO-8d: shot sounds (audio/sfx), played from the cues the effects queue. Visual/audio only.
+var sfx: ShotSfx = ShotSfx.new()
+
+
+## ISO-8d: move the painted ships by the whole-pixel feel offset (the overlay uses the same
+## offset in `_draw`). Input picking keeps the unshaken room positions.
+func _apply_feel() -> void:
+	if _world != null:
+		_world.position = Vector2(shot_fx.feel.offset())
+
+
+## Tile width of a board for effect sizes: the board's own zoom-to-fit (28px player, 20px enemy).
+func _fx_tw(side: String) -> int:
+	if combat == null or use_placeholder:
+		return ShipShotFx.default_tw(side)
+	var ship: ShipState = combat.player if side == "player" else combat.enemy
+	if ship == null:
+		return ShipShotFx.default_tw(side)
+	return int(view_metrics(ship, area_for(side == "enemy")).get("tw", ShipShotFx.default_tw(side)))
+
+
+## Screen position of a room on its board for shot effects (Vector2.INF when unknown).
+func _fx_room_pos(side: String, room: String) -> Vector2:
+	if combat == null or room == "":
+		return Vector2.INF
+	var ship: ShipState = combat.player if side == "player" else combat.enemy
+	if ship == null:
+		return Vector2.INF
+	var c: Dictionary = room_centers(ship, side == "enemy")
+	return (c[room] as Vector2) if c.has(room) else Vector2.INF
 
 
 ## ISO-8: looks (side|tile|variant) of crew on the board whose frames are still being painted.
@@ -124,10 +165,13 @@ func _draw() -> void:
 	_ensure_world()
 	if _build_key() != _built_key:
 		_rebuild()
+	var sh: Vector2i = shot_fx.feel.offset()
+	draw_set_transform(Vector2(sh))
 	_draw_ship_hud(combat.player, area_for(false), false, player_cursor)
 	if combat.enemy != null:
 		_draw_ship_hud(combat.enemy, area_for(true), true, aim_cursor)
 		_draw_attack_arrow()
+		shot_fx.draw(self, fx_pos)
 
 
 func _draw_placeholder() -> void:
