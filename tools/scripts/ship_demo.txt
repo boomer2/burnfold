@@ -8,6 +8,6 @@ demo 20                     # same mid-battle set-up as --demo-battle
 key ship_next_system        # an InputMap action, as a key press would send it
 key ship_focus              # switch to the enemy ship
 shot reports/dev-tools/ship_02_enemy.png 2
-tap 31 269                 # press at viewport pixels straight on the screen (picks the first crew card)
+click 31 269               # a real mouse click in viewport pixels (picks the first crew card)
 tick 10                     # step the sim 10 ticks (dev only)
 dump

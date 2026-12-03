@@ -45,7 +45,7 @@ One per line, `#` starts a comment, coordinates are viewport pixels (640×360).
 | --- | --- | --- |
 | `wait <frames>` | both | wait that many frames |
 | `click <x> <y> [right]` | both | mouse move + press + release through the real GUI pipeline |
-| `tap <x> <y>` | both with `handle_event` (ship) | press handed straight to the screen, skipping Control hit-testing |
+| `tap <x> <y>` | screens with `handle_event` (ship) | press handed straight to the screen, skipping Control hit-testing |
 | `key <action\|KeyName>` | both | an InputMap action (`ship_fire`, `cqb_confirm`, …) or a key name (`Space`, `Enter`) |
 | `dump [brief]` | both | print state |
 | `shot <path.png> [scale]` | both | screenshot of the viewport (creates the folder) |
@@ -58,9 +58,9 @@ One per line, `#` starts a comment, coordinates are viewport pixels (640×360).
 | `select_unit <id>` | cqb | select a unit |
 | `cursor <x> <y>` / `click_cell <x> <y>` | cqb | move the cell cursor / act as a click on that cell |
 
-## Known gap (found while building this)
+## Note: `click` vs `tap`
 
-On the ship screen the root `Control` keeps the default mouse filter (STOP), so a real mouse click is
-consumed by the GUI before `_unhandled_input` runs; `click` therefore changes nothing there, while `tap`
-(which calls `handle_event` directly, as the unit tests do) works. This looks like a pre-existing bug for
-real mouse play; it is deliberately **not** fixed here because it would change normal runs.
+`click` goes through the real GUI pipeline (Control hit-testing, then `_unhandled_input`), exactly like a
+mouse; `tap` hands the press straight to the screen's `handle_event()`. Both work on the ship screen
+now. (Until the fix after SR-10 the ship screen root `Control` kept the default mouse filter STOP and
+swallowed real mouse clicks, so only `tap` worked there.) Use `click` to test what a player's mouse does.
