@@ -123,6 +123,8 @@ func _ready() -> void:
 		l10n.locale_changed.connect(func(_l: String) -> void: refresh())
 	refresh()
 	var shot: String = _arg("--screenshot=")
+	if DevScript.attach(self):  # SR-10 dev tools: --dump-state / --script=; no auto-transition
+		auto_transition = false
 	if shot != "":
 		_take_screenshot(shot, maxi(1, _arg("--screenshot-scale=").to_int()), _has_arg("--screenshot-window"))
 
@@ -776,6 +778,70 @@ func _maybe_finish() -> void:
 		return
 	if is_inside_tree() and get_tree().current_scene == self:
 		get_tree().change_scene_to_file(CqbPlay.RESULT)
+
+
+## SR-10 dev tools (see DevScript, docs/DEV_TOOLS.md): read-only state for agents, plus a few script commands.
+func dev_kind() -> String:
+	return "cqb"
+
+
+func dev_settle() -> void:
+	if _map != null and _map.has_method("settle"):
+		_map.call("settle")
+
+
+func dev_state() -> Dictionary:
+	if battle == null:
+		return {"summary": "cqb (no battle)"}
+	var units: Array[Dictionary] = []
+	for u: CqbUnit in battle.units:
+		units.append({"id": u.id, "side": u.side, "cell": [u.cell.x, u.cell.y], "hp": u.hp, "ap": u.ap,
+			"dead": u.dead, "downed": u.downed, "seen": is_seen(u.cell)})
+	var menu: Array[String] = []
+	for it: Dictionary in menu_items():
+		menu.append("%s (%s)" % [tr(str(it.get("key", ""))), str(it.get("kind", ""))])
+	var hud: Array[String] = []
+	for t: String in [_turn.text, _time.text, _side.text, _unit.text, _preview.text, _warning.text, _hint.text]:
+		if t != "":
+			hud.append(t)
+	return {
+		"summary": "cqb turn=%d seed=%d side=%d unit=%s cursor=(%d,%d) mode=%s paused=%s over=%s result=%s" % [
+			battle.turn, int(battle.setup.get("seed", 0)), battle.side_to_act, selected_id, cursor.x, cursor.y,
+			mode, str(paused), str(battle.over), battle.result],
+		"turn": battle.turn, "seed": int(battle.setup.get("seed", 0)), "selected_unit": selected_id,
+		"cursor": [cursor.x, cursor.y], "mode": mode, "paused": paused, "over": battle.over, "result": battle.result,
+		"menu": menu, "units": units, "hud": hud, "log": log_lines.duplicate(), "log_kinds": log_kinds.duplicate(),
+		"state": battle.state_dict(),
+	}
+
+
+## "" = ok, else an error. select_unit <id> | cursor <x> <y> | click_cell <x> <y> | demo
+func dev_command(cmd: String, args: PackedStringArray) -> String:
+	if battle == null:
+		return "no battle running"
+	match cmd:
+		"select_unit":
+			if args.size() < 1 or battle.unit(args[0]) == null:
+				return "no such unit"
+			selected_id = args[0]
+			refresh()
+			return ""
+		"cursor", "click_cell":
+			if args.size() < 2:
+				return "usage: %s <x> <y>" % cmd
+			var c: Vector2i = Vector2i(args[0].to_int(), args[1].to_int())
+			if not battle.grid.in_bounds(c):
+				return "cell out of bounds"
+			if cmd == "cursor":
+				cursor = c
+				refresh()
+			else:
+				_on_cell_clicked(c)
+			return ""
+		"demo":
+			_run_demo()
+			return ""
+	return "unknown command '%s'" % cmd
 
 
 func _arg(prefix: String) -> String:

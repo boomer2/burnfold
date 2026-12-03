@@ -94,6 +94,9 @@ func _ready() -> void:
 	if combat != null and _arg("--crew=") != "":
 		select_crew(_arg("--crew="))
 	var shot: String = _arg("--screenshot=")
+	if DevScript.attach(self):  # SR-10 dev tools: --dump-state / --script=; paused, no auto-transition
+		live = false
+		auto_transition = false
 	if shot != "":
 		live = false
 		_take_screenshot(shot, maxi(1, _arg("--screenshot-scale=").to_int()), _has_arg("--screenshot-window"))
@@ -630,6 +633,68 @@ func _take_screenshot(path: String, scale: int, whole_window: bool) -> void:
 	var err: Error = img.save_png(path)
 	print("[ship] screenshot %s -> %s (%dx%d)" % [error_string(err), path, img.get_width(), img.get_height()])
 	get_tree().quit(0 if err == OK else 1)
+
+
+## SR-10 dev tools (see DevScript, docs/DEV_TOOLS.md): read-only state for agents, plus a few script commands.
+func dev_kind() -> String:
+	return "ship"
+
+
+func dev_state() -> Dictionary:
+	if combat == null:
+		return {"summary": "ship (no combat)"}
+	var hud: Array[String] = [_hud_line(), tr("UI_SHIP_PROMPT")]
+	if combat.paused:
+		hud.append(tr("UI_PAUSE"))
+	return {
+		"summary": "ship tick=%d seed=%d paused=%s outcome=%s cursor=%s aim=%s focus=%s crew=%s" % [
+			combat.ticks, combat.seed, str(combat.paused), str(combat.outcome), player_cursor, aim_cursor,
+			"enemy" if focus_enemy else "player", selected_crew],
+		"tick": combat.ticks, "seed": combat.seed, "paused": combat.paused, "outcome": combat.outcome,
+		"selected_room": player_cursor, "aim_room": aim_cursor, "focus_enemy": focus_enemy,
+		"selected_crew": selected_crew, "hud": hud, "log": log_lines.duplicate(),
+		"last_apply": last_apply.duplicate(true), "state": combat.state_dict(),
+	}
+
+
+## "" = ok, else an error. select_room <id> [enemy] | select_crew <id> | focus player|enemy | tick <n> | demo [ticks]
+func dev_command(cmd: String, args: PackedStringArray) -> String:
+	if combat == null:
+		return "no combat running"
+	match cmd:
+		"select_room":
+			if args.size() < 1:
+				return "usage: select_room <id> [enemy]"
+			var on_enemy: bool = args.size() > 1 and args[1] == "enemy"
+			var ship: ShipState = combat.enemy if on_enemy else combat.player
+			if ship == null or not ship.rooms.has(args[0]):
+				return "no such room '%s'" % args[0]
+			if on_enemy:
+				aim_cursor = args[0]
+			else:
+				player_cursor = args[0]
+			focus_enemy = on_enemy
+			refresh()
+			return ""
+		"select_crew":
+			return "" if args.size() > 0 and select_crew(args[0]) else "no such crew member"
+		"focus":
+			focus_enemy = args.size() > 0 and args[0] == "enemy"
+			refresh()
+			return ""
+		"tick":
+			var was_paused: bool = combat.paused
+			if was_paused:
+				combat.apply({"op": "resume"})
+			combat.step(maxi(1, args[0].to_int() if args.size() > 0 else 1))
+			if was_paused and not combat.paused:
+				combat.apply({"op": "pause"})
+			refresh()
+			return ""
+		"demo":
+			prepare_demo_battle(maxi(0, args[0].to_int()) if args.size() > 0 else 20)
+			return ""
+	return "unknown command '%s'" % cmd
 
 
 func _arg(prefix: String) -> String:
