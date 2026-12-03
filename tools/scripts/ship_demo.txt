@@ -1,0 +1,13 @@
+# Example script for the ship screen (see docs/DEV_TOOLS.md).
+# Run:  tools/dev_script.sh ship tools/scripts/ship_demo.txt
+# One command per line; `#` starts a comment. Coordinates are 640x360 viewport pixels.
+dump brief
+select_room life            # move the room cursor (no sim change)
+shot reports/dev-tools/ship_01_cursor.png 2
+demo 20                     # same mid-battle set-up as --demo-battle
+key ship_next_system        # an InputMap action, as a key press would send it
+key ship_focus              # switch to the enemy ship
+shot reports/dev-tools/ship_02_enemy.png 2
+tap 31 269                 # press at viewport pixels straight on the screen (picks the first crew card)
+tick 10                     # step the sim 10 ticks (dev only)
+dump

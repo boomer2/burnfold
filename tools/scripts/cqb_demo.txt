@@ -1,0 +1,11 @@
+# Example script for the CQB screen (see docs/DEV_TOOLS.md).
+# Run:  tools/dev_script.sh cqb tools/scripts/cqb_demo.txt --cqb-preview
+dump brief
+cursor 5 3                  # move the cell cursor
+shot reports/dev-tools/cqb_01_cursor.png 2
+key cqb_next_unit
+click_cell 4 3              # same as clicking that map cell (move / shoot / confirm)
+click 330 190               # a real GUI mouse click in viewport pixels
+wait 5                      # let the screen settle 5 frames
+shot reports/dev-tools/cqb_02_after.png 2
+dump
