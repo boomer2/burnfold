@@ -5,7 +5,7 @@ extends RefCounted
 ##                          (unless --screenshot is also given, which quits after its own shot).
 ##   --script=path.txt      run a command script against the screen, then quit (exit 1 on any error).
 ## `click` goes through the real GUI pipeline (like a mouse); `tap` hands the press straight to the screen's
-## handle_event(), skipping Control hit-testing (see docs/DEV_TOOLS.md "Known gap" for why both exist).
+## handle_event(), skipping Control hit-testing (see docs/DEV_TOOLS.md).
 ## Needs no display for dump / click / key / tick; `shot` needs a display (xvfb-run), like --screenshot.
 ## The host screen provides: dev_kind() -> String, dev_state() -> Dictionary,
 ## dev_command(cmd: String, args: PackedStringArray) -> String ("" = ok, else an error message),

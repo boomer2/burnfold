@@ -128,6 +128,7 @@ func _registry() -> DataRegistry:
 
 func _build() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE  # else the root swallows clicks before _unhandled_input
 	var bg: ColorRect = ColorRect.new()
 	bg.set_anchors_preset(PRESET_FULL_RECT)
 	bg.color = Color(0.04, 0.05, 0.07)
