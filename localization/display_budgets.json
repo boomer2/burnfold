@@ -20,7 +20,7 @@
     {
       "match": "^UI_SHIP_SLOT_PDC$",
       "units": 6,
-      "where": "ship slot; zh 近防炮 must keep the glossary term and shows cut as 近防 (accepted abbreviation)"
+      "where": "ship weapon card / system chip name; SH-UI2 gives zh 近防炮 its full 36 px (no more 近防 cut)"
     },
     {
       "match": "^UI_SHIP_SLOT_",

@@ -22,8 +22,11 @@ const ISO_ENEMY := Rect2(476, 16, 164, 116)
 const ISO_TARGET := Rect2(476, 134, 164, 88)
 const ISO_TAG := Vector2(64, 14)
 const ISO_LOG := Rect2(476, 224, 164, 76)
-const ISO_ROSTER := Rect2(0, 302, 216, 58)
-const ISO_SYS := Rect2(218, 302, 422, 58)
+## SH-UI2: bottom strip, left to right: crew cards, weapon cards, compact system chips.
+const ISO_ROSTER := Rect2(0, 302, 268, 58)
+const ISO_WEAPONS := Rect2(270, 302, 226, 58)
+const ISO_SYS := Rect2(498, 302, 142, 58)
+const CHIP_ROWS := 4
 const ROSTER_CARDS := 3
 
 
@@ -38,6 +41,8 @@ static func log_rect(iso: bool = false) -> Rect2:
 ## Clickable system slots inside the system bar (below its header line).
 static func sys_inner(iso: bool = false) -> Rect2:
 	var r: Rect2 = sys_rect(iso)
+	if iso:
+		return r.grow(-2.0)
 	var top: float = 16.0 if iso else 18.0
 	var side: float = 2.0 if iso else 4.0
 	return Rect2(r.position.x + side, r.position.y + top, r.size.x - side * 2.0, r.size.y - top - 4.0)
@@ -47,6 +52,21 @@ static func sys_inner(iso: bool = false) -> Rect2:
 static func roster_card(i: int) -> Rect2:
 	var w: float = floorf((ISO_ROSTER.size.x - 4.0) / float(ROSTER_CARDS))
 	return Rect2(ISO_ROSTER.position.x + 2.0 + w * float(i), ISO_ROSTER.position.y + 2.0, w - 2.0, ISO_ROSTER.size.y - 4.0)
+
+
+## Weapon card `i` of `n` (the cards share ISO_WEAPONS; 74px slots for three).
+static func weapon_card(i: int, n: int) -> Rect2:
+	var cw: float = minf(74.0, floorf((ISO_WEAPONS.size.x - 2.0) / float(maxi(1, n))))
+	return Rect2(ISO_WEAPONS.position.x + 2.0 + cw * float(i), ISO_WEAPONS.position.y + 2.0, cw - 2.0, ISO_WEAPONS.size.y - 4.0)
+
+
+## System chip `i` of `n`: CHIP_ROWS rows, columns fill left to right as needed.
+static func chip_rect(i: int, n: int) -> Rect2:
+	var inner: Rect2 = sys_inner(true)
+	var cols: int = maxi(1, int(ceil(float(n) / float(CHIP_ROWS))))
+	var cw: float = floorf(inner.size.x / float(cols))
+	var rh: float = floorf(inner.size.y / float(CHIP_ROWS))
+	return Rect2(inner.position.x + cw * float(i / CHIP_ROWS), inner.position.y + rh * float(i % CHIP_ROWS), cw - 2.0, rh - 1.0)
 
 
 static func top_rect(iso: bool = false) -> Rect2:
@@ -81,14 +101,15 @@ static func gutters(iso: bool = false) -> Array[Rect2]:
 		out.append(Rect2(ISO_ENEMY.position.x, ISO_ENEMY.end.y, ISO_ENEMY.size.x, ISO_TARGET.position.y - ISO_ENEMY.end.y))
 		out.append(Rect2(ISO_TARGET.position.x, ISO_TARGET.end.y, ISO_TARGET.size.x, ISO_LOG.position.y - ISO_TARGET.end.y))
 		out.append(Rect2(0, ISO_PLAYER.end.y, 640, ISO_ROSTER.position.y - ISO_PLAYER.end.y))
-		out.append(Rect2(ISO_ROSTER.end.x, ISO_ROSTER.position.y, ISO_SYS.position.x - ISO_ROSTER.end.x, ISO_ROSTER.size.y))
+		out.append(Rect2(ISO_ROSTER.end.x, ISO_ROSTER.position.y, ISO_WEAPONS.position.x - ISO_ROSTER.end.x, ISO_ROSTER.size.y))
+		out.append(Rect2(ISO_WEAPONS.end.x, ISO_WEAPONS.position.y, ISO_SYS.position.x - ISO_WEAPONS.end.x, ISO_WEAPONS.size.y))
 	else:
 		out.append(Rect2(316, 22, 8, 234))
 	return out
 
 
 static func iso_rects() -> Array[Rect2]:
-	var out: Array[Rect2] = [ISO_TOP, ISO_PLAYER, ISO_ENEMY, ISO_TARGET, ISO_ROSTER, ISO_SYS, ISO_LOG]
+	var out: Array[Rect2] = [ISO_TOP, ISO_PLAYER, ISO_ENEMY, ISO_TARGET, ISO_ROSTER, ISO_WEAPONS, ISO_SYS, ISO_LOG]
 	return out
 
 

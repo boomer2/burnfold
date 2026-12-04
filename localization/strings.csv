@@ -299,3 +299,8 @@ CQB_HUD_TARGET,Target,목표,目標,目标
 CQB_HUD_STATUS_READY,Ready,준비,待機,待命
 CQB_HUD_STATUS_DONE,Done,행동 끝,行動済み,已行动
 CQB_HUD_STATUS_DOWN,Down,쓰러짐,戦闘不能,倒地
+UI_SHIP_WPN_READY,Ready,준비,発射可,就绪
+UI_SHIP_WPN_UNPOWERED,No power,무전력,電力なし,无电力
+UI_SHIP_WPN_OFFLINE,Offline,정지,停止,离线
+UI_CREW_TASK_EXTINGUISH_SHORT,Douse,진화,消火,灭火
+UI_CREW_TASK_SEAL_SHORT,Seal,봉쇄,封鎖,封堵
