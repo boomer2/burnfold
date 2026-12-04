@@ -7,6 +7,9 @@ extends RefCounted
 ## machine is a block with its zone colour on top. Exterior modules (nacelles, pods, engines,
 ## radiators, turrets, antennas) are simple boxes and lines. Visual only; nothing here feeds
 ## the simulation. Palette, shapes and colours are Burnfold's own (grounded navy steel).
+## SH (Space Haven-like target, Art-SH-1..12 in docs/ART_DIRECTION.md): dark navy room floors tinted
+## per system, steel-blue walls with cyan light strips on top, amber door lamps, dense per-room
+## equipment against the back walls, a lit hull edge and glowing engine rings. All drawn here.
 
 const INK: Color = Color8(12, 14, 19)
 const SILL: Color = Color8(222, 160, 54)
@@ -33,7 +36,8 @@ const PATCH_TONE: Dictionary = {
 }
 const POD_PAINT: Array[Color] = [Color8(150, 74, 44), Color8(58, 104, 112), Color8(176, 138, 58), Color8(92, 96, 100), Color8(74, 90, 62)]
 
-## Player (cool steel) and enemy (warm, darker) palettes.
+## Player (cool steel) and enemy (warm, darker) palettes. ISO-era light set: still used by the CQB
+## board painter (IsoCqbPainter); the ship board uses the SH set below.
 const PAL_PLAYER: Dictionary = {
 	"deck_a": Color8(112, 122, 134), "deck_b": Color8(104, 114, 126),
 	"floor_a": Color8(190, 194, 192), "floor_b": Color8(172, 177, 176), "seam": Color8(150, 156, 158),
@@ -48,6 +52,52 @@ const PAL_ENEMY: Dictionary = {
 	"wall_y": Color8(134, 120, 104), "wall_x": Color8(102, 90, 78), "cap": Color8(200, 188, 168),
 	"cut": Color8(70, 60, 52), "armor": Color8(96, 84, 72),
 }
+## Art-SH-1: ship-board palettes (dark navy steel, cyan light strips; enemy warm plum and amber).
+const PAL_SH_PLAYER: Dictionary = {
+	"deck_a": Color8(30, 44, 64), "deck_b": Color8(27, 40, 59), "deck_line": Color8(30, 96, 120),
+	"seam_dark": 0.62, "inset": Color8(255, 255, 255),
+	"slab_l": Color8(78, 96, 128), "slab_r": Color8(46, 58, 86), "rim": Color8(148, 170, 196),
+	"strip": Color8(70, 210, 240), "led": Color8(255, 190, 80),
+	"wall_y": Color8(60, 78, 110), "wall_x": Color8(38, 48, 76), "cap": Color8(112, 134, 164),
+	"part_y": Color8(30, 46, 78), "part_x": Color8(22, 32, 56), "part_cap": Color8(120, 214, 240),
+	"cut": Color8(30, 46, 78), "stub_cap": Color8(60, 150, 190), "armor": Color8(50, 62, 86),
+	"steel": Color8(84, 98, 124), "screen": Color8(110, 220, 240),
+}
+const PAL_SH_ENEMY: Dictionary = {
+	"deck_a": Color8(50, 42, 54), "deck_b": Color8(46, 38, 50), "deck_line": Color8(96, 64, 70),
+	"seam_dark": 0.62, "inset": Color8(255, 236, 220),
+	"slab_l": Color8(98, 84, 92), "slab_r": Color8(64, 52, 62), "rim": Color8(168, 150, 150),
+	"strip": Color8(240, 150, 70), "led": Color8(255, 110, 80),
+	"wall_y": Color8(84, 70, 84), "wall_x": Color8(58, 46, 60), "cap": Color8(150, 128, 136),
+	"part_y": Color8(52, 40, 56), "part_x": Color8(40, 30, 44), "part_cap": Color8(240, 160, 90),
+	"cut": Color8(52, 40, 56), "stub_cap": Color8(190, 110, 70), "armor": Color8(74, 60, 66),
+	"steel": Color8(100, 88, 96), "screen": Color8(240, 190, 90),
+}
+## Art-SH-2: room floors are dark plates tinted per system (player); enemy floors use the warm set.
+const SYSTEM_FLOOR: Dictionary = {
+	"bridge": Color8(40, 66, 104), "railgun_mount": Color8(44, 56, 74), "pdc": Color8(50, 54, 70),
+	"torpedo_bay": Color8(50, 54, 70), "reactor": Color8(46, 42, 80), "main_drive": Color8(64, 52, 52),
+	"radiators": Color8(44, 60, 72), "fold_drive": Color8(56, 44, 90), "life_support": Color8(28, 88, 90),
+	"brig": Color8(74, 60, 70), "escape_pod": Color8(52, 64, 84), "medbay": Color8(150, 170, 182),
+}
+const SYSTEM_FLOOR_ENEMY: Dictionary = {
+	"bridge": Color8(74, 56, 84), "railgun_mount": Color8(70, 60, 74), "pdc": Color8(70, 60, 74),
+	"torpedo_bay": Color8(70, 60, 74), "reactor": Color8(96, 56, 70), "main_drive": Color8(80, 60, 60),
+	"radiators": Color8(76, 62, 62), "fold_drive": Color8(82, 54, 92), "life_support": Color8(56, 76, 70),
+	"brig": Color8(88, 74, 64), "escape_pod": Color8(70, 64, 70), "medbay": Color8(150, 140, 140),
+}
+## Art-SH-3: baked ambient light per system (a soft lerp toward this, strongest at the room centre).
+const SYSTEM_GLOW: Dictionary = {
+	"bridge": Color8(70, 130, 255), "reactor": Color8(110, 60, 200), "life_support": Color8(20, 140, 140),
+	"main_drive": Color8(255, 130, 40), "fold_drive": Color8(150, 90, 230), "medbay": Color8(180, 220, 255),
+	"railgun_mount": Color8(255, 120, 70), "pdc": Color8(255, 120, 70), "torpedo_bay": Color8(255, 120, 70),
+	"radiators": Color8(255, 110, 60), "brig": Color8(255, 160, 90), "escape_pod": Color8(90, 170, 230),
+}
+const GLOW_MIX: float = 0.22
+const DOOR_LAMP: Color = Color8(255, 170, 60)
+const ENGINE_RING: Color = Color8(120, 220, 255)
+const ENGINE_CORE: Color = Color8(230, 250, 255)
+const ENGINE_RING_ENEMY: Color = Color8(255, 170, 90)
 
 const OVERLAY_KINDS: Array[String] = ["turret", "antenna", "crate", "radiator"]
 ## ISO-2: room floors take this much of their zone colour.
@@ -69,7 +119,8 @@ static func heights(tw: int) -> Dictionary:
 	return {
 		"slab": maxi(4, th / 2 + 2),
 		"wall": maxi(5, th),
-		"part": maxi(2, th / 4 + 1),
+		"part": maxi(3, th / 2),
+		"hull": maxi(6, (th * 5) / 4),
 		"stub": maxi(2, th / 4),
 		"machine": maxi(4, (th * 3) / 4),
 		"module": maxi(3, th / 2),
@@ -280,7 +331,7 @@ static func paint(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_ene
 	if _cache.has(key):
 		return _cache[key]
 	var cv: _Canvas = _Canvas.new(maxi(1, size.x), maxi(1, size.y))
-	var pal: Dictionary = PAL_ENEMY if is_enemy else PAL_PLAYER
+	var pal: Dictionary = PAL_SH_ENEMY if is_enemy else PAL_SH_PLAYER
 	var cells: Dictionary = hull_cells(plan)
 	var doors: Dictionary = door_edges(plan)
 	var mods: Array[Dictionary] = _modules(plan)
@@ -335,7 +386,9 @@ static func paint(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_ene
 			machines.append(rv)
 	machines.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return Iso.depth(ShipLayout.rect(a).position) < Iso.depth(ShipLayout.rect(b).position))
 	for room: Dictionary in machines:
-		_draw_machine(cv, room, tw, o, h, is_enemy)
+		_draw_dressing(cv, room, cells, doors, tw, o, h, pal, is_enemy)
+	for room2: Dictionary in machines:
+		_draw_machine(cv, room2, tw, o, h, is_enemy)
 	overlay.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var ra: Rect2 = ShipExterior.module_rect(a, false)
 		var rb: Rect2 = ShipExterior.module_rect(b, false)
@@ -343,6 +396,10 @@ static func paint(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_ene
 	for m5: Dictionary in overlay:
 		_draw_module(cv, m5, tw, o, h, pal, is_enemy, radiators_deployed)
 	_outline(cv)
+	# Art-SH-7: engine exhaust rings glow past the outline (soft, alpha-blended over space).
+	for m6: Dictionary in mods:
+		if str(m6.get("kind", "")) == "engine":
+			_engine_glow(cv, m6, tw, o, h, is_enemy)
 	var img: Image = cv.image()
 	_cache[key] = img
 	return img
@@ -367,9 +424,9 @@ static func _deck_color(c: Vector2i, tints: Array[Dictionary], livery: Color, pa
 			"armor":
 				col = (pal["armor"] as Color) if (c.x + c.y) % 2 == 0 else (pal["armor"] as Color).darkened(0.06)
 			"patch":
-				col = PATCH_TONE.get(str(t.get("tone", "")), col)
+				col = (PATCH_TONE.get(str(t.get("tone", "")), col) as Color).darkened(0.45)
 			"livery":
-				col = livery
+				col = livery.darkened(0.35)
 				if str(t.get("style", "")) == "hazard" and (c.y % 2 == 0):
 					col = Color8(30, 30, 30)
 	return col
@@ -381,27 +438,40 @@ static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dicti
 	var room: Dictionary = cells[c]
 	var is_room: bool = not room.is_empty()
 	var top: Color
-	var zone_c: Color = Color.WHITE
+	var sys_id: String = str(room.get("system", "")) if is_room else ""
+	var par: bool = (c.x + c.y) % 2 == 0
 	if is_room:
-		zone_c = ZONE[zone_of(str(room.get("system", "")))]
-		top = (pal["floor_a"] if (c.x + c.y) % 2 == 0 else pal["floor_b"] as Color).lerp(zone_c, FLOOR_ZONE_MIX)
+		var fl: Dictionary = SYSTEM_FLOOR_ENEMY if is_enemy else SYSTEM_FLOOR
+		top = fl.get(sys_id, pal["deck_a"])
+		if sys_id == "medbay":
+			top = top if par else top.lerp(Color8(60, 80, 100), 0.16)
+		elif not par:
+			top = top.darkened(0.07)
+		# Art-SH-3: baked ambient glow toward the room centre.
+		var rr: Rect2 = Rect2(ShipLayout.rect(room))
+		var dist: float = (Vector2(c) + Vector2(0.5, 0.5)).distance_to(rr.get_center()) / maxf(1.0, maxf(rr.size.x, rr.size.y) * 0.75)
+		top = top.lerp(SYSTEM_GLOW.get(sys_id, top), GLOW_MIX * clampf(1.0 - dist, 0.0, 1.0))
 	else:
 		top = _deck_color(c, tints, livery, pal)
 	var hs: int = _hash(c.x, c.y, 29 if is_enemy else 23)
-	var grate: bool = is_room and hs % 5 == 0
-	var rivet: bool = not is_room and hs % 3 == 0
-	# Top face: back-edge seams, a soft front-edge shade, grate slits / rivets for texture.
+	var hazard: bool = is_room and (sys_id == "main_drive" or sys_id == "reactor") and posmod(c.x - c.y, 4) == 0
+	var inset_col: Color = (pal["deck_line"] as Color) if not is_room else top.lerp(pal["inset"], 0.08)
+	var speck: bool = hs % 5 == 0
+	var ins: int = maxi(1, th / 7)
+	# Art-SH-2: each tile is a plate with a dark seam, a lighter inset rim and the odd speck;
+	# corridor deck has a teal inset; engine-room plates carry amber hazard slashes.
 	for r: int in th:
 		var sp: Vector2i = Iso.row_span(r, tw)
+		var inset_r: bool = r == ins or r == th - 1 - ins
 		for x: int in range(sp.x, sp.y + 1):
 			var col: Color = top
-			if r < th / 2 and (x == sp.x or x == sp.y):
-				col = pal["seam"] if is_room else top.darkened(0.14)
-			elif r >= th / 2 and (x == sp.x or x == sp.y):
-				col = top.darkened(0.06)
-			elif grate and r % 2 == 1 and r > 1 and r < th - 2 and x > sp.x + 2 and x < sp.y - 2:
-				col = top.darkened(0.2)
-			elif rivet and r == th / 2 and (x == -1 or x == 0):
+			if x == sp.x or x == sp.y:
+				col = top.darkened(1.0 - float(pal["seam_dark"]))
+			elif tw >= 16 and ((inset_r and x > sp.x + 1 and x < sp.y - 1) or ((x == sp.x + 2 or x == sp.y - 2) and r > ins and r < th - 1 - ins)):
+				col = inset_col
+			elif hazard and posmod(x - r * 2, 7) == 0 and r > ins and r < th - 1 - ins:
+				col = Color8(170, 112, 46)
+			elif speck and r == th / 2 and x == 0:
 				col = top.lightened(0.25)
 			cv.put(n.x + x, n.y + r, col)
 	# Slab side faces where the board ends.
@@ -417,18 +487,22 @@ static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dicti
 		var base: Color = pal["slab_l"] if left else pal["slab_r"]
 		if not is_room and side_tint != (pal["deck_a"] as Color) and side_tint != (pal["deck_b"] as Color):
 			base = side_tint.darkened(0.35 if left else 0.5)  # livery / patch carries down the side
-		var window: bool = slab >= 6 and hs % 2 == 0 and (u == -th / 2 or u == -th / 2 - 1 or u == th / 2 - 1 or u == th / 2 - 2)
+		# Art-SH-6: the hull edge carries a lit strip near the bottom and amber running lights.
+		var led: bool = slab >= 5 and hs % 2 == 0 and (u == -th / 2 or u == th / 2 - 1)
 		for k: int in range(1, slab + 1):
 			var col2: Color = base
 			if k == 1:
 				col2 = pal["rim"]
 			elif k == slab:
 				col2 = base.darkened(0.35)
+			elif k == slab - 2 and slab >= 5:
+				col2 = (pal["strip"] as Color).darkened(0.0 if left else 0.3)
 			elif u == -(th - 1) or u == 0:
 				col2 = base.darkened(0.2)  # panel joint at each cell
-			elif window and k == slab / 2:
-				col2 = (WINDOW_ENEMY if is_enemy else WINDOW_PLAYER).darkened(0.0 if left else 0.25)
+			elif led and k == 2:
+				col2 = pal["led"]
 			cv.put(n.x + u, n.y + br + k, col2)
+	_hull_walls(cv, c, cells, n, tw, h, pal, hs)
 	if not is_room:
 		return
 	# Walls: back edges stand (full height on the hull side, low partitions between rooms),
@@ -440,10 +514,12 @@ static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dicti
 		var other: Dictionary = cells.get(nb, {})
 		if not other.is_empty() and str(other.get("id", "")) == rid:
 			continue
+		if not cells.has(nb):
+			continue  # Art-SH-4: the outer hull wall (_hull_walls) stands there
 		var partition: bool = not other.is_empty()
 		var hh: int = int(h["part"]) if partition else int(h["wall"])
 		var door: bool = doors.has("%d,%d:%d,%d" % [c.x, c.y, nb.x, nb.y])
-		var face: Color = pal["wall_y"] if side == 0 else pal["wall_x"]
+		var face: Color = (pal["wall_y"] if side == 0 else pal["wall_x"]) if not partition else (pal["part_y"] if side == 0 else pal["part_x"])
 		var u0: int = 0 if side == 0 else -(th - 1)
 		var u1: int = th - 2 if side == 0 else -1
 		for u2: int in range(u0, u1 + 1):
@@ -457,14 +533,16 @@ static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dicti
 				# Door posts frame the gap so the opening reads at 1x.
 				var ph: int = hh + 3
 				for kp: int in ph:
-					cv.put(n.x + u2, n.y + tr - kp, pal["cap"] if kp == ph - 1 else (pal["cut"] as Color).darkened(0.1))
+					cv.put(n.x + u2, n.y + tr - kp, DOOR_LAMP if kp >= ph - 2 else (pal["steel"] as Color).darkened(0.1 if side == 0 else 0.35))
 				continue
 			for k2: int in hh:
 				var col3: Color = face
 				if k2 == hh - 1:
-					col3 = pal["cap"]
-				elif not partition and (k2 == hh / 2 or k2 == hh / 2 + 1):
-					col3 = zone.darkened(0.15 if k2 == hh / 2 else 0.35)  # zone stripe along the back hull wall
+					col3 = pal["part_cap"] if partition else pal["cap"]
+				elif partition and k2 == hh - 2:
+					col3 = (pal["part_cap"] as Color).darkened(0.45)
+				elif not partition and k2 == hh - 3:
+					col3 = (pal["strip"] as Color).darkened(0.1 if side == 0 else 0.35)  # Art-SH-4: cyan light strip
 				elif not partition and posmod(u2, 5) == 0 and k2 > 0:
 					col3 = face.darkened(0.14)  # wall ribs
 				elif not partition and k2 == hh - 3 and posmod(u2, 10) == 7:
@@ -483,7 +561,49 @@ static func _draw_cell(cv: _Canvas, c: Vector2i, cells: Dictionary, doors: Dicti
 		for u3: int in range(v0, v1 + 1):
 			var br2: int = Iso.bottom_row(u3, tw)
 			for k3: int in s:
-				cv.put(n.x + u3, n.y + br2 - k3, pal["cap"] if k3 == s - 1 else pal["cut"])
+				cv.put(n.x + u3, n.y + br2 - k3, pal["stub_cap"] if k3 == s - 1 else pal["cut"])
+
+
+## Art-SH-4: the outer hull stands as a tall wall on the back edges of the board (steel panels, ribs,
+## a light cap and the odd amber lamp) and a low lit lip on the front edges, so rooms read as a
+## cutaway box with wall height. Back walls only hide what lies behind the hull.
+static func _hull_walls(cv: _Canvas, c: Vector2i, cells: Dictionary, n: Vector2i, tw: int, h: Dictionary, pal: Dictionary, hs: int) -> void:
+	var th: int = tw / 2
+	var hh: int = int(h["hull"])
+	for side: int in 2:
+		var nb: Vector2i = c + (Vector2i(0, -1) if side == 0 else Vector2i(-1, 0))
+		if cells.has(nb):
+			continue
+		var face: Color = pal["wall_y"] if side == 0 else pal["wall_x"]
+		var u0: int = 0 if side == 0 else -(th - 1)
+		var u1: int = th - 2 if side == 0 else -1
+		for u: int in range(u0, u1 + 1):
+			var tr: int = Iso.top_row(u)
+			for k: int in hh:
+				var col: Color = face
+				if k == hh - 1:
+					col = pal["rim"]
+				elif k == hh - 2:
+					col = pal["cap"]
+				elif posmod(u, 6) == 0:
+					col = face.darkened(0.18)  # panel ribs
+				elif k == hh / 2 and posmod(u, 6) == 3:
+					col = face.lightened(0.12)
+				elif k == hh - 4 and hs % 3 == 0 and u == (u0 + u1) / 2:
+					col = pal["led"]
+				elif k == 0:
+					col = face.darkened(0.3)
+				cv.put(n.x + u, n.y + tr - k, col)
+	for side2: int in 2:
+		var nb2: Vector2i = c + (Vector2i(0, 1) if side2 == 0 else Vector2i(1, 0))
+		if cells.has(nb2):
+			continue
+		var v0: int = -(th - 1) if side2 == 0 else 0
+		var v1: int = -1 if side2 == 0 else th - 2
+		for u2: int in range(v0, v1 + 1):
+			var br: int = Iso.bottom_row(u2, tw)
+			for k2: int in 3:
+				cv.put(n.x + u2, n.y + br - k2, pal["strip"] if k2 == 2 else (pal["slab_l"] if side2 == 0 else pal["slab_r"]))
 
 
 static func _box(cv: _Canvas, r: Rect2, z0: float, z1: float, tw: int, o: Vector2i, top: Color, left: Color, right: Color) -> void:
@@ -530,14 +650,14 @@ static func _draw_module(cv: _Canvas, m: Dictionary, tw: int, o: Vector2i, h: Di
 	var r: Rect2 = ShipExterior.module_rect(m, kind == "radiator" and radiators_deployed)
 	match kind:
 		"nacelle":
-			_tube(cv, r, -slab + 1.0, mh, tw, o, pal["deck_a"])
-			_bands(cv, r, -slab + 1.0, mh, tw, o, (pal["deck_a"] as Color).darkened(0.35), 0.9)
+			_tube(cv, r, -slab + 1.0, mh, tw, o, pal["slab_l"])
+			_bands(cv, r, -slab + 1.0, mh, tw, o, pal["strip"], 0.9)
 		"pod":
 			var col: Color = POD_PAINT[absi(int(r.position.x * 7.0 + r.position.y * 13.0)) % POD_PAINT.size()]
 			_tube(cv, r, -slab + 1.0, mh, tw, o, col.darkened(0.08) if is_enemy else col)
 			_bands(cv, r, -slab + 1.0, mh, tw, o, Color8(30, 30, 34), 1.1)
 		"engine":
-			var bell: Color = Color8(70, 74, 82)
+			var bell: Color = (pal["slab_r"] as Color).lightened(0.1)
 			_box(cv, r, -slab + 1.0, mh * 0.8, tw, o, bell.lightened(0.15), bell, bell.darkened(0.3))
 			_bands(cv, r, -slab + 1.0, mh * 0.8, tw, o, bell.darkened(0.45), 0.35)
 			# Exhaust glow on the outward face.
@@ -594,6 +714,148 @@ static func _draw_module(cv: _Canvas, m: Dictionary, tw: int, o: Vector2i, h: Di
 			_box(cv, r, 0.0, mh * 0.7, tw, o, cc.lightened(0.15), cc.darkened(0.2), cc.darkened(0.4))
 		_:
 			_box(cv, r, -slab + 1.0, mh, tw, o, pal["deck_a"], pal["slab_l"], pal["slab_r"])
+
+
+# ---------------------------------------------------------------- dressing ----
+
+## Art-SH-5: dense, non-interactive equipment along each room's back walls (the room's machine keeps
+## its back corner; door cells stay clear). Kinds follow the room's zone; picks are hashed per cell
+## so a board always looks the same. Visual only: picking and the sim ignore it.
+static func _draw_dressing(cv: _Canvas, room: Dictionary, cells: Dictionary, doors: Dictionary, tw: int, o: Vector2i, h: Dictionary, pal: Dictionary, is_enemy: bool) -> void:
+	if tw < 14:
+		return
+	var rc: Rect2i = ShipLayout.rect(room)
+	var sys: String = str(room.get("system", ""))
+	var zone: String = zone_of(sys)
+	var rid: String = str(room.get("id", ""))
+	var spots: Array[Dictionary] = []
+	for y: int in range(rc.position.y, rc.end.y):
+		for x: int in range(rc.position.x, rc.end.x):
+			var c: Vector2i = Vector2i(x, y)
+			var rel: Vector2i = c - rc.position
+			if rel.x <= 1 and rel.y <= 1:
+				continue  # the machine's corner
+			if _near_door(c, doors):
+				continue
+			var back_y: bool = rel.y == 0 and str((cells.get(c + Vector2i(0, -1), {}) as Dictionary).get("id", "")) != rid
+			var back_x: bool = rel.x == 0 and str((cells.get(c + Vector2i(-1, 0), {}) as Dictionary).get("id", "")) != rid
+			if not back_y and not back_x:
+				continue
+			var hs: int = _hash(x, y, 41 if is_enemy else 37)
+			if hs % 10 < 2:
+				continue
+			spots.append({"c": c, "along_x": back_y, "hs": hs})
+	spots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return Iso.depth(a["c"]) < Iso.depth(b["c"]))
+	for sp: Dictionary in spots:
+		_prop(cv, sp["c"], bool(sp["along_x"]), int(sp["hs"]), zone, sys, tw, o, h, pal, is_enemy)
+
+
+static func _near_door(c: Vector2i, doors: Dictionary) -> bool:
+	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var nb: Vector2i = c + d
+		if doors.has("%d,%d:%d,%d" % [c.x, c.y, nb.x, nb.y]):
+			return true
+	return false
+
+
+static func _prop(cv: _Canvas, c: Vector2i, along_x: bool, hs: int, zone: String, sys: String, tw: int, o: Vector2i, _h: Dictionary, pal: Dictionary, is_enemy: bool) -> void:
+	var p: Vector2 = Vector2(c)
+	var mh: float = machine_h(tw)
+	var steel: Color = pal["steel"]
+	var dark: Color = steel.darkened(0.4)
+	var scr: Color = pal["screen"]
+	# Footprint hugging the back wall: a strip along x (wall at y-) or along y (wall at x-).
+	var fp: Rect2 = Rect2(p + Vector2(0.12, 0.08), Vector2(0.76, 0.34)) if along_x else Rect2(p + Vector2(0.08, 0.12), Vector2(0.34, 0.76))
+	var pick: int = (hs / 10) % 3
+	match zone:
+		"command":
+			# Console desk with a lit screen bank and keys.
+			_box(cv, fp, 0.0, mh * 0.45, tw, o, steel.lightened(0.1), steel, dark)
+			var sr: Rect2 = Rect2(fp.position, Vector2(fp.size.x, 0.1)) if along_x else Rect2(fp.position, Vector2(0.1, fp.size.y))
+			_box(cv, sr, mh * 0.45, mh * 0.95, tw, o, dark, scr.darkened(0.15), scr.darkened(0.35))
+			_dot(cv, fp.get_center(), mh * 0.47, tw, o, scr.lightened(0.4))
+		"weapons":
+			if pick == 0:
+				_ammo_crate(cv, fp, mh, tw, o)
+			else:
+				# Ammo rack: low cabinet with amber feed lights.
+				_box(cv, fp, 0.0, mh * 0.7, tw, o, steel.lightened(0.05), steel.darkened(0.1), dark)
+				_dot(cv, fp.position + fp.size * Vector2(0.3, 1.0), mh * 0.45, tw, o, DOOR_LAMP)
+				_dot(cv, fp.position + fp.size * Vector2(0.7, 1.0), mh * 0.45, tw, o, DOOR_LAMP)
+		"engineering":
+			if pick == 0 or sys == "reactor":
+				# Coolant tank with an amber band.
+				var tank_c: Color = Color8(46, 104, 116) if not is_enemy else Color8(104, 70, 84)
+				_vcyl(cv, fp.get_center(), 0.2, 0.0, mh * 0.95, tw, o, tank_c, tank_c.lightened(0.3))
+				_vcyl(cv, fp.get_center(), 0.205, mh * 0.5, mh * 0.6, tw, o, Color8(255, 170, 60), Color8(255, 170, 60))
+			else:
+				# Pipe cabinet with status LEDs.
+				_box(cv, fp, 0.0, mh * 0.85, tw, o, steel, steel.darkened(0.15), dark)
+				for k: int in 3:
+					var t: float = 0.25 + 0.25 * float(k)
+					var q: Vector2 = Vector2(fp.position.x + fp.size.x * t, fp.end.y) if along_x else Vector2(fp.end.x, fp.position.y + fp.size.y * t)
+					_dot(cv, q, mh * 0.6, tw, o, Color8(120, 230, 140) if k != 1 else DOOR_LAMP)
+		_:
+			if sys == "brig" or sys == "escape_pod" or pick == 0:
+				# Bunk: frame, coloured blanket, white pillow at the wall end.
+				var blanket: Array[Color] = [Color8(70, 110, 190), Color8(190, 84, 70), Color8(110, 160, 90), Color8(200, 160, 70)]
+				var bc: Color = blanket[hs % blanket.size()]
+				var bed: Rect2 = Rect2(fp.position, Vector2(fp.size.x, minf(0.5, 1.0 - (fp.position.y - p.y)))) if along_x else Rect2(fp.position, Vector2(minf(0.5, 1.0 - (fp.position.x - p.x)), fp.size.y))
+				_box(cv, bed, 0.0, mh * 0.3, tw, o, steel, steel.darkened(0.2), dark)
+				_box(cv, bed.grow(-0.04), mh * 0.3, mh * 0.42, tw, o, bc, bc.darkened(0.25), bc.darkened(0.45))
+				var pil: Rect2 = Rect2(bed.position + Vector2(0.04, 0.04), Vector2(0.18, bed.size.y - 0.08)) if along_x else Rect2(bed.position + Vector2(0.04, 0.04), Vector2(bed.size.x - 0.08, 0.18))
+				_box(cv, pil, mh * 0.42, mh * 0.5, tw, o, Color8(226, 236, 244), Color8(170, 186, 204), Color8(116, 132, 156))
+			elif pick == 1:
+				# Tall locker with a light.
+				var lk: Rect2 = Rect2(fp.position, Vector2(0.34, fp.size.y)) if along_x else Rect2(fp.position, Vector2(fp.size.x, 0.34))
+				_box(cv, lk, 0.0, mh * 1.05, tw, o, steel.lightened(0.15), steel, dark)
+				_dot(cv, lk.end, mh * 0.8, tw, o, scr)
+			else:
+				# Planter: a crate of greens.
+				_box(cv, fp.grow(-0.08), 0.0, mh * 0.3, tw, o, Color8(162, 108, 62), Color8(122, 80, 48), Color8(90, 58, 38))
+				_vcyl(cv, fp.get_center(), 0.16, mh * 0.3, mh * 0.6, tw, o, Color8(66, 140, 84), Color8(120, 200, 120))
+
+
+static func _ammo_crate(cv: _Canvas, fp: Rect2, mh: float, tw: int, o: Vector2i) -> void:
+	var hi: Color = Color8(212, 154, 90)
+	_box(cv, fp, 0.0, mh * 0.45, tw, o, hi, Color8(162, 108, 62), Color8(108, 70, 46))
+	var half: Rect2 = Rect2(fp.position, fp.size * Vector2(0.5, 1.0)) if fp.size.x > fp.size.y else Rect2(fp.position, fp.size * Vector2(1.0, 0.5))
+	_box(cv, half.grow(-0.03), mh * 0.45, mh * 0.8, tw, o, hi.lightened(0.05), Color8(162, 108, 62), Color8(108, 70, 46))
+
+
+## Art-SH-7: a bright ring + core on the engine's outward face, with a soft halo.
+static func _engine_glow(cv: _Canvas, m: Dictionary, tw: int, o: Vector2i, h: Dictionary, is_enemy: bool) -> void:
+	var r: Rect2 = ShipExterior.module_rect(m, false)
+	var d: String = str(m.get("dir", "w"))
+	var face: Vector2 = Vector2(r.position.x, r.get_center().y)
+	if d == "e":
+		face = Vector2(r.end.x, r.get_center().y)
+	elif d == "n":
+		face = Vector2(r.get_center().x, r.position.y)
+	elif d == "s":
+		face = Vector2(r.get_center().x, r.end.y)
+	var mh: float = float(h["module"])
+	var sc: Vector2 = _p(face, mh * 0.4, tw, o)
+	var ring: Color = ENGINE_RING_ENEMY if is_enemy else ENGINE_RING
+	var span: float = maxf(r.size.x, r.size.y) if d == "w" or d == "e" else r.size.x
+	var rx: float = clampf(span * 0.5 * float(Iso.half_w(tw)) * 0.8, 3.0, float(tw) * 0.45)
+	var ry: float = maxf(3.0, rx * 0.9)
+	var halo: float = 1.9
+	for y: int in range(floori(sc.y - ry * halo), ceili(sc.y + ry * halo) + 1):
+		for x: int in range(floori(sc.x - rx * halo), ceili(sc.x + rx * halo) + 1):
+			var dx: float = (float(x) + 0.5 - sc.x) / rx
+			var dy: float = (float(y) + 0.5 - sc.y) / ry
+			var q: float = sqrt(dx * dx + dy * dy)
+			if q <= 0.45:
+				cv.put_a(x, y, Color(ENGINE_CORE, 1.0))
+			elif q <= 0.75:
+				cv.put_a(x, y, Color(ENGINE_CORE.lerp(ring, (q - 0.45) / 0.3), 1.0))
+			elif q <= 1.0:
+				cv.put_a(x, y, Color(ring, 0.95))
+			elif q <= halo:
+				var a: float = 0.45 * pow(1.0 - (q - 1.0) / (halo - 1.0), 2.0)
+				if a > 0.02:
+					cv.put_a(x, y, Color(ring, a))
 
 
 # ---------------------------------------------------------------- machines ----
@@ -708,7 +970,7 @@ static func _draw_machine(cv: _Canvas, room: Dictionary, tw: int, o: Vector2i, h
 
 static func draw_machine_at(cv: _Canvas, sys: String, p: Vector2, room_size: Vector2i, tw: int, o: Vector2i, is_enemy: bool) -> void:
 	var z: Color = ZONE[zone_of(sys)]
-	var steel: Color = Color8(92, 98, 108) if not is_enemy else Color8(100, 90, 80)
+	var steel: Color = PAL_SH_ENEMY["steel"] if is_enemy else PAL_SH_PLAYER["steel"]
 	var dark: Color = steel.darkened(0.35)
 	var scr: Color = SCREEN_ENEMY if is_enemy else SCREEN_PLAYER
 	var mh: float = machine_h(tw)
@@ -894,19 +1156,18 @@ static func machine_sheet(tw: int, is_enemy: bool) -> Image:
 	var cw: int = tw * 2 + 8
 	var ch: int = tw * 2 + 8
 	var cv: _Canvas = _Canvas.new(cols * cw, 2 * ch)
-	var pal: Dictionary = PAL_ENEMY if is_enemy else PAL_PLAYER
+	var fl: Dictionary = SYSTEM_FLOOR_ENEMY if is_enemy else SYSTEM_FLOOR
 	for i: int in MACHINE_SYSTEMS.size():
 		var sys: String = MACHINE_SYSTEMS[i]
 		var o: Vector2i = Vector2i((i % cols) * cw + cw / 2, (i / cols) * ch + ch / 2 - tw / 4)
-		var zc: Color = ZONE[zone_of(sys)]
 		for cy: int in 2:
 			for cx: int in 2:
 				var n: Vector2i = o + Vector2i((cx - cy) * Iso.half_w(tw), (cx + cy) * Iso.half_h(tw))
 				for r: int in tw / 2:
 					var sp: Vector2i = Iso.row_span(r, tw)
 					for x: int in range(sp.x, sp.y + 1):
-						var f: Color = pal["floor_a"] if (cx + cy) % 2 == 0 else pal["floor_b"]
-						cv.put(n.x + x, n.y + r, f.lerp(zc, FLOOR_ZONE_MIX))
+						var f: Color = fl.get(sys, Color8(40, 50, 70))
+						cv.put(n.x + x, n.y + r, f if (cx + cy) % 2 == 0 else f.darkened(0.07))
 		draw_machine_at(cv, sys, Vector2.ZERO, Vector2i(2, 2), tw, o, is_enemy)
 	_outline(cv)
 	return cv.image()

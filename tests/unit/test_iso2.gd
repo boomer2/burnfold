@@ -100,8 +100,9 @@ func test_board_paint_without_turrets_and_zone_tinted_floor() -> void:
 	# Floors of two different zones are tinted differently (same checker parity).
 	var c1: Color = a.get_pixelv(Vector2i(Vector2(o) + Iso.cell_center(Vector2i(8, 3), 20)))  # life (support)
 	var c2: Color = a.get_pixelv(Vector2i(Vector2(o) + Iso.cell_center(Vector2i(12, 3), 20)))  # bridge (command)
-	assert_gt(c1.get_luminance(), 0.5)
-	assert_gt(c2.get_luminance(), 0.5)
+	# Art-SH-2: dark plates, tinted per system.
+	assert_lt(c1.get_luminance(), 0.45)
+	assert_lt(c2.get_luminance(), 0.45)
 	assert_false(c1.is_equal_approx(c2), "zone-tinted floors: %s vs %s" % [c1, c2])
 
 
