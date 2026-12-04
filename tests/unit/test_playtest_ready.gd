@@ -46,11 +46,10 @@ func test_power_bar_slot_names_fit() -> void:
 		var slots: Array[Dictionary] = hud.system_slots()
 		assert_gt(slots.size(), 0)
 		assert_true(hud.iso_layout)
-		var room: float = ShipHud.slot_name_width(hud.slot_rect(0, slots.size()))
-		for s: Dictionary in slots:
-			var nm: String = str(s["short"])
-			if loc == "zh_Hans" and str(s["system"]) == "pdc":
-				continue  # 近防炮 keeps the glossary term; shown as 近防 (display_budgets note)
+		for i: int in slots.size():
+			var room: float = ShipHud.slot_name_room(hud.slot_rect(i, slots.size()), slots[i])
+			var nm: String = str(slots[i]["short"])
+			# SH-UI2: cards and chips have room for the full name, zh 近防炮 included.
 			assert_lte(hud._width(nm), room, "%s %s" % [loc, nm])
 
 
