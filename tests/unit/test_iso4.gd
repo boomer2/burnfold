@@ -35,8 +35,8 @@ func test_boards_take_bigger_tiles_and_fill_their_panels() -> void:
 	assert_true(map.iso_layout())
 	var pm: Dictionary = map.view_metrics(screen.combat.player, map.area_for(false))
 	var em: Dictionary = map.view_metrics(screen.combat.enemy, map.area_for(true))
-	assert_eq(int(pm["cell"]), 28, "player board at 28px")
-	assert_eq(int(em["cell"]), 20, "enemy board at 20px")
+	assert_eq(int(pm["cell"]), 32, "player board at 32px (SH-UI)")
+	assert_eq(int(em["cell"]), 16, "enemy inset at 16px (SH-UI)")
 	for pair: Array in [[pm, map.area_for(false)], [em, map.area_for(true)]]:
 		var m: Dictionary = pair[0]
 		var area: Rect2 = pair[1]

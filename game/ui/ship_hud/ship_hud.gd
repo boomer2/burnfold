@@ -41,7 +41,7 @@ func _draw() -> void:
 
 
 func _draw_top(framed: bool = false) -> void:
-	var r: Rect2 = ShipHudLayout.TOP
+	var r: Rect2 = ShipHudLayout.top_rect(framed)
 	if framed:
 		_frame(r, IsoHudStyle.NEUTRAL, {"grooves": [74, 208, 342, 422, 496, 568]})
 	else:
@@ -49,11 +49,11 @@ func _draw_top(framed: bool = false) -> void:
 	if combat == null:
 		return
 	var x: float = 6.0
-	var y: float = r.position.y + 3.0
+	var y: float = r.position.y + (1.0 if framed else 3.0)
 	# Reserved pause slot so other fields never slide under the badge.
 	var pause_w: float = 72.0
 	if combat.paused:
-		draw_rect(Rect2(4, 3, pause_w - 4.0, 14), Color(CqbHudStyle.AMBER, 0.22))
+		draw_rect(Rect2(4, r.position.y + 2.0, pause_w - 4.0, r.size.y - 4.0), Color(CqbHudStyle.AMBER, 0.22))
 		_text(Vector2(x, y), tr("UI_PAUSE"), CqbHudStyle.AMBER, pause_w - 8.0)
 	x = 6.0 + pause_w
 
@@ -117,12 +117,17 @@ func _draw_systems() -> void:
 		return
 	var used: int = combat.player.allocated_power()
 	var cap: int = combat.player.reactor_power
-	_text(Vector2(r.position.x + 6.0, r.position.y + 3.0), "%s %d/%d" % [tr("UI_SHIP_POWER"), used, cap], CqbHudStyle.TEXT, 120.0)
+	# SH-UI: the header columns shrink with the (narrower) strip.
+	var narrow: bool = r.size.x < 420.0
+	var c1: float = 100.0 if narrow else 130.0
+	var c2: float = 230.0 if narrow else 294.0
+	var ty: float = r.position.y + (2.0 if iso_layout else 3.0)
+	_text(Vector2(r.position.x + 6.0, ty), "%s %d/%d" % [tr("UI_SHIP_POWER"), used, cap], CqbHudStyle.TEXT, c1 - 10.0)
 	var rad: String = tr("UI_SHIP_RADIATORS_OPEN") if (combat.player_heat != null and combat.player_heat.radiators_deployed) else tr("UI_SHIP_RADIATORS_STOWED")
-	_text(Vector2(r.position.x + 130.0, r.position.y + 3.0), "%s %s" % [tr("SYS_RADIATORS_NAME"), rad], CqbHudStyle.AMBER if (combat.player_heat != null and combat.player_heat.radiators_deployed) else CqbHudStyle.TEXT_DIM, 160.0)
+	_text(Vector2(r.position.x + c1, ty), "%s %s" % [tr("SYS_RADIATORS_NAME"), rad], CqbHudStyle.AMBER if (combat.player_heat != null and combat.player_heat.radiators_deployed) else CqbHudStyle.TEXT_DIM, c2 - c1 - 4.0)
 	var repair: String = _repair_label()
 	if not repair.is_empty():
-		_text(Vector2(r.position.x + 294.0, r.position.y + 3.0), repair, CqbHudStyle.CRT, 108.0)
+		_text(Vector2(r.position.x + c2, ty), repair, CqbHudStyle.CRT, minf(108.0, r.size.x - c2 - 6.0))
 
 	var slots: Array[Dictionary] = system_slots()
 	if slots.is_empty():
@@ -412,13 +417,20 @@ func _draw_board_frame(is_enemy: bool) -> void:
 	var r: Rect2 = ShipHudLayout.ship_panel(is_enemy, true)
 	var title: String = tr("UI_SHIP_ENEMY") if is_enemy else tr("UI_SHIP_PLAYER")
 	var accent: Color = IsoHudStyle.FOE if is_enemy else IsoHudStyle.OWN
-	_frame(r, accent, {"hollow": true, "tab": int(_width(title)) + 8})
+	if is_enemy:
+		_frame(r, accent, {"hollow": true, "tab": int(_width(title)) + 8})
+	else:
+		# SH-UI: the player board has no frame, only a name tag in its corner.
+		var tag: Rect2 = Rect2(r.position + Vector2(4, 3), Vector2(_width(title) + 10.0, 14.0))
+		draw_rect(tag, Color(IsoHudStyle.TAB, 0.85))
+		draw_rect(Rect2(tag.position, Vector2(2, tag.size.y)), accent)
+		draw_rect(tag, IsoHudStyle.INK, false)
 	if combat == null:
 		return
 	var tcol: Color = CqbHudStyle.AMBER if is_enemy else CqbHudStyle.CYAN
 	if is_enemy == focus_enemy:
 		tcol = CqbHudStyle.TEXT
-	_text(Vector2(r.position.x + 6.0, r.position.y + 2.0), title, tcol, 90.0)
+	_text(Vector2(r.position.x + (6.0 if is_enemy else 10.0), r.position.y + 2.0), title, tcol, 90.0)
 
 
 ## Target read-out: aimed room (badge, name, hull pips), the enemy guns (badge, charge, lock),
@@ -558,24 +570,33 @@ func _draw_roster_card(cr: Rect2, m: Dictionary, i: int) -> void:
 	draw_rect(cr, IsoHudStyle.INK, false)
 	var tag_col: Color = IsoHudStyle.tag_color(i)
 	var img: Image = CrewPortraitPainter.portrait(CrewPortraitPainter.look_for(m, i), false, i + 1, not alive)
-	var pp: Vector2 = cr.position + Vector2(3, 4)
+	var compact: bool = cr.size.x < 120.0
+	var pp: Vector2 = cr.position + (Vector2(3, 14) if compact else Vector2(3, 4))
 	draw_rect(Rect2(pp - Vector2(1, 1), Vector2(26, 26)), tag_col if alive else IsoHudStyle.BEVEL_LO)
 	draw_texture(_texture(img), pp)
-	IsoHudStyle.draw_tag(self, cr.position + Vector2(1, 1), i + 1, tag_col, not alive)
+	IsoHudStyle.draw_tag(self, pp - Vector2(2, 3), i + 1, tag_col, not alive)
 	var tx: float = cr.position.x + 32.0
 	var tw: float = cr.size.x - 35.0
-	_text(Vector2(tx, cr.position.y - 1.0), crew_name(m, i), tag_col if alive else CqbHudStyle.TEXT_DIM, tw - 34.0)
+	# SH-UI: narrow, taller cards put the name across the top, hull text + bar beside the
+	# portrait and the task line under it, each across the card.
 	var hpm: int = maxi(1, int(m.get("hp_max", m.get("hp", 1))))
 	var hp: int = int(m.get("hp", 0)) if alive else 0
-	_text(Vector2(cr.end.x - 34.0, cr.position.y - 1.0), "%d/%d" % [hp, hpm], _hp_color(hp, hpm), 32.0)
-	IsoHudStyle.draw_bar(self, Rect2(tx, cr.position.y + 13.0, tw, 5.0), float(hp) / float(hpm), _hp_color(hp, hpm), mini(hpm, 10))
 	var task: String = _task_text(m, combat.player)
 	var tcol: Color = CqbHudStyle.TEXT_DIM
 	if not alive:
 		tcol = CqbHudStyle.RED
 	elif str(m.get("task", "idle")) not in ["idle", "move"]:
 		tcol = CqbHudStyle.CRT
-	_text(Vector2(tx, cr.position.y + 18.0), _fit_text(task, tw), tcol, tw)
+	if compact:
+		_text(Vector2(cr.position.x + 3.0, cr.position.y - 1.0), crew_name(m, i), tag_col if alive else CqbHudStyle.TEXT_DIM, cr.size.x - 6.0)
+		_text(Vector2(tx, cr.position.y + 12.0), "%d/%d" % [hp, hpm], _hp_color(hp, hpm), tw)
+		IsoHudStyle.draw_bar(self, Rect2(tx, cr.position.y + 27.0, tw, 5.0), float(hp) / float(hpm), _hp_color(hp, hpm), mini(hpm, 10))
+		_text(Vector2(cr.position.x + 3.0, cr.position.y + 37.0), _fit_text(task, cr.size.x - 6.0), tcol, cr.size.x - 6.0)
+	else:
+		_text(Vector2(tx, cr.position.y - 1.0), crew_name(m, i), tag_col if alive else CqbHudStyle.TEXT_DIM, tw - 34.0)
+		_text(Vector2(cr.end.x - 34.0, cr.position.y - 1.0), "%d/%d" % [hp, hpm], _hp_color(hp, hpm), 32.0)
+		IsoHudStyle.draw_bar(self, Rect2(tx, cr.position.y + 13.0, tw, 5.0), float(hp) / float(hpm), _hp_color(hp, hpm), mini(hpm, 10))
+		_text(Vector2(tx, cr.position.y + 18.0), _fit_text(task, tw), tcol, tw)
 	if sel:
 		# Selection: cyan corner brackets (shape + colour).
 		for c: Vector2 in [cr.position, Vector2(cr.end.x - 4.0, cr.position.y), Vector2(cr.position.x, cr.end.y - 4.0), cr.end - Vector2(4, 4)]:
@@ -602,7 +623,7 @@ func _draw_log_iso() -> void:
 	_frame(r, IsoHudStyle.NEUTRAL, {"tab": int(_width(title)) + 8})
 	_text(Vector2(r.position.x + 6.0, r.position.y + 2.0), title, CqbHudStyle.TEXT_DIM, 80.0)
 	var y: float = r.position.y + 17.0
-	var shown: int = mini(5, log_lines.size())
+	var shown: int = mini(clampi(int((r.size.y - 36.0) / 13.0), 1, 5), log_lines.size())
 	var start: int = log_lines.size() - shown
 	for i in range(shown):
 		_text(Vector2(r.position.x + 5.0, y), log_lines[start + i], CqbHudStyle.TEXT, r.size.x - 10.0)

@@ -12,18 +12,18 @@ const LOG := Rect2(464, 258, 172, 76)
 const HINT := Rect2(4, 336, 632, 20)
 
 
-## ISO-4 layout (iso boards only; `--placeholder` keeps the A-08 layout above).
-## The player board is the big one (28px tiles for the sparrow), the enemy board sits top-right
-## at 20px with a target read-out under it. Ship titles become small tags on the board corner.
-const ISO_PLAYER := Rect2(4, 22, 416, 236)
-const ISO_ENEMY := Rect2(424, 22, 212, 150)
-const ISO_TARGET := Rect2(424, 174, 212, 84)
+## SH-UI layout (iso boards; `--placeholder` keeps the A-08 layout above). A thin top bar,
+## the player board fills most of the screen with no frame (a name tag only), a narrow right
+## column holds the enemy inset, the target read-out and a short log, and one bottom strip holds
+## the compact crew cards and the power/weapon strip.
+const ISO_TOP := Rect2(0, 0, 640, 16)
+const ISO_PLAYER := Rect2(0, 16, 474, 284)
+const ISO_ENEMY := Rect2(476, 16, 164, 116)
+const ISO_TARGET := Rect2(476, 134, 164, 88)
 const ISO_TAG := Vector2(64, 14)
-## ISO-4b: the bottom row becomes crew roster (portraits) over a shorter system bar; the hint
-## line moves into the bottom of a taller log.
-const ISO_ROSTER := Rect2(4, 258, 456, 36)
-const ISO_SYS := Rect2(4, 296, 456, 60)
-const ISO_LOG := Rect2(464, 258, 172, 98)
+const ISO_LOG := Rect2(476, 224, 164, 76)
+const ISO_ROSTER := Rect2(0, 302, 216, 58)
+const ISO_SYS := Rect2(218, 302, 422, 58)
 const ROSTER_CARDS := 3
 
 
@@ -39,13 +39,18 @@ static func log_rect(iso: bool = false) -> Rect2:
 static func sys_inner(iso: bool = false) -> Rect2:
 	var r: Rect2 = sys_rect(iso)
 	var top: float = 16.0 if iso else 18.0
-	return Rect2(r.position.x + 4.0, r.position.y + top, r.size.x - 8.0, r.size.y - top - 4.0)
+	var side: float = 2.0 if iso else 4.0
+	return Rect2(r.position.x + side, r.position.y + top, r.size.x - side * 2.0, r.size.y - top - 4.0)
 
 
 ## ISO-4b: one roster card per player crew member, left to right.
 static func roster_card(i: int) -> Rect2:
 	var w: float = floorf((ISO_ROSTER.size.x - 4.0) / float(ROSTER_CARDS))
 	return Rect2(ISO_ROSTER.position.x + 2.0 + w * float(i), ISO_ROSTER.position.y + 2.0, w - 2.0, ISO_ROSTER.size.y - 4.0)
+
+
+static func top_rect(iso: bool = false) -> Rect2:
+	return ISO_TOP if iso else TOP
 
 
 static func ship_panel(is_enemy: bool, iso: bool = false) -> Rect2:
@@ -74,13 +79,16 @@ static func gutters(iso: bool = false) -> Array[Rect2]:
 	if iso:
 		out.append(Rect2(ISO_PLAYER.end.x, ISO_PLAYER.position.y, ISO_ENEMY.position.x - ISO_PLAYER.end.x, ISO_PLAYER.size.y))
 		out.append(Rect2(ISO_ENEMY.position.x, ISO_ENEMY.end.y, ISO_ENEMY.size.x, ISO_TARGET.position.y - ISO_ENEMY.end.y))
+		out.append(Rect2(ISO_TARGET.position.x, ISO_TARGET.end.y, ISO_TARGET.size.x, ISO_LOG.position.y - ISO_TARGET.end.y))
+		out.append(Rect2(0, ISO_PLAYER.end.y, 640, ISO_ROSTER.position.y - ISO_PLAYER.end.y))
+		out.append(Rect2(ISO_ROSTER.end.x, ISO_ROSTER.position.y, ISO_SYS.position.x - ISO_ROSTER.end.x, ISO_ROSTER.size.y))
 	else:
 		out.append(Rect2(316, 22, 8, 234))
 	return out
 
 
 static func iso_rects() -> Array[Rect2]:
-	var out: Array[Rect2] = [TOP, ISO_PLAYER, ISO_ENEMY, ISO_TARGET, ISO_ROSTER, ISO_SYS, ISO_LOG]
+	var out: Array[Rect2] = [ISO_TOP, ISO_PLAYER, ISO_ENEMY, ISO_TARGET, ISO_ROSTER, ISO_SYS, ISO_LOG]
 	return out
 
 
