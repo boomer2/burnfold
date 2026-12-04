@@ -100,7 +100,7 @@ func test_board_uses_iso_crew_at_board_tile_width() -> void:
 		assert_true(node is IsoCrewSprite, "%s is an iso crew sprite" % k)
 		var spr: IsoCrewSprite = node as IsoCrewSprite
 		assert_eq(spr.scale, Vector2.ONE, "no fractional scaling")
-		assert_eq(spr.tw, 20 if str(k).begins_with("enemy") else 28)
+		assert_eq(spr.tw, 16 if str(k).begins_with("enemy") else 32)
 		assert_not_null(spr.texture)
 		n += 1
 	assert_gt(n, 1)

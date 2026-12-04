@@ -69,8 +69,8 @@ func test_enemy_crew_in_one_room_are_staggered_and_sim_is_untouched() -> void:
 	for i: int in in_bridge.size():
 		for j: int in range(i + 1, in_bridge.size()):
 			assert_gt(in_bridge[i].distance_to(in_bridge[j]), 2.5, "staggered, not stacked")
-	assert_eq(int(map.view_metrics(s.combat.enemy, map.area_for(true))["cell"]), 20)
-	assert_eq(int(map.view_metrics(s.combat.player, map.area_for(false))["cell"]), 28)
+	assert_eq(int(map.view_metrics(s.combat.enemy, map.area_for(true))["cell"]), 16)
+	assert_eq(int(map.view_metrics(s.combat.player, map.area_for(false))["cell"]), 32)
 	assert_eq(map.area_for(true).size, ShipHudLayout.ISO_ENEMY.size)
 	map._process(0.016)
 	assert_eq(JSON.stringify(s.combat.state_dict()), before, "visual only")

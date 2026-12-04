@@ -1036,10 +1036,10 @@ func _sync_iso_crew(md: Dictionary, key: String, side: String, plan: Dictionary,
 	var slots: Array[Vector2i] = _crew_slots(src, plan)
 	var cell: Vector2i = slots[n % slots.size()] if not slots.is_empty() else ShipLayout.rect(src).position
 	var feet: Vector2 = (origin + Iso.cell_center(cell, tile)).floor() + Vector2(0.0, float(Iso.half_h(tile)) * 0.3).floor()
-	# ISO-8e: on the 20px enemy board, fan crew in the same room a few pixels apart so
+	# ISO-8e: on the small enemy board (16px since SH-UI), fan crew in the same room a few pixels apart so
 	# their 15px bodies don't merge into one clump. Sim rooms are unchanged.
 	if side == "enemy":
-		var fan: Array[Vector2] = [Vector2(0, 0), Vector2(4, -1), Vector2(-4, 1), Vector2(3, 2)]
+		var fan: Array[Vector2] = [Vector2(0, 0), Vector2(5, -1), Vector2(-5, 1), Vector2(3, 3)]
 		feet = (feet + fan[n % fan.size()]).floor()
 	spr.go_to(feet)
 	var task: String = str(md.get("task", "idle"))
