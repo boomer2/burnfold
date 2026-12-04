@@ -828,7 +828,7 @@ func _draw_roster_card(cr: Rect2, m: Dictionary, i: int) -> void:
 	# Row 1: the name across the whole card (the longest, ja "Turgan", is 60px).
 	_text(Vector2(cr.position.x + 4.0, cr.position.y + 1.0), crew_name(m, i), tag_col if alive else CqbHudStyle.TEXT_DIM, cr.size.x - 8.0)
 	# Row 2: portrait with its number tag, hull text and bar beside it.
-	var img: Image = CrewPortraitPainter.portrait(CrewPortraitPainter.look_for(m, i), false, i + 1, not alive)
+	var img: Image = CrewPortraitPainter.portrait(CrewPortraitPainter.look_for(m, i), false, i + 1, not alive, i)
 	var pp: Vector2 = cr.position + Vector2(5, 14)
 	draw_rect(Rect2(pp - Vector2(1, 1), Vector2(26, 26)), tag_col if alive else IsoHudStyle.BEVEL_LO)
 	draw_texture(_texture(img), pp)

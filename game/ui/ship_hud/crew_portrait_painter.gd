@@ -63,8 +63,12 @@ static func look_for(m: Dictionary, index: int) -> String:
 
 ## A 24x24 bust. `variant` picks the enemy helmet (0 slit, 1 twin lenses, 2 crest) or the chest
 ## number for player crew. `dead` greys it out and draws a dark slash.
-static func portrait(look: String, is_enemy: bool, variant: int = 0, dead: bool = false) -> Image:
+## SH-CREW: `suit` >= 0 paints the player's shoulders in that ship work-suit colour
+## (IsoCrewPainter.WORK_SUIT_BASE); -1 keeps the white hardsuit (CQB HUD).
+static func portrait(look: String, is_enemy: bool, variant: int = 0, dead: bool = false, suit: int = -1) -> Image:
 	var key: String = "%s|%s|%d|%s" % [look, is_enemy, variant, dead]
+	if suit >= 0 and not is_enemy:
+		key += "|suit%d" % suit
 	if _cache.has(key):
 		return _cache[key]
 	var img: Image = Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
@@ -79,7 +83,7 @@ static func portrait(look: String, is_enemy: bool, variant: int = 0, dead: bool 
 	if is_enemy:
 		_paint_enemy(img, mask, variant, look == "turgan")
 	else:
-		_paint_player(img, mask, look, variant)
+		_paint_player(img, mask, look, variant, suit)
 	_outline(img, mask)
 	if dead:
 		for y2: int in SIZE:
@@ -132,10 +136,14 @@ static func _paint_shoulders(img: Image, mask: Array[bool], base: Color, lo: Col
 				_px(img, mask, x2, y2, pad if y2 > 19 else pad.lightened(0.25))
 
 
-static func _paint_player(img: Image, mask: Array[bool], look: String, number: int) -> void:
+static func _paint_player(img: Image, mask: Array[bool], look: String, number: int, suit: int = -1) -> void:
 	var lk: Dictionary = LOOKS.get(look, LOOKS["human"])
 	var turgan: bool = str(lk["feature"]) == "turgan"
-	_paint_shoulders(img, mask, SUIT_P, SUIT_P_LO, SUIT_P_HI, BAND)
+	if suit >= 0:
+		var sb: Color = IsoCrewPainter.WORK_SUIT_BASE[posmod(suit, IsoCrewPainter.WORK_SUIT_BASE.size())]
+		_paint_shoulders(img, mask, sb, sb.darkened(0.3), sb.lightened(0.25), Color8(236, 240, 244))
+	else:
+		_paint_shoulders(img, mask, SUIT_P, SUIT_P_LO, SUIT_P_HI, BAND)
 	# Collar ring.
 	for y: int in range(16, 21):
 		for x: int in range(4, 20):
