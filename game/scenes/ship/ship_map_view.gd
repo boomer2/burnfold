@@ -1016,7 +1016,8 @@ func _sync_iso_crew(md: Dictionary, key: String, side: String, plan: Dictionary,
 	spr.is_enemy = side == "enemy"
 	if side == "player":
 		# SH-CREW: player crew wear the work suit of their roster slot (tag / card colour).
-		spr.variant = IsoCrewPainter.work_suit_variant(crew_ids_of(side).find(str(md.get("id", ""))))
+		var slot: int = crew_ids_of(side).find(str(md.get("id", "")))
+		spr.variant = IsoCrewPainter.work_suit_variant(slot, CrewPortraitPainter.look_for(md, slot))
 	spr.tw = tile
 	var wk: String = "%d|%d|%s" % [int(spr.is_enemy), tile, spr.variant]
 	if not _warm_done.has(wk):

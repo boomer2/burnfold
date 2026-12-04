@@ -155,6 +155,9 @@ static func _paint_player(img: Image, mask: Array[bool], look: String, number: i
 		for rx: int in 3:
 			if str(rows[ry])[rx] == "1":
 				_px(img, mask, 15 + rx, 19 + ry, COLLAR)
+	if suit >= 0:
+		_paint_bare_head(img, mask, lk, turgan)
+		return
 	# Helmet shell (open): white sphere, raised visor on top, dark padding rim round the face.
 	var hcx: float = 12.0
 	var hcy: float = 10.4
@@ -186,6 +189,33 @@ static func _paint_player(img: Image, mask: Array[bool], look: String, number: i
 				col = lk["skin_lo"]
 			_px(img, mask, x3, y3, col)
 	_paint_face(img, mask, lk, hcx, fcy, frx, fry)
+
+
+## SH-CREW2 (ship work suits): no helmet, the bare head with hair on top, same face features.
+static func _paint_bare_head(img: Image, mask: Array[bool], lk: Dictionary, turgan: bool) -> void:
+	var hcx: float = 12.0
+	var hcy: float = 11.4
+	var hrx: float = 6.4 if not turgan else 7.2
+	var hry: float = 7.4
+	var style: String = str(lk["hair_style"])
+	for y: int in range(2, 20):
+		for x: int in SIZE:
+			if _ell(x, y, hcx, hcy, hrx, hry) > 1.0:
+				continue
+			var c: Color = lk["skin"] if float(x) + 0.5 <= hcx + hrx * 0.45 and float(y) <= hcy + hry * 0.6 else lk["skin_lo"]
+			var top: float = (float(y) + 0.5 - (hcy - hry)) / (2.0 * hry)
+			var hair: bool = false
+			match style:
+				"short":
+					hair = top < 0.26 or (top < 0.5 and absf(float(x) + 0.5 - hcx) > hrx * 0.82)
+				"crop":
+					hair = top < 0.18
+				"side":
+					hair = top < 0.28 or (top < 0.55 and float(x) + 0.5 < hcx - hrx * 0.7)
+			if hair:
+				c = lk["hair"] if (x + y) % 3 != 0 else lk["hair"].darkened(0.2)
+			_px(img, mask, x, y, c)
+	_paint_face(img, mask, lk, hcx, 12.6, 5.3, 6.2)
 
 
 static func _skin_px(img: Image, x: int, y: int, lk: Dictionary) -> bool:

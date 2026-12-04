@@ -153,7 +153,7 @@ func covers(p: Vector2) -> bool:
 
 ## Body rect in the parent's space (for picking).
 func body_rect() -> Rect2:
-	var r: Rect2 = IsoCrewPainter.body_rect(tw)
+	var r: Rect2 = IsoCrewPainter.body_rect_v(tw, variant)
 	if anim == "dead":
 		# ISO-3b: a fallen body lies flat, so it only covers a low, wide strip.
 		r = Rect2(-float(tw) * 0.5, -float(tw) * 0.4, float(tw), float(tw) * 0.4 + 2.0)
@@ -166,7 +166,7 @@ func body_rect() -> Rect2:
 
 ## Top-left of the number plate in local space (feet at the origin).
 func tag_pos() -> Vector2:
-	var lift: float = float(IsoCrewPainter.body_h(tw)) if anim != "dead" else float(tw) * 0.4
+	var lift: float = float(IsoCrewPainter.body_h_v(tw, variant)) if anim != "dead" else float(tw) * 0.4
 	if anim == "kneel" or anim == "bound":
 		lift = floorf(lift * 0.84)
 	return Vector2(-3.0, -lift - 11.0)
@@ -190,7 +190,7 @@ func ring_points() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if not tag_selected or anim == "dead":
 		return out
-	var rx: float = maxf(5.0, floorf(float(tw) * 0.34))
+	var rx: float = maxf(5.0, floorf(float(tw) * (0.26 if IsoCrewPainter.is_work_suit(variant) else 0.34)))
 	var ry: float = maxf(3.0, floorf(rx * 0.5))
 	var seen: Dictionary = {}
 	for i: int in 96:

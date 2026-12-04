@@ -49,14 +49,49 @@ const PAL_TURGAN: Dictionary = {
 ## the crew's number tag and HUD card (IsoHudStyle.TAG_COLORS: gold, sky, lime, violet). Coloured
 ## coverall, light grey helmet, dark harness, a white hi-vis band on each upper arm. Variant
 ## "suit_N" (player only); CQB never asks for it, so its looks are unchanged.
-const WORK_SUIT_BASE: Array[Color] = [Color8(222, 168, 44), Color8(70, 142, 230), Color8(76, 178, 70), Color8(190, 92, 196)]
+const WORK_SUIT_BASE: Array[Color] = [Color8(228, 140, 36), Color8(70, 142, 230), Color8(76, 178, 70), Color8(190, 92, 196)]
 const WORK_HELMET: Color = Color8(208, 214, 222)
 const VARIANTS: Array[String] = ["", "turgan", "suit_0", "suit_1", "suit_2", "suit_3"]
 
 
-## Work-suit variant name for roster slot `i` (wraps round the four colours).
-static func work_suit_variant(i: int) -> String:
-	return "suit_%d" % posmod(i, WORK_SUIT_BASE.size())
+## SH-CREW2: work-suit crew are slim, bare-headed figures (no helmet, pack or carbine): thin
+## dark trousers, a coloured work shirt with sleeves, bare hands, a visible head with the crew
+## member's own skin and hair (the HUD portrait looks). About 70% of the hardsuit height.
+const SLIM_TOP: float = 22.0
+## Skin / hair / trousers per portrait look (CrewPortraitPainter.LOOKS keys).
+const SLIM_LOOKS: Dictionary = {
+	"captain": {"skin": Color8(196, 150, 118), "hair": Color8(168, 170, 172), "style": "crop"},
+	"deckhand": {"skin": Color8(236, 196, 166), "hair": Color8(170, 74, 40), "style": "side"},
+	"turgan": {"skin": Color8(124, 146, 112), "hair": Color8(88, 108, 80), "style": "none"},
+	"human": {"skin": Color8(150, 104, 76), "hair": Color8(36, 30, 28), "style": "short"},
+}
+
+
+## Work-suit variant name for roster slot `i` (wraps round the four colours), optionally with
+## the crew member's look ("suit_0_captain").
+static func work_suit_variant(i: int, look: String = "") -> String:
+	var v: String = "suit_%d" % posmod(i, WORK_SUIT_BASE.size())
+	return v if look.is_empty() else "%s_%s" % [v, look]
+
+
+static func work_suit_look(variant: String) -> String:
+	var bits: PackedStringArray = variant.split("_")
+	return bits[2] if bits.size() > 2 and SLIM_LOOKS.has(bits[2]) else "human"
+
+
+## Height in screen px of a crew look (slim work-suit figures are shorter than hardsuits).
+static func body_h_v(tw: int, variant: String) -> int:
+	if is_work_suit(variant):
+		return int(round(SLIM_TOP * cos(ELEV) * float(tw) / 28.0)) + 1
+	return body_h(tw)
+
+
+static func body_rect_v(tw: int, variant: String) -> Rect2:
+	if not is_work_suit(variant):
+		return body_rect(tw)
+	var w: float = float(tw) * 0.4
+	var h: float = float(body_h_v(tw, variant))
+	return Rect2(-w * 0.5, -h, w, h + 2.0)
 
 
 static func is_work_suit(variant: String) -> bool:
@@ -65,7 +100,7 @@ static func is_work_suit(variant: String) -> bool:
 
 ## Palette for a work-suit variant: PAL_PLAYER with the suit parts recoloured.
 static func work_suit_palette(variant: String) -> Dictionary:
-	var i: int = clampi(int(variant.substr(5)), 0, WORK_SUIT_BASE.size() - 1)
+	var i: int = clampi(int(variant.split("_")[1]), 0, WORK_SUIT_BASE.size() - 1)
 	var base: Color = WORK_SUIT_BASE[i]
 	var pal: Dictionary = PAL_PLAYER.duplicate()
 	pal["suit"] = base
@@ -77,6 +112,11 @@ static func work_suit_palette(variant: String) -> Dictionary:
 	pal["band"] = Color8(236, 240, 244)
 	pal["stencil"] = base.lightened(0.35)
 	pal["helmet"] = WORK_HELMET
+	var lk: Dictionary = SLIM_LOOKS[work_suit_look(variant)]
+	pal["skin"] = lk["skin"]
+	pal["hair"] = lk["hair"]
+	pal["trousers"] = Color8(46, 52, 66)
+	pal["boot"] = Color8(26, 28, 34)
 	return pal
 ## Colour keys drawn without toon shading (they glow).
 const EMISSIVE: Array[String] = ["glint", "lamp", "tool"]
@@ -277,6 +317,63 @@ static func _parts(anim: String, f: int, is_enemy: bool, variant: String = "") -
 	return p
 
 
+## SH-CREW2: slim bare-headed figure. Same body frame and units as _parts; walk swings the thin
+## legs and arms, work holds a cutter forward (bright flickering tip), dead lies flat.
+static func _slim_parts(anim: String, f: int, style: String) -> Array:
+	var p: Array = []
+	var swing: float = 0.0
+	var bob: float = 0.0
+	if anim == "walk":
+		swing = [1.0, 0.0, -1.0, 0.0][f]
+		bob = 0.5 if f % 2 == 1 else 0.0
+	elif anim == "idle":
+		bob = 0.4 if f == 1 else 0.0
+	var up: Vector3 = Vector3(0, 0, -bob)
+	# Thin legs in dark trousers, small shoes.
+	for s: int in [-1, 1]:
+		var st: float = swing * float(s) * 2.0
+		var lift: float = 0.9 if (anim == "walk" and ((f == 1 and s < 0) or (f == 3 and s > 0))) else 0.0
+		p.append(["e", Vector3(st + 0.6, 1.5 * s, 0.9 + lift), Vector3(1.8, 1.2, 0.9), 0.0, "boot", 1 + (s + 1) / 2])
+		p.append(["c", Vector3(st * 0.8, 1.5 * s, 1.6 + lift), Vector3(st * 0.2, 1.5 * s, 8.4) + up, 1.25, "trousers", 1 + (s + 1) / 2])
+	# Work shirt torso (narrow), a darker belt, the hi-vis band across the chest.
+	p.append(["e", Vector3(0, 0, 8.6) + up, Vector3(1.8, 2.5, 1.2), 0.0, "trousers", 3])
+	p.append(["e", Vector3(0, 0, 11.6) + up, Vector3(1.9, 2.8, 3.2), 0.0, "suit", 3])
+	p.append(["e", Vector3(1.2, 0, 12.6) + up, Vector3(0.8, 2.6, 0.45), 0.0, "band", 3])
+	# Arms: coloured sleeve, darker forearm, bare hand.
+	for s2: int in [-1, 1]:
+		var sh: Vector3 = Vector3(0, 3.2 * s2, 13.8) + up
+		var hand: Vector3
+		if anim == "work":
+			var reach: float = 0.8 if f == 1 else 0.0
+			hand = Vector3(4.2 + reach, 1.4 * s2, 11.0 - reach * 0.5) + up
+		elif anim == "walk":
+			hand = Vector3(-swing * float(s2) * 2.0 + 0.3, 3.6 * s2, 8.6) + up
+		else:
+			hand = Vector3(0.4, 3.5 * s2, 8.4) + up
+		var elbow: Vector3 = sh.lerp(hand, 0.5) + Vector3(-0.4, 0.4 * s2, -0.2)
+		p.append(["c", sh, elbow, 1.0, "suit", 5 + (s2 + 1) / 2])
+		p.append(["c", elbow, hand, 0.9, "limb", 5 + (s2 + 1) / 2])
+		p.append(["e", hand, Vector3(0.9, 0.9, 0.9), 0.0, "skin", 5 + (s2 + 1) / 2])
+	if anim == "work":
+		p.append(["c", Vector3(4.0, 0, 11.4) + up, Vector3(7.0, 0, 11.0) + up, 0.9, "gun", 8])
+		p.append(["e", Vector3(7.6, 0, 10.9) + up, Vector3(0.8 + 0.4 * float(f), 0.8, 0.8), 0.0, "tool", 8])
+	# Neck, head (skin) and hair; the hair covers the back and top so the face shows the facing.
+	p.append(["c", Vector3(0, 0, 14.6) + up, Vector3(0, 0, 16.0) + up, 0.9, "skin", 9])
+	p.append(["e", Vector3(0.2, 0, 18.4) + up, Vector3(2.5, 2.3, 2.7), 0.0, "skin", 9])
+	match style:
+		"crop":
+			p.append(["e", Vector3(-0.5, 0, 19.6) + up, Vector3(2.4, 2.45, 1.9), 0.0, "hair", 10])
+		"side":
+			p.append(["e", Vector3(-0.4, 0, 19.7) + up, Vector3(2.65, 2.55, 2.1), 0.0, "hair", 10])
+			p.append(["e", Vector3(1.6, 1.3, 20.0) + up, Vector3(1.2, 1.3, 0.9), 0.0, "hair", 10])
+		"short":
+			p.append(["e", Vector3(-0.6, 0, 19.4) + up, Vector3(2.55, 2.5, 2.3), 0.0, "hair", 10])
+		_:
+			# Turgan: bare scalp with a low brow ridge.
+			p.append(["e", Vector3(1.9, 0, 19.2) + up, Vector3(0.7, 2.2, 0.6), 0.0, "hair", 10])
+	return p
+
+
 ## ISO-8: Turgan boarders (option A) get their own silhouette on the shared rig: a broad,
 ## hunched torso with a back hump, huge hazard pads, thick limbs, a low small helmet sunk
 ## between the shoulders with a slit visor and jaw guards (tusks), and a stubby shotgun.
@@ -365,6 +462,8 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, varia
 	var parts: Array = _parts("idle" if dead else anim, 0 if dead else f, is_enemy, variant)
 	if dead:
 		parts = _parts("dead", 0, is_enemy, variant)
+	if work:
+		parts = _slim_parts("dead" if dead else anim, 0 if dead else f, str(SLIM_LOOKS[work_suit_look(variant)]["style"]))
 	# Camera basis in world space (x, y plan, z up): right R, screen-down Y, toward-camera V.
 	var R: Vector3 = Vector3(1, -1, 0).normalized()
 	var Y: Vector3 = Vector3(sin(ELEV) / sqrt(2.0), sin(ELEV) / sqrt(2.0), -cos(ELEV))
@@ -378,8 +477,12 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, varia
 	var to_body: Basis = to_world.inverse()
 	var dir_b: Vector3 = to_body * (-V)
 	var lift: Vector3 = Vector3(6.0, 0, -15.0) if dead else Vector3.ZERO  # dead: lie on the back, centred on the cell
+	if dead and work:
+		lift = Vector3(4.5, 0, -10.5)
 	# Shadow under the feet.
 	var rx: float = float(tw) * (0.42 if dead else 0.26)
+	if work:
+		rx = float(tw) * (0.34 if dead else 0.19)
 	var ry: float = rx * 0.5
 	for y: int in range(int(an.y - ry) - 1, int(an.y + ry) + 2):
 		for x: int in range(int(an.x - rx) - 1, int(an.x + rx) + 2):
