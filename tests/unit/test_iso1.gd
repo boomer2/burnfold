@@ -62,10 +62,12 @@ func test_board_paints_slab_floor_walls_and_machines() -> void:
 	var img: Image = IsoShipPainter.paint(plan, tw, o, Vector2i(312, 220), false)
 	assert_eq(img.get_size(), Vector2i(312, 220))
 	assert_eq(img.get_pixel(0, 0).a, 0.0, "space stays transparent")
-	# Life room cell (8, 3): its centre pixel is light deck paint.
+	# Life room cell (8, 3): Art-SH-2 dark plate floor tinted by its system (teal for life support).
 	var c: Vector2 = Vector2(o) + Iso.cell_center(Vector2i(8, 3), tw)
 	var floor_px: Color = img.get_pixelv(Vector2i(c))
-	assert_gt(floor_px.get_luminance(), 0.6, "light room floor")
+	assert_eq(floor_px.a, 1.0)
+	assert_lt(floor_px.get_luminance(), 0.45, "dark SH room floor")
+	assert_gt(floor_px.g, floor_px.r, "life-support floor leans teal")
 	# Machine in the life room's back corner (7, 2): zone colour (support green) on top.
 	# (ISO-2: the zone colour now rides on the machine's badge frame and working top.)
 	var top: Vector2i = Vector2i(Vector2(o) + Iso.cell_center(Vector2i(7, 2), tw))
