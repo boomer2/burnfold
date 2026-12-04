@@ -681,9 +681,9 @@ func _preview_poses() -> void:
 	_reveal()
 	refresh()
 	var gun: CqbUnit = battle.unit("gun")
-	if gun != null and _map.has_method("iso_board") and _map.iso_board() != null:
-		_map.iso_board().play_action("gun", {"kind": CqbAction.RELOAD}, {"ok": true}, [] as Array[Vector2i])
-		_map.iso_board().set_reload_hold("gun")
+	if gun != null and _map.has_method("board") and _map.board() != null:
+		_map.board().play_action("gun", {"kind": CqbAction.RELOAD}, {"ok": true}, [] as Array[Vector2i])
+		_map.board().set_reload_hold("gun")
 
 
 ## ISO-6 previews: a frozen shot from the captain at the first hostile (hit or miss).
@@ -694,9 +694,9 @@ func _preview_fx(hit: bool) -> void:
 		if u.side == CqbUnit.Side.ENEMY and not u.dead:
 			foe = u
 			break
-	if cap == null or foe == null or not _map.has_method("iso_board") or _map.iso_board() == null:
+	if cap == null or foe == null or not _map.has_method("board") or _map.board() == null:
 		return
-	_map.iso_board().preview_shot_fx(cap.cell, foe.cell, hit)
+	_map.board().preview_shot_fx(cap.cell, foe.cell, hit)
 
 
 func _apply_cursor_arg(v: String) -> void:
@@ -812,7 +812,23 @@ func dev_state() -> Dictionary:
 		"cursor": [cursor.x, cursor.y], "mode": mode, "paused": paused, "over": battle.over, "result": battle.result,
 		"menu": menu, "units": units, "hud": hud, "log": log_lines.duplicate(), "log_kinds": log_kinds.duplicate(),
 		"state": battle.state_dict(),
+		# Art-QM-1: which board draws, and where cell (0, 0)'s corner sits in viewport px.
+		"board": _board_kind(),
+		"board_origin": _board_origin(),
 	}
+
+
+func _board_kind() -> String:
+	if _map == null or not _map.has_method("has_board") or not _map.has_board():
+		return "placeholder"
+	return "iso" if _map.is_iso() else "top"
+
+
+func _board_origin() -> Array:
+	if _map == null or not _map.has_method("board") or _map.board() == null:
+		return [0, 0]
+	var o: Vector2 = _map.position + (_map.board() as Node2D).position
+	return [o.x, o.y]
 
 
 ## "" = ok, else an error. select_unit <id> | cursor <x> <y> | click_cell <x> <y> | demo
@@ -973,7 +989,7 @@ func _apply_hud_mode() -> void:
 
 
 func uses_iso_hud() -> bool:
-	return _map != null and _map.is_iso()
+	return _map != null and _map.has_board()
 
 
 func iso_hud() -> CqbIsoHud:
@@ -1028,7 +1044,7 @@ func _place_tooltip() -> void:
 		return
 	var cell_center: Vector2 = _map.cell_to_view(cursor)
 	var pos: Vector2 = cell_center + Vector2(18, -36)
-	if _map.is_iso():
+	if _map.has_board():
 		pos = cell_center + Vector2(26, -44)  # ISO-5: clear of the target's body and line of fire
 	pos.x = clampf(pos.x, 8.0, 640.0 - _tooltip.size.x - 140.0)
 	pos.y = clampf(pos.y, 24.0, 360.0 - CqbUnitPanel.H - 8.0 - _tooltip.size.y)

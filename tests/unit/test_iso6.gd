@@ -10,6 +10,8 @@ var reg: DataRegistry
 
 
 func before_all() -> void:
+	# Art-QM-1: the top-down board is the default; these tests cover the old iso board.
+	CqbMapView.force_iso = true
 	reg = DataRegistry.new()
 	assert_true(reg.load_dir("res://data"), str(reg.errors))
 
@@ -355,3 +357,7 @@ func test_log_lines_carry_kinds() -> void:
 	s.handle_action("cqb_end_turn")
 	assert_eq(s.log_kinds.size(), s.log_lines.size())
 	assert_true(s.log_kinds.has("turn"))
+
+
+func after_all() -> void:
+	CqbMapView.force_iso = false

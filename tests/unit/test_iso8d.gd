@@ -5,6 +5,8 @@ var reg: DataRegistry
 
 
 func before_all() -> void:
+	# Art-QM-1: the top-down board is the default; these tests cover the old iso board.
+	CqbMapView.force_iso = true
 	reg = DataRegistry.new()
 	assert_true(reg.load_dir("res://data"), str(reg.errors))
 
@@ -379,3 +381,7 @@ func test_ship_shake_is_visual_only_and_cqb_kills_punch() -> void:
 	var rest: Vector2 = board.snap_camera(Vector2(640, 360))
 	var shaken: Vector2 = board.update_camera(Vector2(640, 360), 0.0)
 	assert_eq(shaken, (rest + Vector2(board.feel.offset())).round())
+
+
+func after_all() -> void:
+	CqbMapView.force_iso = false

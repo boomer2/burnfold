@@ -20,8 +20,8 @@ func test_cqb_screen_keeps_the_a04_hud_nodes_and_text_hud() -> void:
 			{"contract": "dead_or_alive", "enemies": [{"enemy": "syndicate_thug", "cell": [5, 2]}]})
 	var map: Control = screen.get_node("%MapView")
 	assert_false(map.use_placeholder)
-	assert_true(map.is_iso())
-	assert_not_null(map.iso_board())
+	assert_true(map.has_board())
+	assert_not_null(map.board())
 	# A-04 HUD nodes stay in the tree for `--placeholder`; the hidden text HUD is still updated.
 	assert_not_null(screen.get_node_or_null("A04Hud"))
 	assert_string_contains(screen.get_node("%TurnLabel").text, "1")
