@@ -151,5 +151,5 @@ func test_clicking_a_crew_body_selects_its_room() -> void:
 		if not str(k).begins_with("player"):
 			continue
 		var spr: IsoCrewSprite = map._crew_nodes[k] as IsoCrewSprite
-		var head: Vector2 = spr.position + Vector2(0.0, -float(IsoCrewPainter.body_h(spr.tw)) + 3.0)
+		var head: Vector2 = spr.position + Vector2(0.0, -float(IsoCrewPainter.body_h_v(spr.tw, spr.variant)) + 3.0)
 		assert_eq(str(map.room_at(head).get("room", "")), str(spr.get_meta("room")))

@@ -129,7 +129,7 @@ func test_board_number_tags_follow_the_roster() -> void:
 		assert_eq(spr.tag, i + 1)
 		assert_eq(spr.tag_selected, i == 1)
 		# The plate sits above the helmet.
-		assert_lt(spr.tag_pos().y + 9.0, -float(IsoCrewPainter.body_h(spr.tw)) + 1.0)
+		assert_lt(spr.tag_pos().y + 9.0, -float(IsoCrewPainter.body_h_v(spr.tw, spr.variant)) + 1.0)
 	for k: Variant in map._crew_nodes.keys():
 		if str(k).begins_with("enemy"):
 			assert_eq((map._crew_nodes[k] as IsoCrewSprite).tag, 0, "no tags on enemies")

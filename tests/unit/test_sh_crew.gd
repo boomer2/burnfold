@@ -32,20 +32,66 @@ func test_suit_colours_follow_the_tag_colours_and_differ() -> void:
 			assert_gt(minf(dj, 1.0 - dj), 0.08, "suits %d and %d differ" % [i, j])
 
 
-func test_work_suit_frames_differ_from_the_white_suit_but_keep_its_shape() -> void:
+func _bbox(img: Image) -> Rect2i:
+	var r: Rect2i = Rect2i()
+	var first: bool = true
+	for y: int in img.get_height():
+		for x: int in img.get_width():
+			if img.get_pixel(x, y).a > 0.5:
+				var px: Rect2i = Rect2i(x, y, 1, 1)
+				r = px if first else r.merge(px)
+				first = false
+	return r
+
+
+func test_work_suit_crew_are_slim_bare_headed_figures() -> void:
 	var white: Image = IsoCrewPainter.frame(false, 32, 1, "idle", 0)["image"]
-	var gold: Image = IsoCrewPainter.frame(false, 32, 1, "idle", 0, "suit_0")["image"]
-	var blue: Image = IsoCrewPainter.frame(false, 32, 1, "idle", 0, "suit_1")["image"]
-	assert_ne(white.get_data(), gold.get_data())
+	var gold: Image = IsoCrewPainter.frame(false, 32, 1, "idle", 0, "suit_0_captain")["image"]
+	var blue: Image = IsoCrewPainter.frame(false, 32, 1, "idle", 0, "suit_1_deckhand")["image"]
 	assert_ne(gold.get_data(), blue.get_data())
-	assert_eq(white.get_size(), gold.get_size())
-	var same_alpha: bool = true
-	for y: int in white.get_height():
-		for x: int in white.get_width():
-			if (white.get_pixel(x, y).a > 0.5) != (gold.get_pixel(x, y).a > 0.5):
-				same_alpha = false
-	assert_true(same_alpha, "same silhouette, only colours change")
+	var wb: Rect2i = _bbox(white)
+	var gb: Rect2i = _bbox(gold)
+	assert_lte(float(gb.size.y), float(wb.size.y) * 0.8, "noticeably shorter (%s vs %s)" % [gb, wb])
+	assert_lte(float(gb.size.x), float(wb.size.x) * 0.8, "noticeably thinner (%s vs %s)" % [gb, wb])
+	assert_gte(gb.size.y, 18, "still readable at 32px tiles")
+	# The head shows skin and the look's hair (no helmet colour anywhere).
+	var pal: Dictionary = IsoCrewPainter.work_suit_palette("suit_0_captain")
+	var skin: int = 0
+	var helmet: int = 0
+	for y: int in gold.get_height():
+		for x: int in gold.get_width():
+			var c: Color = gold.get_pixel(x, y)
+			if c.a < 0.5:
+				continue
+			for t: Color in [pal["skin"], (pal["skin"] as Color).lightened(0.16), (pal["skin"] as Color).darkened(0.2)]:
+				if c.is_equal_approx(t):
+					skin += 1
+			if c.is_equal_approx(IsoCrewPainter.WORK_HELMET):
+				helmet += 1
+	assert_gt(skin, 6, "visible face / hands")
+	assert_eq(helmet, 0, "bare-headed")
 	assert_eq(IsoCrewPainter.work_suit_variant(5), "suit_1")
+	assert_eq(IsoCrewPainter.work_suit_variant(0, "captain"), "suit_0_captain")
+	assert_eq(IsoCrewPainter.work_suit_look("suit_2_turgan"), "turgan")
+	assert_eq(IsoCrewPainter.work_suit_look("suit_2"), "human")
+	# Every ship pose renders (walk, work, dead) and the tag / pick box follow the shorter body.
+	for anim: String in ["walk", "work", "dead"]:
+		assert_gt(_bbox(IsoCrewPainter.frame(false, 32, 3, anim, 1, "suit_2_turgan")["image"]).size.x, 6, anim)
+	assert_lt(IsoCrewPainter.body_h_v(32, "suit_0_captain"), IsoCrewPainter.body_h(32))
+	assert_eq(IsoCrewPainter.body_h_v(32, ""), IsoCrewPainter.body_h(32))
+
+
+func test_captain_gold_stands_off_the_yellow_cursor() -> void:
+	var gold: Color = IsoCrewPainter.WORK_SUIT_BASE[0]
+	var cursor: Color = ShipMapView.ISO_PLAYER_CURSOR
+	assert_gt(absf(gold.h - cursor.h), 0.03, "gold shifted toward orange")
+	var img: Image = IsoCrewPainter.frame(false, 32, 1, "idle", 0, "suit_0_captain")["image"]
+	var ink: int = 0
+	for y: int in img.get_height():
+		for x: int in img.get_width():
+			if img.get_pixel(x, y).is_equal_approx(IsoCrewPainter.INK):
+				ink += 1
+	assert_gt(ink, 20, "dark outline round the figure")
 
 
 func test_ship_board_dresses_player_crew_by_roster_slot() -> void:
