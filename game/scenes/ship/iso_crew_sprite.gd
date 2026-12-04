@@ -39,11 +39,18 @@ var tag_z: int = 0:
 			_tag_layer.name = "Tag"
 			_tag_layer.spr = self
 			add_child(_tag_layer)
+			# SH-CREW: the ship board also gets a selection ring under the feet.
+			_ring_layer = _RingLayer.new()
+			_ring_layer.name = "Ring"
+			_ring_layer.spr = self
+			_ring_layer.show_behind_parent = true
+			add_child(_ring_layer)
 		if _tag_layer != null:
 			_tag_layer.visible = v > 0
 			_tag_layer.z_index = v
 		_redraw_tag()
 var _tag_layer: _TagLayer = null
+var _ring_layer: _RingLayer = null
 var _from: Vector2 = Vector2.ZERO
 var _t: float = 1.0
 var _clock: float = 0.0
@@ -174,6 +181,25 @@ func _redraw_tag() -> void:
 	queue_redraw()
 	if _tag_layer != null:
 		_tag_layer.queue_redraw()
+	if _ring_layer != null:
+		_ring_layer.queue_redraw()
+
+
+## Pixel points of the selection ring (2:1 ellipse round the feet), in local space.
+func ring_points() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not tag_selected or anim == "dead":
+		return out
+	var rx: float = maxf(5.0, floorf(float(tw) * 0.34))
+	var ry: float = maxf(3.0, floorf(rx * 0.5))
+	var seen: Dictionary = {}
+	for i: int in 96:
+		var a: float = TAU * float(i) / 96.0
+		var p: Vector2i = Vector2i(roundi(cos(a) * rx), roundi(sin(a) * ry))
+		if not seen.has(p):
+			seen[p] = true
+			out.append(p)
+	return out
 
 
 ## The roster plate (and the selected chevron) drawn on `ci`, in this sprite's local space.
@@ -189,6 +215,19 @@ func draw_tag_on(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(at + Vector2(1, -3), Vector2(5, 1)), c)
 		ci.draw_rect(Rect2(at + Vector2(2, -2), Vector2(3, 1)), c)
 		ci.draw_rect(Rect2(at + Vector2(3, -1), Vector2(1, 1)), c)
+
+
+class _RingLayer:
+	extends Node2D
+	var spr: IsoCrewSprite
+
+	func _draw() -> void:
+		if spr == null:
+			return
+		for p: Vector2i in spr.ring_points():
+			draw_rect(Rect2(Vector2(p) + Vector2(0, 1), Vector2(1, 1)), CqbHudStyle.INK)
+		for p2: Vector2i in spr.ring_points():
+			draw_rect(Rect2(Vector2(p2), Vector2(1, 1)), CqbHudStyle.CYAN)
 
 
 class _TagLayer:

@@ -45,7 +45,39 @@ const PAL_TURGAN: Dictionary = {
 	"stencil": Color8(30, 30, 26), "gun": Color8(44, 42, 40), "tool": Color8(255, 200, 70),
 	"pad": Color8(214, 168, 40), "lamp": Color8(255, 200, 80),
 }
-const VARIANTS: Array[String] = ["", "turgan"]
+## SH-CREW: ship-screen work suits for the player crew, one per roster slot, in the same hue as
+## the crew's number tag and HUD card (IsoHudStyle.TAG_COLORS: gold, sky, lime, violet). Coloured
+## coverall, light grey helmet, dark harness, a white hi-vis band on each upper arm. Variant
+## "suit_N" (player only); CQB never asks for it, so its looks are unchanged.
+const WORK_SUIT_BASE: Array[Color] = [Color8(222, 168, 44), Color8(70, 142, 230), Color8(76, 178, 70), Color8(190, 92, 196)]
+const WORK_HELMET: Color = Color8(208, 214, 222)
+const VARIANTS: Array[String] = ["", "turgan", "suit_0", "suit_1", "suit_2", "suit_3"]
+
+
+## Work-suit variant name for roster slot `i` (wraps round the four colours).
+static func work_suit_variant(i: int) -> String:
+	return "suit_%d" % posmod(i, WORK_SUIT_BASE.size())
+
+
+static func is_work_suit(variant: String) -> bool:
+	return variant.begins_with("suit_")
+
+
+## Palette for a work-suit variant: PAL_PLAYER with the suit parts recoloured.
+static func work_suit_palette(variant: String) -> Dictionary:
+	var i: int = clampi(int(variant.substr(5)), 0, WORK_SUIT_BASE.size() - 1)
+	var base: Color = WORK_SUIT_BASE[i]
+	var pal: Dictionary = PAL_PLAYER.duplicate()
+	pal["suit"] = base
+	pal["limb"] = base.darkened(0.22)
+	pal["pad"] = base.lightened(0.12)
+	pal["joint"] = Color8(44, 48, 58)
+	pal["pack"] = Color8(66, 72, 84)
+	pal["plate"] = Color8(40, 44, 54)
+	pal["band"] = Color8(236, 240, 244)
+	pal["stencil"] = base.lightened(0.35)
+	pal["helmet"] = WORK_HELMET
+	return pal
 ## Colour keys drawn without toon shading (they glow).
 const EMISSIVE: Array[String] = ["glint", "lamp", "tool"]
 
@@ -325,6 +357,9 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, varia
 	var pal: Dictionary = PAL_ENEMY if is_enemy else PAL_PLAYER
 	if is_enemy and variant == "turgan":
 		pal = PAL_TURGAN
+	var work: bool = not is_enemy and is_work_suit(variant)
+	if work:
+		pal = work_suit_palette(variant)
 	var k: float = float(tw) / 28.0
 	var dead: bool = anim == "dead"
 	var parts: Array = _parts("idle" if dead else anim, 0 if dead else f, is_enemy, variant)
@@ -373,6 +408,8 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, varia
 			if best < 0:
 				continue
 			var key: String = str(parts[best][4])
+			if work and key == "suit" and int(parts[best][5]) == 9:
+				key = "helmet"  # work suits: light helmet over the coloured coverall
 			var base: Color = pal[key]
 			var col: Color = base
 			if not EMISSIVE.has(key) and not (is_enemy and key == "visor"):
