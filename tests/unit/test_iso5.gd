@@ -10,6 +10,8 @@ var screen: Control
 
 
 func before_all() -> void:
+	# Art-QM-1: the top-down board is the default; these tests cover the old iso board.
+	CqbMapView.force_iso = true
 	reg = DataRegistry.new()
 	assert_true(reg.load_dir("res://data"), str(reg.errors))
 
@@ -99,6 +101,7 @@ func test_door_and_cover_pieces() -> void:
 	assert_lt(int(IsoCqbPainter.heights(tw)["cover"]), IsoCrewPainter.body_h(tw) / 2 + 2, "low cover stays below the chest")
 
 
+## Art-QM-1: with `force_iso` (dev flag `--cqb-iso`) the old iso board still builds.
 func test_cqb_screen_defaults_to_the_iso_board() -> void:
 	var s: Control = _screen()
 	var map: Control = _map(s)
@@ -348,3 +351,7 @@ func test_placeholder_path_stays() -> void:
 	add_child_autofree(ph)
 	assert_false(ph.is_iso(), "--placeholder wins over iso")
 	assert_eq(ph.plan_step(Vector2i(3, 3), Vector2i(1, 0)), Vector2i(1, 0))
+
+
+func after_all() -> void:
+	CqbMapView.force_iso = false

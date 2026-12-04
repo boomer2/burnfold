@@ -8,6 +8,8 @@ var reg: DataRegistry
 
 
 func before_all() -> void:
+	# Art-QM-1: the top-down board is the default; these tests cover the old iso board.
+	CqbMapView.force_iso = true
 	reg = DataRegistry.new()
 	assert_true(reg.load_dir("res://data"), str(reg.errors))
 
@@ -126,3 +128,7 @@ func test_camera_holds_still_inside_the_dead_zone() -> void:
 	var free: Rect2 = CqbIsoBoard.free_rect(view)
 	var f: Vector2 = board.focus_point() + t
 	assert_true(free.grow(1.0).has_point(f), "focus stays on screen")
+
+
+func after_all() -> void:
+	CqbMapView.force_iso = false

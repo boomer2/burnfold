@@ -32,8 +32,11 @@ func test_map_views_have_no_topdown_switch() -> void:
 	cqb.start_battle(reg, "m1_three_rooms", 5, [{"id": "cap", "species": "human", "weapon": "pistol", "captain": true}], {})
 	var map: Control = cqb.get_node("%MapView")
 	assert_false("iso" in map, "CqbMapView.iso removed")
-	assert_true(map.is_iso())
+	assert_true(map.has_board())
+	assert_true(map.is_top(), "Art-QM-1: top-down board by default")
+	assert_false(map.is_iso())
 	map.use_placeholder = true
+	assert_false(map.has_board())
 	assert_false(map.is_iso())
 	assert_eq(map.cell_to_view(Vector2i(2, 3)), Vector2(40, 56), "placeholder cell centres are 16px cells")
 

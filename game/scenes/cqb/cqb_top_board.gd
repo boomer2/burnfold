@@ -1,0 +1,738 @@
+class_name CqbTopBoard
+extends Node2D
+## Art-QM-1: the default CQB board, seen from above. 16px tiles; walls are a top face plus a
+## short south face (QmTilePainter); units are 3/4 slice-stacked figures (QmCrewPainter,
+## Art-QM-6) y-sorted on the deck. Same public surface as CqbIsoBoard (sync, play_action,
+## cell_at, camera, move range, line of fire, shot fx) so the screen and the iso HUD drive either.
+## Visual only: reads the battle, never changes it.
+
+const T: int = QmTilePainter.T
+const DIM: Color = CqbIsoBoard.DIM
+const RANGE_FILL: Color = CqbIsoBoard.RANGE_FILL
+const RANGE_EDGE: Color = CqbIsoBoard.RANGE_EDGE
+const FOG_SEEN: Color = CqbIsoBoard.FOG_SEEN
+const VOID: Color = Color8(6, 7, 10)
+const SHIELD_FULL: Color = CqbIsoBoard.SHIELD_FULL
+const SHOT_FX_SEC: float = CqbIsoBoard.SHOT_FX_SEC
+const RELOAD_SEC: float = CqbIsoBoard.RELOAD_SEC
+const CAM_RATE: float = CqbIsoBoard.CAM_RATE
+const CAM_COMFORT: float = CqbIsoBoard.CAM_COMFORT
+## Shot effects are drawn at this tile width (IsoFxPainter scales by it).
+const FX_TW: int = 24
+## Chest height over the feet (px).
+const CHEST: float = 7.0
+
+var tw: int = T
+var hull: String = IsoCqbPainter.HULL_FOE
+var battle: CqbBattle
+var seen: Dictionary = {}
+var visible_now: Dictionary = {}
+var cursor: Vector2i = Vector2i.ZERO
+var path: Array[Vector2i] = []
+var selected_id: String = ""
+var font: Font
+var ext: Rect2 = Rect2()
+var sfx: ShotSfx
+var feel: BoardFeel = BoardFeel.new()
+
+var _deck: Sprite2D
+var _deck_img: Image
+var _ground: _Layer
+var _sorted: Node2D
+var _top: _Layer
+var _door_open: Dictionary = {}  # Vector2i -> bool shown
+var _units: Dictionary = {}      # unit id -> QmCrewSprite
+var _queues: Dictionary = {}     # unit id -> Array[Vector2] waypoints still to walk
+var _work_left: Dictionary = {}  # unit id -> seconds of the reload pose
+var _effects: Array[Dictionary] = []
+var _range: Dictionary = {}
+var _range_key: String = ""
+var _built: bool = false
+var _cam_pos: Vector2 = Vector2.ZERO
+var _cam_ready: bool = false
+
+
+class _Layer:
+	extends Node2D
+	var painter: Callable
+
+	func _draw() -> void:
+		if painter.is_valid():
+			painter.call(self)
+
+
+func _init() -> void:
+	name = "TopBoard"
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_deck = Sprite2D.new()
+	_deck.name = "Deck"
+	_deck.centered = false
+	add_child(_deck)
+	_ground = _Layer.new()
+	_ground.name = "Ground"
+	_ground.painter = _draw_ground
+	add_child(_ground)
+	_sorted = Node2D.new()
+	_sorted.name = "Sorted"
+	_sorted.y_sort_enabled = true
+	add_child(_sorted)
+	_top = _Layer.new()
+	_top.name = "Top"
+	_top.painter = _draw_top
+	add_child(_top)
+
+
+func is_built() -> bool:
+	return _built
+
+
+func build(b: CqbBattle) -> void:
+	battle = b
+	_door_open.clear()
+	for id: Variant in _units.keys():
+		(_units[id] as Node).free()
+	_units.clear()
+	_queues.clear()
+	_range_key = ""
+	if battle == null:
+		_built = false
+		return
+	var g: CqbGrid = battle.grid
+	_deck_img = QmTilePainter.deck_image(g)
+	_deck.texture = ImageTexture.create_from_image(_deck_img)
+	ext = Rect2(Vector2.ZERO, Vector2(QmTilePainter.board_size(g)))
+	for c: Vector2i in g.door_cells():
+		_door_open[c] = g.door_state(c) == CqbGrid.DoorState.OPEN
+	_built = true
+
+
+func deck_image() -> Image:
+	return _deck_img
+
+
+func unit_sprite(id: String) -> QmCrewSprite:
+	return _units.get(id, null) as QmCrewSprite
+
+
+func unit_ids() -> Array[String]:
+	var out: Array[String] = []
+	for k: Variant in _units.keys():
+		out.append(str(k))
+	return out
+
+
+static func cell_center(c: Vector2i) -> Vector2:
+	return QmTilePainter.cell_center(c)
+
+
+func sync(p_seen: Dictionary, p_visible: Dictionary, p_cursor: Vector2i, p_path: Array[Vector2i], p_selected: String) -> void:
+	seen = p_seen
+	visible_now = p_visible
+	cursor = p_cursor
+	path = p_path
+	selected_id = p_selected
+	if battle == null:
+		return
+	if not _built:
+		build(battle)
+	_sync_doors()
+	_sync_units()
+	_ground.queue_redraw()
+	_top.queue_redraw()
+
+
+func _sync_doors() -> void:
+	var g: CqbGrid = battle.grid
+	var dirty: bool = false
+	for c: Vector2i in g.door_cells():
+		var open: bool = g.door_state(c) == CqbGrid.DoorState.OPEN
+		if bool(_door_open.get(c, not open)) == open:
+			continue
+		QmTilePainter.paint_cell(_deck_img, g, c)
+		_door_open[c] = open
+		dirty = true
+	if dirty:
+		(_deck.texture as ImageTexture).update(_deck_img)
+
+
+func door_shown_open(c: Vector2i) -> bool:
+	return bool(_door_open.get(c, false))
+
+
+## Pose for a unit: lying when down or out, kneeling when surrendered or restrained or
+## reloading, else standing (QmCrewPainter.POSES).
+func pose_for(u: CqbUnit) -> String:
+	if u.downed or u.knocked_out:
+		return "dead"
+	if u.restrained or u.surrendered or _work_left.has(u.id):
+		return "kneel"
+	return "idle"
+
+
+func _sync_units() -> void:
+	var live: Dictionary = {}
+	var crew_n: int = 0
+	for u: CqbUnit in battle.units:
+		var slot: int = crew_n
+		if u.side != CqbUnit.Side.ENEMY:
+			crew_n += 1
+		if u.dead:
+			continue
+		live[u.id] = true
+		var spr: QmCrewSprite = _units.get(u.id, null) as QmCrewSprite
+		if spr == null:
+			spr = _spawn(u, slot)
+		if not _queues.has(u.id) and not spr.is_walking():
+			spr.go_to(cell_center(u.cell))
+		spr.visible = bool(seen.get(u.cell, false))
+		spr.pose = pose_for(u)
+		if u.side != CqbUnit.Side.ENEMY:
+			spr.tag = crew_n
+			spr.tag_selected = u.id == selected_id
+		var vis: bool = bool(visible_now.get(u.cell, false))
+		spr.modulate = Color.WHITE if vis or u.side != CqbUnit.Side.ENEMY else DIM
+		spr.refresh()
+	for id: Variant in _units.keys():
+		if not live.has(str(id)):
+			(_units[id] as Node).queue_free()
+			_units.erase(id)
+			_queues.erase(id)
+
+
+func _spawn(u: CqbUnit, slot: int) -> QmCrewSprite:
+	var spr: QmCrewSprite = QmCrewSprite.new()
+	spr.look = QmCrewPainter.look_for_unit(u, slot)
+	# Crew face into the ship (+x); boarders face the airlock (-x).
+	spr.dir8 = 4 if u.side == CqbUnit.Side.ENEMY else 0
+	spr.name = "unit_" + u.id
+	_sorted.add_child(spr)
+	spr.snap_to(cell_center(u.cell))
+	spr.refresh()
+	_units[u.id] = spr
+	return spr
+
+
+func _process(delta: float) -> void:
+	if battle == null:
+		return
+	feel.tick(delta)
+	var vis: float = feel.visual_delta(delta)
+	for id: Variant in _queues.keys():
+		var spr: QmCrewSprite = _units.get(id, null) as QmCrewSprite
+		if spr == null or spr.is_walking():
+			continue
+		var q: Array = _queues[id]
+		if q.is_empty():
+			_queues.erase(id)
+			continue
+		spr.go_to(q.pop_front())
+	var done: Array[String] = []
+	for id2: Variant in _work_left.keys():
+		var left: float = float(_work_left[id2]) - vis
+		if left <= 0.0:
+			done.append(str(id2))
+		else:
+			_work_left[id2] = left
+	for id3: String in done:
+		_work_left.erase(id3)
+		var u3: CqbUnit = battle.unit(id3)
+		var s3: QmCrewSprite = _units.get(id3, null) as QmCrewSprite
+		if s3 != null and u3 != null:
+			s3.pose = pose_for(u3)
+	if not _effects.is_empty():
+		var keep: Array[Dictionary] = []
+		for e: Dictionary in _effects:
+			if bool(e.get("frozen", false)):
+				keep.append(e)
+				continue
+			e["t"] = float(e["t"]) - vis
+			if float(e["t"]) > 0.0:
+				keep.append(e)
+		_effects = keep
+		_top.queue_redraw()
+
+
+func _play_shot_sounds(hit: bool) -> void:
+	if sfx == null:
+		sfx = ShotSfx.new()
+		add_child(sfx)
+	sfx.play("cqb_shot")
+	if is_inside_tree():
+		get_tree().create_timer(0.1).timeout.connect(func() -> void:
+			if is_instance_valid(sfx):
+				sfx.play("hit" if hit else "miss"))
+
+
+func play_action(unit_id: String, action: Dictionary, res: Dictionary, prev_path: Array[Vector2i]) -> void:
+	if battle == null or not bool(res.get("ok", false)):
+		return
+	var u: CqbUnit = battle.unit(unit_id)
+	if u == null:
+		return
+	var spr: QmCrewSprite = _units.get(unit_id, null) as QmCrewSprite
+	if spr == null:
+		spr = _spawn(u, _slot_of(u))
+	match str(action.get("kind", "")):
+		CqbAction.MOVE:
+			var cells: Array[Vector2i] = []
+			var raw: Variant = res.get("path", prev_path)
+			if raw is Array:
+				for v: Variant in raw:
+					if v is Vector2i:
+						cells.append(v)
+			if cells.is_empty() or cells[cells.size() - 1] != u.cell:
+				cells = [u.cell]
+			var q: Array = []
+			for c: Vector2i in cells:
+				q.append(cell_center(c))
+			_queues[unit_id] = q
+		CqbAction.SHOOT:
+			var t: CqbUnit = battle.unit(str(action.get("target", "")))
+			if t != null:
+				if t.cell != u.cell:
+					spr.dir8 = QmCrewPainter.dir_of(Vector2(t.cell - u.cell))
+				_effects.append(shot_fx(u.cell, t.cell, bool(res.get("hit", false)), battle.turn * 31 + u.ammo))
+				_play_shot_sounds(bool(res.get("hit", false)))
+				if not (res.get("dead_units", []) as Array).is_empty() or not (res.get("downed_units", []) as Array).is_empty():
+					feel.punch()
+		CqbAction.RELOAD:
+			_work_left[unit_id] = RELOAD_SEC
+			spr.pose = "kneel"
+		_:
+			pass
+	spr.refresh()
+	_top.queue_redraw()
+
+
+func _slot_of(u: CqbUnit) -> int:
+	var n: int = 0
+	for o: CqbUnit in battle.units:
+		if o == u:
+			return n
+		if o.side != CqbUnit.Side.ENEMY:
+			n += 1
+	return n
+
+
+func settle() -> void:
+	for id: Variant in _queues.keys():
+		var spr: QmCrewSprite = _units.get(id, null) as QmCrewSprite
+		var q: Array = _queues[id]
+		if spr != null and not q.is_empty():
+			var last: Vector2 = q[q.size() - 1]
+			var prev: Vector2 = q[q.size() - 2] if q.size() > 1 else spr.position
+			if last.distance_to(prev) > 0.5:
+				spr.dir8 = QmCrewPainter.dir_of(last - prev)
+	_queues.clear()
+	for id2: Variant in _units.keys():
+		var u: CqbUnit = battle.unit(str(id2)) if battle != null else null
+		if u != null:
+			var s: QmCrewSprite = _units[id2] as QmCrewSprite
+			s.snap_to(cell_center(u.cell))
+			s.refresh()
+	_ground.queue_redraw()
+	_top.queue_redraw()
+
+
+func effects() -> Array[Dictionary]:
+	return _effects
+
+
+func chest(c: Vector2i) -> Vector2:
+	return cell_center(c) - Vector2(0.0, CHEST)
+
+
+## Figures first (front-most unit whose painted pixels are under the pointer), then the tile.
+func cell_at(local: Vector2) -> Vector2i:
+	var best: QmCrewSprite = null
+	var best_id: String = ""
+	for id: Variant in _units.keys():
+		var spr: QmCrewSprite = _units[id] as QmCrewSprite
+		if not spr.visible or not spr.covers(local):
+			continue
+		if best == null or spr.position.y > best.position.y:
+			best = spr
+			best_id = str(id)
+	if best != null:
+		var u: CqbUnit = battle.unit(best_id)
+		if u != null:
+			return u.cell
+	return QmTilePainter.cell_at(local)
+
+
+func is_faded(_c: Vector2i) -> bool:
+	return false
+
+
+# ----------------------------------------------------------------- camera ----
+
+func camera_offset(focus: Vector2, view: Vector2) -> Vector2:
+	var b: Rect2 = seen_bounds().grow(8.0)
+	var free: Rect2 = CqbIsoBoard.free_rect(view)
+	var cam: Vector2 = Vector2.ZERO
+	for axis: int in 2:
+		if b.size[axis] <= free.size[axis]:
+			cam[axis] = b.get_center()[axis] - free.get_center()[axis]
+		else:
+			cam[axis] = clampf(focus[axis] - free.get_center()[axis], b.position[axis] - free.position[axis], b.end[axis] - free.end[axis])
+	return -cam.round()
+
+
+func update_camera(view: Vector2, delta: float) -> Vector2:
+	if not _cam_ready:
+		_cam_pos = camera_offset(focus_point(), view)
+		_cam_ready = true
+	elif delta > 0.0:
+		var target: Vector2 = follow_target(view)
+		_cam_pos = _cam_pos.lerp(target, 1.0 - exp(-CAM_RATE * delta))
+		if _cam_pos.distance_to(target) < 0.5:
+			_cam_pos = target
+	return (_cam_pos + Vector2(feel.offset())).round()
+
+
+## Dead-zone follow, as on the iso board: the focus stays inside the middle of the free area
+## and the seen area stays framed; maps of any size scroll (no 40x22 limit).
+func follow_target(view: Vector2) -> Vector2:
+	if not _cam_ready:
+		return camera_offset(focus_point(), view)
+	var b: Rect2 = seen_bounds().grow(8.0)
+	var free: Rect2 = CqbIsoBoard.free_rect(view)
+	var comfort: Rect2 = free.grow_individual(-free.size.x * CAM_COMFORT, -free.size.y * CAM_COMFORT,
+			-free.size.x * CAM_COMFORT, -free.size.y * CAM_COMFORT)
+	var f: Vector2 = focus_point()
+	var o: Vector2 = _cam_pos
+	for axis: int in 2:
+		var lo: float
+		var hi: float
+		if b.size[axis] <= free.size[axis]:
+			lo = free.position[axis] - b.position[axis]
+			hi = free.end[axis] - b.end[axis]
+		else:
+			lo = free.end[axis] - b.end[axis]
+			hi = free.position[axis] - b.position[axis]
+			o[axis] = clampf(o[axis], comfort.position[axis] - f[axis], comfort.end[axis] - f[axis])
+		o[axis] = clampf(o[axis], lo, hi)
+	return o.round()
+
+
+func snap_camera(view: Vector2) -> Vector2:
+	_cam_pos = camera_offset(focus_point(), view)
+	_cam_ready = true
+	return _cam_pos
+
+
+func camera_settled(view: Vector2) -> bool:
+	return _cam_ready and _cam_pos.distance_to(follow_target(view)) < 0.5
+
+
+## Pixel bounds of the seen cells (plus head room for figures on the top row).
+func seen_bounds() -> Rect2:
+	if battle == null or seen.is_empty():
+		return ext
+	var lo: Vector2i = Vector2i(1048576, 1048576)
+	var hi: Vector2i = Vector2i(-1048576, -1048576)
+	var any: bool = false
+	for k: Variant in seen.keys():
+		var c: Vector2i = k
+		if not battle.grid.in_bounds(c):
+			continue
+		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+		any = true
+	if not any:
+		return ext
+	return Rect2(Vector2(lo * T) - Vector2(0, 8), Vector2((hi - lo + Vector2i.ONE) * T) + Vector2(0, 8))
+
+
+func focus_point() -> Vector2:
+	var f: Vector2 = cell_center(cursor)
+	var spr: QmCrewSprite = _units.get(selected_id, null) as QmCrewSprite
+	if spr != null:
+		f = (spr.position + f) * 0.5
+	return f
+
+
+# ------------------------------------------------------------- move range ----
+
+func move_range() -> Dictionary:
+	if battle == null or selected_id == "":
+		return {}
+	var u: CqbUnit = battle.unit(selected_id)
+	if u == null or u.side == CqbUnit.Side.ENEMY or not u.can_act() or battle.side_to_act != CqbUnit.Side.PLAYER:
+		return {}
+	var g: CqbGrid = battle.grid
+	var doors: String = ""
+	for dc: Vector2i in g.door_cells():
+		doors += str(g.door_state(dc))
+	var occ: String = str(battle.occupied_cells(u))
+	var budget: int = u.ap * battle.cells_per_ap(u) + u.move_left
+	var key: String = "%s|%s|%d|%d|%s|%s|%s" % [u.id, u.cell, u.ap, u.move_left, u.stance, doors, occ]
+	if key == _range_key:
+		return _range
+	_range_key = key
+	_range = {}
+	for y: int in range(u.cell.y - budget, u.cell.y + budget + 1):
+		for x: int in range(u.cell.x - budget, u.cell.x + budget + 1):
+			var c: Vector2i = Vector2i(x, y)
+			if c == u.cell or not g.in_bounds(c) or not g.is_walkable(c):
+				continue
+			if bool(battle.preview_move(u.id, c).get("ok", false)):
+				_range[c] = true
+	return _range
+
+
+# ---------------------------------------------------------------- drawing ----
+
+static func _cell_rect(c: Vector2i, inset: float = 0.0) -> Rect2:
+	return QmTilePainter.cell_rect(c).grow(-inset)
+
+
+static func _box(ci: CanvasItem, r: Rect2, col: Color) -> void:
+	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), col)
+	ci.draw_rect(Rect2(r.position + Vector2(0, r.size.y - 1), Vector2(r.size.x, 1)), col)
+	ci.draw_rect(Rect2(r.position, Vector2(1, r.size.y)), col)
+	ci.draw_rect(Rect2(r.position + Vector2(r.size.x - 1, 0), Vector2(1, r.size.y)), col)
+
+
+## Corner brackets (`n` px arms) on a rect.
+static func _brackets(ci: CanvasItem, r: Rect2, col: Color, n: float = 4.0) -> void:
+	var p: Vector2 = r.position
+	var e: Vector2 = r.end - Vector2.ONE
+	for c: Vector2 in [p, Vector2(e.x, p.y), Vector2(p.x, e.y), e]:
+		var sx: float = 1.0 if c.x == p.x else -1.0
+		var sy: float = 1.0 if c.y == p.y else -1.0
+		ci.draw_rect(Rect2(Vector2(minf(c.x, c.x + sx * (n - 1)), c.y), Vector2(n, 1)), col)
+		ci.draw_rect(Rect2(Vector2(c.x, minf(c.y, c.y + sy * (n - 1))), Vector2(1, n)), col)
+
+
+func _draw_ground(ci: CanvasItem) -> void:
+	if battle == null:
+		return
+	var g: CqbGrid = battle.grid
+	for y: int in g.height:
+		for x: int in g.width:
+			var c: Vector2i = Vector2i(x, y)
+			if not bool(seen.get(c, false)):
+				ci.draw_rect(_cell_rect(c), VOID)
+			elif not bool(visible_now.get(c, false)) and g.kind_at(c) != CqbGrid.Kind.WALL:
+				ci.draw_rect(_cell_rect(c), FOG_SEEN)
+	var rng: Dictionary = move_range()
+	var sel: CqbUnit = battle.unit(selected_id) if selected_id != "" else null
+	for k: Variant in rng.keys():
+		var c2: Vector2i = k
+		var r: Rect2 = _cell_rect(c2)
+		ci.draw_rect(r, RANGE_FILL)
+		for n: Vector2i in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+			var nc: Vector2i = c2 + n
+			if rng.has(nc) or (sel != null and sel.cell == nc):
+				continue
+			var edge: Rect2
+			match n:
+				Vector2i(0, -1):
+					edge = Rect2(r.position, Vector2(T, 1))
+				Vector2i(0, 1):
+					edge = Rect2(r.position + Vector2(0, T - 1), Vector2(T, 1))
+				Vector2i(-1, 0):
+					edge = Rect2(r.position, Vector2(1, T))
+				_:
+					edge = Rect2(r.position + Vector2(T - 1, 0), Vector2(1, T))
+			ci.draw_rect(edge, RANGE_EDGE)
+	for u: CqbUnit in battle.units:
+		if u.dead or not bool(seen.get(u.cell, false)):
+			continue
+		var ring: Rect2 = _cell_rect(u.cell, 1.0)
+		if u.side == CqbUnit.Side.ENEMY:
+			_brackets(ci, ring, CqbHudStyle.RED if u.target else CqbHudStyle.AMBER, 3.0)
+		elif u.id == selected_id:
+			_box(ci, ring, CqbHudStyle.CYAN)
+			_box(ci, ring.grow(-1.0), Color(CqbHudStyle.CYAN, 0.4))
+		else:
+			_brackets(ci, ring, Color(CqbHudStyle.CYAN, 0.6), 3.0)
+	_draw_path(ci)
+	_draw_cover_pips(ci)
+	_draw_cursor(ci)
+
+
+func _draw_path(ci: CanvasItem) -> void:
+	var u: CqbUnit = battle.unit(selected_id) if selected_id != "" else null
+	if u == null or path.is_empty():
+		return
+	var budget: int = u.ap * battle.cells_per_ap(u) + u.move_left
+	var prev: Vector2 = cell_center(u.cell)
+	for i: int in path.size():
+		var p: Vector2 = cell_center(path[i])
+		var col: Color = CqbHudStyle.CYAN if i < budget else CqbHudStyle.RED
+		CqbIsoBoard.pix_line(ci, prev + Vector2(0, 1), p + Vector2(0, 1), CqbHudStyle.INK)
+		CqbIsoBoard.pix_line(ci, prev, p, col)
+		prev = p
+	for j: int in path.size():
+		var q: Vector2 = cell_center(path[j])
+		var col2: Color = CqbHudStyle.CYAN if j < budget else CqbHudStyle.RED
+		ci.draw_rect(Rect2(q - Vector2(2, 1), Vector2(4, 3)), CqbHudStyle.INK)
+		ci.draw_rect(Rect2(q - Vector2(1, 0), Vector2(2, 1)), col2)
+
+
+func _draw_cover_pips(ci: CanvasItem) -> void:
+	for pip: Dictionary in cover_pips(cursor):
+		_shield(ci, pip["at"], bool(pip["full"]))
+
+
+func cover_pips(c: Vector2i) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if battle == null or not battle.grid.in_bounds(c) or not battle.grid.is_walkable(c):
+		return out
+	if not bool(seen.get(c, false)):
+		return out
+	var g: CqbGrid = battle.grid
+	for n: Vector2i in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+		var nc: Vector2i = c + n
+		if not g.in_bounds(nc):
+			continue
+		var full: bool = g.kind_at(nc) == CqbGrid.Kind.WALL or (g.kind_at(nc) == CqbGrid.Kind.DOOR and g.door_state(nc) == CqbGrid.DoorState.CLOSED)
+		if not full and not g.is_low_cover(nc):
+			continue
+		out.append({"at": cell_center(c) + Vector2(n) * 6.0, "full": full, "dir": n})
+	return out
+
+
+func _shield(ci: CanvasItem, at: Vector2, full: bool) -> void:
+	var p: Vector2 = at.round()
+	var col: Color = SHIELD_FULL if full else CqbHudStyle.AMBER
+	ci.draw_rect(Rect2(p + Vector2(-3, -3), Vector2(7, 6)), CqbHudStyle.INK)
+	ci.draw_rect(Rect2(p + Vector2(-2, 3), Vector2(5, 1)), CqbHudStyle.INK)
+	ci.draw_rect(Rect2(p + Vector2(-1, 4), Vector2(3, 1)), CqbHudStyle.INK)
+	ci.draw_rect(Rect2(p + Vector2(-2, -2), Vector2(5, 4)), col if full else col.darkened(0.55))
+	ci.draw_rect(Rect2(p + Vector2(-1, 2), Vector2(3, 1)), col if full else col.darkened(0.55))
+	if not full:
+		ci.draw_rect(Rect2(p + Vector2(-2, -2), Vector2(2, 4)), col)
+		ci.draw_rect(Rect2(p + Vector2(-1, 2), Vector2(1, 1)), col)
+
+
+func cursor_mode() -> String:
+	if battle == null:
+		return "move"
+	for u: CqbUnit in battle.units:
+		if u.side == CqbUnit.Side.ENEMY and not u.dead and u.cell == cursor and bool(seen.get(u.cell, false)):
+			return "attack"
+	if battle.grid.in_bounds(cursor) and battle.grid.kind_at(cursor) == CqbGrid.Kind.DOOR:
+		return "interact"
+	return "move"
+
+
+func cursor_color() -> Color:
+	match cursor_mode():
+		"attack":
+			return CqbHudStyle.RED
+		"interact":
+			return CqbHudStyle.CYAN
+	return CqbHudStyle.HAZARD
+
+
+func _draw_cursor(ci: CanvasItem) -> void:
+	if battle == null or not battle.grid.in_bounds(cursor):
+		return
+	var col: Color = cursor_color()
+	var r: Rect2 = _cell_rect(cursor)
+	ci.draw_rect(r, Color(col, 0.14))
+	_box(ci, Rect2(r.position + Vector2(0, 1), r.size), CqbHudStyle.INK)
+	_box(ci, r, col)
+	_brackets(ci, r.grow(1.0), col.lightened(0.3), 4.0)
+
+
+func _draw_top(ci: CanvasItem) -> void:
+	if battle == null:
+		return
+	_draw_line_of_fire(ci)
+	for u: CqbUnit in battle.units:
+		if u.dead or not u.target or not bool(seen.get(u.cell, false)):
+			continue
+		var spr: QmCrewSprite = _units.get(u.id, null) as QmCrewSprite
+		if spr == null:
+			continue
+		var top: Vector2 = target_marker_at(spr)
+		_poly(ci, [top + Vector2(0, -5), top + Vector2(5, 0), top + Vector2(0, 5), top + Vector2(-5, 0)], CqbHudStyle.INK)
+		_poly(ci, [top + Vector2(0, -4), top + Vector2(4, 0), top + Vector2(0, 4), top + Vector2(-4, 0)], CqbHudStyle.AMBER)
+		ci.draw_rect(Rect2(top - Vector2(1, 1), Vector2(2, 2)), CqbHudStyle.INK)
+	for v: CqbUnit in battle.units:
+		if v.dead or not v.restrained or not bool(seen.get(v.cell, false)):
+			continue
+		var vs: QmCrewSprite = _units.get(v.id, null) as QmCrewSprite
+		if vs != null:
+			CqbIsoBoard.draw_cuffs(ci, vs.body_rect().position + Vector2(vs.body_rect().size.x * 0.5, -5.0))
+	for e: Dictionary in _effects:
+		if str(e["kind"]) == "tracer":
+			CqbIsoBoard.draw_shot_fx(ci, e)
+
+
+## Where the bounty diamond sits: centred over the figure's head.
+func target_marker_at(spr: QmCrewSprite) -> Vector2:
+	var br: Rect2 = spr.body_rect()
+	return Vector2(roundf(spr.position.x), br.position.y - 7.0)
+
+
+static func _poly(ci: CanvasItem, pts: Array, col: Color) -> void:
+	ci.draw_colored_polygon(PackedVector2Array(pts), col)
+
+
+func line_of_fire() -> Dictionary:
+	if battle == null or selected_id == "":
+		return {}
+	var u: CqbUnit = battle.unit(selected_id)
+	if u == null or u.side == CqbUnit.Side.ENEMY:
+		return {}
+	for t: CqbUnit in battle.units:
+		if t.side == CqbUnit.Side.ENEMY and not t.dead and t.cell == cursor and bool(seen.get(t.cell, false)):
+			var shot: Dictionary = battle.preview_shot(u.id, t.id)
+			if not bool(shot.get("ok", false)):
+				return {}
+			return {"from": chest(u.cell), "to": chest(t.cell), "pct": int(shot.get("pct", 0)), "cover": bool(shot.get("cover", false)), "target": t.cell}
+	return {}
+
+
+func _draw_line_of_fire(ci: CanvasItem) -> void:
+	var lof: Dictionary = line_of_fire()
+	if lof.is_empty():
+		return
+	var a: Vector2 = lof["from"]
+	var b: Vector2 = lof["to"]
+	var col: Color = CqbIsoBoard.fire_color(int(lof["pct"]))
+	var n: int = maxi(1, int(a.distance_to(b) / 3.0))
+	for i: int in n:
+		if i % 2 == 1:
+			continue
+		var p0: Vector2 = a.lerp(b, float(i) / float(n))
+		var p1: Vector2 = a.lerp(b, float(i + 1) / float(n))
+		CqbIsoBoard.pix_line(ci, p0 + Vector2(0, 1), p1 + Vector2(0, 1), CqbHudStyle.INK)
+		CqbIsoBoard.pix_line(ci, p0, p1, col)
+	ci.draw_rect(Rect2(b - Vector2(3, 3), Vector2(7, 7)), CqbHudStyle.INK, false, 1.0)
+	ci.draw_rect(Rect2(b - Vector2(2, 2), Vector2(5, 5)), col, false, 1.0)
+	if bool(lof["cover"]):
+		_shield(ci, b + Vector2(-9, -8), false)
+
+
+func shot_fx(from_cell: Vector2i, to_cell: Vector2i, hit: bool, seed: int = 0) -> Dictionary:
+	var a: Vector2 = chest(from_cell)
+	var t: Vector2 = chest(to_cell)
+	var end: Vector2 = t
+	var dir: Vector2 = (t - a).normalized() if t != a else Vector2.RIGHT
+	if not hit:
+		var side: float = 1.0 if posmod(seed, 2) == 0 else -1.0
+		end = t + dir * 10.0 + Vector2(-dir.y, dir.x) * side * 6.0
+	return {"kind": "tracer", "t": SHOT_FX_SEC, "dur": SHOT_FX_SEC, "from": a, "to": end,
+			"target": t, "hit": hit, "dir": dir, "tw": FX_TW}
+
+
+func preview_shot_fx(from_cell: Vector2i, to_cell: Vector2i, hit: bool, phase: float = 0.45) -> void:
+	var e: Dictionary = shot_fx(from_cell, to_cell, hit, 1)
+	e["t"] = SHOT_FX_SEC * (1.0 - phase)
+	e["frozen"] = true
+	_effects.append(e)
+	_top.queue_redraw()
+
+
+func set_reload_hold(id: String) -> void:
+	_work_left[id] = INF
+	if battle != null and _units.has(id):
+		var spr: QmCrewSprite = _units[id] as QmCrewSprite
+		spr.pose = "kneel"
+		spr.refresh()
