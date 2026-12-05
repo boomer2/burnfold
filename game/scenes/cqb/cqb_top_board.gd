@@ -4,6 +4,7 @@ extends Node2D
 ## short south face (QmTilePainter); units are 3/4 slice-stacked figures (QmCrewPainter,
 ## Art-QM-6) y-sorted on the deck. Same public surface as CqbIsoBoard (sync, play_action,
 ## cell_at, camera, move range, line of fire, shot fx) so the screen and the iso HUD drive either.
+## Art-QM-2/3/4 (QmLight): flashlight cones, room lamps, 7 dithered light levels, three-state fog.
 ## Visual only: reads the battle, never changes it.
 
 const T: int = QmTilePainter.T
@@ -37,6 +38,15 @@ var feel: BoardFeel = BoardFeel.new()
 
 var _deck: Sprite2D
 var _deck_img: Image
+var _fog: Sprite2D
+var _fog_img: Image
+var _field: PackedFloat32Array = PackedFloat32Array()
+var _lamps: Array[Dictionary] = []
+var _lamp_patch: Dictionary = {}   # lamp index -> patch (cached until a door changes)
+var _vis_sig: int = 0
+var _light_sig: String = ""
+var _light_runs: int = 0
+var _unit_light: Dictionary = {}   # unit id -> stepped level at its cell
 var _ground: _Layer
 var _sorted: Node2D
 var _top: _Layer
@@ -68,6 +78,10 @@ func _init() -> void:
 	_deck.name = "Deck"
 	_deck.centered = false
 	add_child(_deck)
+	_fog = Sprite2D.new()
+	_fog.name = "Fog"
+	_fog.centered = false
+	add_child(_fog)
 	_ground = _Layer.new()
 	_ground.name = "Ground"
 	_ground.painter = _draw_ground
@@ -103,6 +117,11 @@ func build(b: CqbBattle) -> void:
 	ext = Rect2(Vector2.ZERO, Vector2(QmTilePainter.board_size(g)))
 	for c: Vector2i in g.door_cells():
 		_door_open[c] = g.door_state(c) == CqbGrid.DoorState.OPEN
+	_lamps = QmLight.room_lamps(g)
+	_lamp_patch.clear()
+	_light_sig = ""
+	_field = QmLight.new_field(g)
+	_fog_img = null
 	_built = true
 
 
@@ -135,8 +154,10 @@ func sync(p_seen: Dictionary, p_visible: Dictionary, p_cursor: Vector2i, p_path:
 		return
 	if not _built:
 		build(battle)
+	_vis_sig = hash([seen.hash(), visible_now.hash()])
 	_sync_doors()
 	_sync_units()
+	_refresh_light()
 	_ground.queue_redraw()
 	_top.queue_redraw()
 
@@ -153,6 +174,7 @@ func _sync_doors() -> void:
 		dirty = true
 	if dirty:
 		(_deck.texture as ImageTexture).update(_deck_img)
+		_lamp_patch.clear()  # a door opening or closing moves the shadows
 
 
 func door_shown_open(c: Vector2i) -> bool:
@@ -184,13 +206,11 @@ func _sync_units() -> void:
 			spr = _spawn(u, slot)
 		if not _queues.has(u.id) and not spr.is_walking():
 			spr.go_to(cell_center(u.cell))
-		spr.visible = bool(seen.get(u.cell, false))
+		spr.visible = QmLight.unit_shown(u.side == CqbUnit.Side.ENEMY, seen, visible_now, u.cell)
 		spr.pose = pose_for(u)
 		if u.side != CqbUnit.Side.ENEMY:
 			spr.tag = crew_n
 			spr.tag_selected = u.id == selected_id
-		var vis: bool = bool(visible_now.get(u.cell, false))
-		spr.modulate = Color.WHITE if vis or u.side != CqbUnit.Side.ENEMY else DIM
 		spr.refresh()
 	for id: Variant in _units.keys():
 		if not live.has(str(id)):
@@ -215,6 +235,8 @@ func _spawn(u: CqbUnit, slot: int) -> QmCrewSprite:
 func _process(delta: float) -> void:
 	if battle == null:
 		return
+	if _built and _light_state() != _light_sig:
+		_refresh_light()  # a figure turned or a door moved between syncs
 	feel.tick(delta)
 	var vis: float = feel.visual_delta(delta)
 	for id: Variant in _queues.keys():
@@ -508,14 +530,6 @@ static func _brackets(ci: CanvasItem, r: Rect2, col: Color, n: float = 4.0) -> v
 func _draw_ground(ci: CanvasItem) -> void:
 	if battle == null:
 		return
-	var g: CqbGrid = battle.grid
-	for y: int in g.height:
-		for x: int in g.width:
-			var c: Vector2i = Vector2i(x, y)
-			if not bool(seen.get(c, false)):
-				ci.draw_rect(_cell_rect(c), VOID)
-			elif not bool(visible_now.get(c, false)) and g.kind_at(c) != CqbGrid.Kind.WALL:
-				ci.draw_rect(_cell_rect(c), FOG_SEEN)
 	var rng: Dictionary = move_range()
 	var sel: CqbUnit = battle.unit(selected_id) if selected_id != "" else null
 	for k: Variant in rng.keys():
@@ -538,7 +552,7 @@ func _draw_ground(ci: CanvasItem) -> void:
 					edge = Rect2(r.position + Vector2(T - 1, 0), Vector2(1, T))
 			ci.draw_rect(edge, RANGE_EDGE)
 	for u: CqbUnit in battle.units:
-		if u.dead or not bool(seen.get(u.cell, false)):
+		if u.dead or not is_shown(u):
 			continue
 		var ring: Rect2 = _cell_rect(u.cell, 1.0)
 		if u.side == CqbUnit.Side.ENEMY:
@@ -644,7 +658,7 @@ func _draw_top(ci: CanvasItem) -> void:
 		return
 	_draw_line_of_fire(ci)
 	for u: CqbUnit in battle.units:
-		if u.dead or not u.target or not bool(seen.get(u.cell, false)):
+		if u.dead or not u.target or not is_shown(u):
 			continue
 		var spr: QmCrewSprite = _units.get(u.id, null) as QmCrewSprite
 		if spr == null:
@@ -654,7 +668,7 @@ func _draw_top(ci: CanvasItem) -> void:
 		_poly(ci, [top + Vector2(0, -4), top + Vector2(4, 0), top + Vector2(0, 4), top + Vector2(-4, 0)], CqbHudStyle.AMBER)
 		ci.draw_rect(Rect2(top - Vector2(1, 1), Vector2(2, 2)), CqbHudStyle.INK)
 	for v: CqbUnit in battle.units:
-		if v.dead or not v.restrained or not bool(seen.get(v.cell, false)):
+		if v.dead or not v.restrained or not is_shown(v):
 			continue
 		var vs: QmCrewSprite = _units.get(v.id, null) as QmCrewSprite
 		if vs != null:
@@ -736,3 +750,118 @@ func set_reload_hold(id: String) -> void:
 		var spr: QmCrewSprite = _units[id] as QmCrewSprite
 		spr.pose = "kneel"
 		spr.refresh()
+
+
+# ------------------------------------------------------- light and fog ----
+# Art-QM-2/3/4. The state comes only from the screen's seen / visible sets (the existing
+# visibility data) and the units' cells and facings; nothing here is written back.
+
+func is_shown(u: CqbUnit) -> bool:
+	return QmLight.unit_shown(u.side == CqbUnit.Side.ENEMY, seen, visible_now, u.cell)
+
+
+## Art-QM-3 state of a cell: QmLight.Fog.VISIBLE / REMEMBERED / UNKNOWN.
+func fog_state(c: Vector2i) -> int:
+	return QmLight.fog_state(seen, visible_now, c)
+
+
+func fog_image() -> Image:
+	return _fog_img
+
+
+func light_field() -> PackedFloat32Array:
+	return _field
+
+
+## Stepped light level (one of QmLight.LEVELS) at a cell centre.
+func light_at(c: Vector2i) -> float:
+	if battle == null or _field.is_empty():
+		return QmLight.AMBIENT
+	return QmLight.level_at(battle.grid, _field, c)
+
+
+## How bright a unit's figure is drawn: its cell's level, floored (crew 60%, hostiles 30%).
+func figure_level(id: String) -> float:
+	var u: CqbUnit = battle.unit(id) if battle != null else null
+	if u == null:
+		return 1.0
+	return QmLight.figure_level(light_at(u.cell), u.side == CqbUnit.Side.ENEMY)
+
+
+func light_runs() -> int:
+	return _light_runs
+
+
+func _squad_lights() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for u: CqbUnit in battle.units:
+		if u.side == CqbUnit.Side.ENEMY or u.dead or u.downed or u.knocked_out:
+			continue
+		var spr: QmCrewSprite = _units.get(u.id, null) as QmCrewSprite
+		out.append(QmLight.flashlight(u.cell, spr.dir8 if spr != null else 0))
+		out.append(QmLight.glow(u.cell))
+	return out
+
+
+func _light_state() -> String:
+	var s: String = str(_vis_sig)
+	for u: CqbUnit in battle.units:
+		if u.side == CqbUnit.Side.ENEMY or u.dead:
+			continue
+		var spr: QmCrewSprite = _units.get(u.id, null) as QmCrewSprite
+		s += "|%s:%d,%d:%d%d" % [u.id, u.cell.x, u.cell.y, spr.dir8 if spr != null else 0, 1 if (u.downed or u.knocked_out) else 0]
+	for c: Vector2i in battle.grid.door_cells():
+		s += str(battle.grid.door_state(c))
+	return s
+
+
+## Recompute the light field and the fog overlay when something that changes them did (a move,
+## a turn, a door, newly seen tiles): never on hover or per frame.
+func _refresh_light() -> void:
+	if battle == null or not _built:
+		return
+	var sig: String = _light_state()
+	if sig == _light_sig:
+		_apply_unit_light()
+		return
+	_light_sig = sig
+	_light_runs += 1
+	var g: CqbGrid = battle.grid
+	_field = QmLight.new_field(g)
+	for i: int in _lamps.size():
+		var lamp: Dictionary = _lamps[i]
+		if not _lamp_matters(lamp):
+			continue
+		if not _lamp_patch.has(i):
+			_lamp_patch[i] = QmLight.light_patch(g, lamp)
+		QmLight.blit_add(g, _field, _lamp_patch[i])
+	var mask: Dictionary = visible_now
+	for l: Dictionary in _squad_lights():
+		QmLight.blit_add(g, _field, QmLight.light_patch(g, l, mask))
+	_fog_img = QmLight.overlay(g, _field, seen, visible_now, _fog_img)
+	if _fog.texture == null or _fog.texture.get_size() != Vector2(_fog_img.get_size()):
+		_fog.texture = ImageTexture.create_from_image(_fog_img)
+	else:
+		(_fog.texture as ImageTexture).update(_fog_img)
+	_apply_unit_light()
+
+
+## A lamp is only computed (and then cached) once some visible tile is inside its reach.
+func _lamp_matters(lamp: Dictionary) -> bool:
+	var pos: Vector2 = lamp["pos"]
+	var r: float = float(lamp["radius"])
+	for k: Variant in visible_now.keys():
+		var c: Vector2i = k
+		if QmLight.cell_center_px(c).distance_to(pos) <= r + QmTilePainter.T:
+			return true
+	return false
+
+
+func _apply_unit_light() -> void:
+	for u: CqbUnit in battle.units:
+		var spr: QmCrewSprite = _units.get(u.id, null) as QmCrewSprite
+		if spr == null:
+			continue
+		var l: float = QmLight.figure_level(light_at(u.cell), u.side == CqbUnit.Side.ENEMY)
+		_unit_light[u.id] = l
+		spr.modulate = Color(l, l, l, 1.0)
