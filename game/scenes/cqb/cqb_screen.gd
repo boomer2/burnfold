@@ -16,6 +16,8 @@ const ACTIONS: Array[String] = [
 	"cqb_confirm", "cqb_cancel", "cqb_action_menu", "cqb_next_unit", "cqb_prev_unit",
 	"cqb_end_turn", "cqb_stance_stealth", "cqb_stance_normal", "cqb_stance_sprint", "pause",
 ]
+## Shift+arrow / Shift+WASD hand-pan step (screen px per key press).
+const PAN_STEP: float = 24.0
 const CURSOR_DIR: Dictionary = {
 	"cqb_cursor_up": Vector2i(0, -1), "cqb_cursor_down": Vector2i(0, 1),
 	"cqb_cursor_left": Vector2i(-1, 0), "cqb_cursor_right": Vector2i(1, 0),
@@ -195,6 +197,8 @@ func handle_action(action: String) -> void:
 		return
 	if CURSOR_DIR.has(action):
 		_move_cursor(CURSOR_DIR[action])
+		if mode != MODE_MENU and _map != null and _map.has_method("ensure_cursor_visible"):
+			_map.ensure_cursor_visible()  # keep a key-moved cursor in view
 		return
 	match action:
 		"cqb_confirm":
@@ -221,8 +225,46 @@ func handle_action(action: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if camera_event(event):
+		get_viewport().set_input_as_handled()
+		return
 	if handle_event(event):
 		get_viewport().set_input_as_handled()
+
+
+## Art-QM zoom/camera keys on the top-down board: + / - zoom, Shift+arrows or Shift+WASD pan by
+## hand. True when the event was used. (Other keys re-centre in `handle_event`.)
+func camera_event(event: InputEvent) -> bool:
+	if _map == null or not _map.is_top() or not (event is InputEventKey):
+		return false
+	var k: InputEventKey = event as InputEventKey
+	if not k.pressed:
+		return false
+	match k.keycode:
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+			if not k.echo:
+				_map.zoom_by(1)
+			return true
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			if not k.echo:
+				_map.zoom_by(-1)
+			return true
+	if not k.shift_pressed:
+		return false
+	var d: Vector2 = Vector2.ZERO
+	match k.keycode:
+		KEY_LEFT, KEY_A:
+			d = Vector2(PAN_STEP, 0.0)
+		KEY_RIGHT, KEY_D:
+			d = Vector2(-PAN_STEP, 0.0)
+		KEY_UP, KEY_W:
+			d = Vector2(0.0, PAN_STEP)
+		KEY_DOWN, KEY_S:
+			d = Vector2(0.0, -PAN_STEP)
+		_:
+			return false
+	_map.pan_by(d)
+	return true
 
 
 ## Shared by the live input map and tests (injected keyboard or gamepad events).
@@ -235,6 +277,8 @@ func handle_event(event: InputEvent) -> bool:
 		return false
 	for action: String in ACTIONS:
 		if event.is_action(action):
+			if _map != null and _map.has_method("recentre") and not paused:
+				_map.recentre()  # any game key brings the camera back to the squad
 			handle_action(action)
 			return true
 	return false
@@ -461,7 +505,19 @@ func _run_menu_item(item: Dictionary) -> void:
 	refresh()
 
 
+## The enemy that acted last and stands in view now ("" when none is seen).
+func _last_visible_enemy_actor(log: Array[Dictionary]) -> String:
+	var vis: Dictionary = _visible_now()
+	for i: int in range(log.size() - 1, -1, -1):
+		var uid: String = str((log[i]["action"] as Dictionary).get("unit", ""))
+		var u: CqbUnit = battle.unit(uid)
+		if u != null and u.side == CqbUnit.Side.ENEMY and not u.dead and vis.get(u.cell, false):
+			return uid
+	return ""
+
+
 func _end_turn() -> void:
+	var look_id: String = ""
 	mode = MODE_CURSOR
 	_apply(CqbAction.end_turn())
 	if battle != null and not battle.over and battle.side_to_act == CqbUnit.Side.ENEMY:
@@ -470,9 +526,12 @@ func _end_turn() -> void:
 		for e: Dictionary in log:
 			_log_result(str(e["action"].get("unit", "")), e["action"] as Dictionary, e["result"] as Dictionary)
 		_reveal()
+		look_id = _last_visible_enemy_actor(log)
 	if not battle.over:
 		_select_next(0)
 	refresh()
+	if look_id != "" and _map.has_method("look_at_unit"):
+		_map.look_at_unit(look_id)  # pan to the last enemy action we can see, then back to the squad
 	_maybe_finish()
 
 
@@ -815,6 +874,8 @@ func dev_state() -> Dictionary:
 		# Art-QM-1: which board draws, and where cell (0, 0)'s corner sits in viewport px.
 		"board": _board_kind(),
 		"board_origin": _board_origin(),
+		"board_zoom": _map.zoom_level() if _map != null and _map.has_method("zoom_level") else 1,
+		"camera": _camera_state(),
 	}
 
 
@@ -822,6 +883,13 @@ func _board_kind() -> String:
 	if _map == null or not _map.has_method("has_board") or not _map.has_board():
 		return "placeholder"
 	return "iso" if _map.is_iso() else "top"
+
+
+func _camera_state() -> Dictionary:
+	var tb: CqbTopBoard = _map.top_board() if _map != null and _map.has_method("top_board") else null
+	if tb == null:
+		return {}
+	return {"manual": tb.is_manual(), "look": tb._look_left, "fast": tb._fast, "cam": [tb._cam_pos.x, tb._cam_pos.y]}
 
 
 func _board_origin() -> Array:
@@ -857,7 +925,78 @@ func dev_command(cmd: String, args: PackedStringArray) -> String:
 		"demo":
 			_run_demo()
 			return ""
+		"wheel", "drag":
+			return _dev_pointer(cmd, args)
+		"zoom":
+			if args.size() < 1:
+				return "usage: zoom <1|2|3>"
+			_map.set_zoom_level(args[0].to_int())
+			return ""
+		"pankey":
+			if args.size() < 1:
+				return "usage: pankey <left|right|up|down>"
+			var pk: InputEventKey = InputEventKey.new()
+			pk.keycode = {"left": KEY_LEFT, "right": KEY_RIGHT, "up": KEY_UP, "down": KEY_DOWN}.get(args[0], KEY_NONE)
+			pk.shift_pressed = true
+			pk.pressed = true
+			get_viewport().push_input(pk)
+			return ""
 	return "unknown command '%s'" % cmd
+
+
+## Dev: real mouse events through the viewport. wheel <x> <y> <up|down> | drag <x1> <y1> <x2> <y2>
+## (middle button held, moved in a few steps).
+func _dev_pointer(cmd: String, args: PackedStringArray) -> String:
+	var vp: Viewport = get_viewport()
+	if cmd == "wheel":
+		if args.size() < 3:
+			return "usage: wheel <x> <y> <up|down>"
+		var pos: Vector2 = Vector2(args[0].to_float(), args[1].to_float())
+		var mv: InputEventMouseMotion = InputEventMouseMotion.new()
+		mv.position = pos
+		mv.global_position = pos
+		vp.push_input(mv, true)
+		var wb: InputEventMouseButton = InputEventMouseButton.new()
+		wb.position = pos
+		wb.global_position = pos
+		wb.button_index = MOUSE_BUTTON_WHEEL_UP if args[2] == "up" else MOUSE_BUTTON_WHEEL_DOWN
+		wb.pressed = true
+		vp.push_input(wb, true)
+		var wr: InputEventMouseButton = wb.duplicate() as InputEventMouseButton  # a real wheel releases at once
+		wr.pressed = false
+		vp.push_input(wr, true)
+		return ""
+	if args.size() < 4:
+		return "usage: drag <x1> <y1> <x2> <y2>"
+	var a: Vector2 = Vector2(args[0].to_float(), args[1].to_float())
+	var b: Vector2 = Vector2(args[2].to_float(), args[3].to_float())
+	var m0: InputEventMouseMotion = InputEventMouseMotion.new()
+	m0.position = a
+	m0.global_position = a
+	vp.push_input(m0, true)
+	var down: InputEventMouseButton = InputEventMouseButton.new()
+	down.position = a
+	down.global_position = a
+	down.button_index = MOUSE_BUTTON_MIDDLE
+	down.pressed = true
+	vp.push_input(down, true)
+	var last: Vector2 = a
+	for i: int in range(1, 5):
+		var p: Vector2 = a.lerp(b, float(i) / 4.0)
+		var m: InputEventMouseMotion = InputEventMouseMotion.new()
+		m.position = p
+		m.global_position = p
+		m.relative = p - last
+		m.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+		vp.push_input(m, true)
+		last = p
+	var up: InputEventMouseButton = InputEventMouseButton.new()
+	up.position = b
+	up.global_position = b
+	up.button_index = MOUSE_BUTTON_MIDDLE
+	up.pressed = false
+	vp.push_input(up, true)
+	return ""
 
 
 func _arg(prefix: String) -> String:

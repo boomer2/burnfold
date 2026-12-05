@@ -192,9 +192,9 @@ func test_clicks_map_to_tiles_and_figures_first() -> void:
 	map.settle()
 	var board: CqbTopBoard = map.top_board()
 	for c: Vector2i in [Vector2i(2, 2), Vector2i(6, 1), Vector2i(1, 6), Vector2i(12, 5), Vector2i(28, 6)]:
-		var at: Vector2 = board.position + CqbTopBoard.cell_center(c)
+		var at: Vector2 = board.to_screen(CqbTopBoard.cell_center(c))
 		assert_eq(map.cell_at(at), c, str(c))
-		assert_eq(map.cell_at(board.position + Vector2(c * 16) + Vector2(1, 1)), c, "corner of %s" % c)
+		assert_eq(map.cell_at(board.to_screen(Vector2(c * 16) + Vector2(1, 1))), c, "corner of %s" % c)
 		assert_eq(map.cell_to_view(c), at)
 	# The thug's head is drawn over the cell above it; clicking it still picks the thug.
 	var thug: CqbUnit = s.battle.unit("syndicate_thug_0")
@@ -209,19 +209,19 @@ func test_clicks_map_to_tiles_and_figures_first() -> void:
 				head = p
 				found = true
 	assert_true(found, "the figure overlaps the cell above")
-	assert_eq(map.cell_at(board.position + head), thug.cell)
+	assert_eq(map.cell_at(board.to_screen(head)), thug.cell)
 	# A real pointer event on the map view: hover and click report the cell.
 	var hovered: Array[Vector2i] = []
 	var clicked: Array[Vector2i] = []
 	map.cell_hovered.connect(func(c: Vector2i) -> void: hovered.append(c))
 	map.cell_clicked.connect(func(c: Vector2i) -> void: clicked.append(c))
 	var mv: InputEventMouseMotion = InputEventMouseMotion.new()
-	mv.position = board.position + CqbTopBoard.cell_center(Vector2i(4, 2))
+	mv.position = board.to_screen(CqbTopBoard.cell_center(Vector2i(4, 2)))
 	map._gui_input(mv)
 	var bt: InputEventMouseButton = InputEventMouseButton.new()
 	bt.button_index = MOUSE_BUTTON_LEFT
 	bt.pressed = true
-	bt.position = board.position + CqbTopBoard.cell_center(Vector2i(3, 5))
+	bt.position = board.to_screen(CqbTopBoard.cell_center(Vector2i(3, 5)))
 	map._gui_input(bt)
 	assert_eq(hovered, [Vector2i(4, 2)] as Array[Vector2i])
 	assert_eq(clicked, [Vector2i(3, 5)] as Array[Vector2i])
@@ -255,34 +255,7 @@ func test_hover_range_path_and_target_marker_on_the_grid() -> void:
 	assert_eq(QmTilePainter.cell_at(Vector2(m.x, spr.position.y)).x, t.cell.x)
 
 
-func test_camera_scrolls_maps_larger_than_40_by_22() -> void:
-	var b: CqbBattle = CqbBattle.create(reg, MAP, 5, [{"id": "cap", "species": "human", "weapon": "pistol", "captain": true}])
-	var board: CqbTopBoard = CqbTopBoard.new()
-	add_child_autofree(board)
-	board.build(b)
-	# Pretend a 64x40 seen area by widening the extent the camera frames.
-	var seen: Dictionary = {}
-	for y: int in b.grid.height:
-		for x: int in b.grid.width:
-			seen[Vector2i(x, y)] = true
-	board.sync(seen, seen, Vector2i(1, 1), [] as Array[Vector2i], "")
-	var view: Vector2 = Vector2(640, 360)
-	var free: Rect2 = CqbTopBoard.free_rect(view)
-	# 30x8 rows fit: centred top to bottom in the free area.
-	var o: Vector2 = board.snap_camera(view)
-	var r: Rect2 = Rect2(o + board.seen_bounds().position, board.seen_bounds().size)
-	assert_almost_eq(r.get_center().y, free.get_center().y, 1.0)
-	# A 64x40 seen area does not fit: the camera follows the focus, clamped to the bounds.
-	board.ext = Rect2(0, 0, 64 * 16, 40 * 16)
-	board.seen = {}
-	board.cursor = Vector2i(60, 36)
-	var o2: Vector2 = board.snap_camera(view)
-	var f: Vector2 = o2 + CqbTopBoard.cell_center(Vector2i(60, 36))
-	assert_true(free.grow(1.0).has_point(f), "far corner focus is on screen: %s" % f)
-	board.cursor = Vector2i(0, 0)
-	var o3: Vector2 = board.snap_camera(view)
-	assert_true(free.grow(1.0).has_point(o3 + CqbTopBoard.cell_center(Vector2i(0, 0))))
-	assert_ne(o2, o3, "the camera scrolls")
+# The camera (zoom, follow, clamp, centring) is covered by test_qm_camera.gd.
 
 
 func test_board_never_changes_the_battle() -> void:
