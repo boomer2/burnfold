@@ -7,7 +7,7 @@ extends Control
 ##   --contract=capture_only|dead_or_alive|kill_only   --cqb-demo  (open a door before a screenshot)
 ##   --placeholder (16px fallback)
 ##   --cqb-preview (ISO-5 preview squad)  --cqb-cursor=X,Y|enemy
-##   --cqb-hull=own|foe (ISO-6 deck palette)  --cqb-fx=hit|miss (ISO-6 frozen shot effect)
+##   --cqb-hull=own|foe (ISO-6 deck palette)  --cqb-sector=<palette id> (Art-QM-5 preview)  --cqb-fx=hit|miss (ISO-6 frozen shot effect)
 ##   --cqb-preview=poses (ISO-6: surrendered / restrained / reloading poses)
 
 const MAP_ID: String = "m1_three_rooms"
@@ -525,6 +525,8 @@ func _end_turn() -> void:
 		var log: Array[Dictionary] = ai.take_enemy_turn()
 		for e: Dictionary in log:
 			_log_result(str(e["action"].get("unit", "")), e["action"] as Dictionary, e["result"] as Dictionary)
+			if _map.has_method("record_combat"):
+				_map.record_combat(str(e["action"].get("unit", "")), e["action"] as Dictionary, e["result"] as Dictionary)
 		_reveal()
 		look_id = _last_visible_enemy_actor(log)
 	if not battle.over:

@@ -3,7 +3,8 @@ extends RefCounted
 ## Art-QM-1: the top-down CQB deck at 16px tiles, painted in code. Walls are a top face plus a
 ## short south face where a floor lies below (3/4 depth); doors show their panel shut or slid
 ## into the frame; low cover is a crate with a front face; wall faces carry non-blocking fixtures
-## (consoles, lockers, pipes). One palette for now (sector palettes are Art-QM-5, later).
+## (consoles, lockers, pipes). Art-QM-5: colours come from the sector palette (QmPalettes);
+## PAL is the default (derelict / station) set and the fallback for missing keys.
 ## Visual only: reads the grid, never changes it.
 
 const T: int = 16
@@ -16,6 +17,10 @@ const PAL: Dictionary = {
 	"crate": Color8(120, 92, 54), "crate2": Color8(70, 96, 110), "door": Color8(78, 84, 90),
 	"screen": Color8(60, 190, 230), "locker": Color8(60, 70, 78), "pipe": Color8(48, 56, 64),
 }
+## Palette used by the paint calls in progress (set by deck_image / paint_cell).
+static var _pal: Dictionary = PAL
+## Door state to paint instead of the grid's (-1 = the grid's; 0 shut; 1 open): remembered doors.
+static var _door_shown: int = -1
 
 
 ## Pixel rect of cell `c` (board space; plan (0, 0) is the board origin).
@@ -53,17 +58,27 @@ static func _shade(col: Color, k: float) -> Color:
 
 
 ## The whole deck as one image (board_size), with doors in their current state.
-static func deck_image(g: CqbGrid) -> Image:
+static func deck_image(g: CqbGrid, pal: Dictionary = {}) -> Image:
+	_pal = PAL if pal.is_empty() else pal
 	var sz: Vector2i = board_size(g)
 	var img: Image = Image.create(sz.x, sz.y, false, Image.FORMAT_RGBA8)
-	img.fill(PAL["hull"])
+	img.fill(_pal["hull"])
 	for y: int in g.height:
 		for x: int in g.width:
-			paint_cell(img, g, Vector2i(x, y))
+			_paint(img, g, Vector2i(x, y))
 	return img
 
 
-static func paint_cell(img: Image, g: CqbGrid, c: Vector2i) -> void:
+## Repaint one cell. `door_open` (-1 = the grid's state, 0 shut, 1 open) lets the board show a
+## remembered door as it was last seen.
+static func paint_cell(img: Image, g: CqbGrid, c: Vector2i, pal: Dictionary = {}, door_open: int = -1) -> void:
+	_pal = PAL if pal.is_empty() else pal
+	_door_shown = door_open
+	_paint(img, g, c)
+	_door_shown = -1
+
+
+static func _paint(img: Image, g: CqbGrid, c: Vector2i) -> void:
 	var o: Vector2i = c * T
 	match g.kind_at(c):
 		CqbGrid.Kind.WALL:
@@ -82,7 +97,7 @@ static func paint_cell(img: Image, g: CqbGrid, c: Vector2i) -> void:
 
 
 static func _floor(img: Image, c: Vector2i, o: Vector2i) -> void:
-	var base: Color = PAL["floor"] if _hash(c) % 7 != 0 else PAL["floor2"]
+	var base: Color = _pal["floor"] if _hash(c) % 7 != 0 else _pal["floor2"]
 	_rect(img, Rect2i(o, Vector2i(T, T)), base)
 	_rect(img, Rect2i(o + Vector2i(T - 1, 0), Vector2i(1, T)), _shade(base, -0.055))
 	_rect(img, Rect2i(o + Vector2i(0, T - 1), Vector2i(T, 1)), _shade(base, -0.055))
@@ -101,7 +116,7 @@ static func _wall(img: Image, g: CqbGrid, c: Vector2i, o: Vector2i) -> void:
 		for dx: int in range(-1, 2):
 			if not _is_wall(g, c + Vector2i(dx, dy)):
 				near = true
-	var base: Color = PAL["wall"] if near else PAL["hull"]
+	var base: Color = _pal["wall"] if near else _pal["hull"]
 	_rect(img, Rect2i(o, Vector2i(T, T)), base)
 	if not near:
 		if _hash(c) % 5 == 0:
@@ -113,18 +128,18 @@ static func _wall(img: Image, g: CqbGrid, c: Vector2i, o: Vector2i) -> void:
 	_rect(img, Rect2i(o + Vector2i(2, 2), Vector2i(1, 7)), pc)
 	_rect(img, Rect2i(o + Vector2i(13, 2), Vector2i(1, 7)), pc)
 	if not _is_wall(g, c + Vector2i(-1, 0)):
-		_rect(img, Rect2i(o, Vector2i(1, T)), PAL["edge"])
+		_rect(img, Rect2i(o, Vector2i(1, T)), _pal["edge"])
 	if not _is_wall(g, c + Vector2i(1, 0)):
-		_rect(img, Rect2i(o + Vector2i(T - 1, 0), Vector2i(1, T)), PAL["edge"])
+		_rect(img, Rect2i(o + Vector2i(T - 1, 0), Vector2i(1, T)), _pal["edge"])
 	if not _is_wall(g, c + Vector2i(0, -1)):
-		_rect(img, Rect2i(o, Vector2i(T, 1)), PAL["edge"])
+		_rect(img, Rect2i(o, Vector2i(T, 1)), _pal["edge"])
 	if not _is_wall(g, c + Vector2i(0, 1)):
 		# South face (3/4 depth) with a panel line and, by hash, a wall fixture.
 		var fy: int = T - FACE
-		_rect(img, Rect2i(o + Vector2i(0, fy), Vector2i(T, FACE)), PAL["face"])
-		_rect(img, Rect2i(o + Vector2i(0, fy), Vector2i(T, 1)), PAL["edge"])
-		_rect(img, Rect2i(o + Vector2i(0, fy + 3), Vector2i(T, 1)), _shade(PAL["face"], -0.04))
-		_rect(img, Rect2i(o + Vector2i(0, T - 1), Vector2i(T, 1)), PAL["ink"])
+		_rect(img, Rect2i(o + Vector2i(0, fy), Vector2i(T, FACE)), _pal["face"])
+		_rect(img, Rect2i(o + Vector2i(0, fy), Vector2i(T, 1)), _pal["edge"])
+		_rect(img, Rect2i(o + Vector2i(0, fy + 3), Vector2i(T, 1)), _shade(_pal["face"], -0.04))
+		_rect(img, Rect2i(o + Vector2i(0, T - 1), Vector2i(T, 1)), _pal["ink"])
 		_fixture(img, c, o + Vector2i(0, fy))
 
 
@@ -132,17 +147,17 @@ static func _wall(img: Image, g: CqbGrid, c: Vector2i, o: Vector2i) -> void:
 static func _fixture(img: Image, c: Vector2i, o: Vector2i) -> void:
 	match _hash(c, 5) % 4:
 		0:
-			_rect(img, Rect2i(o + Vector2i(3, 1), Vector2i(10, 4)), PAL["ink"])
-			_rect(img, Rect2i(o + Vector2i(4, 2), Vector2i(8, 2)), PAL["screen"])
-			img.set_pixelv(o + Vector2i(10, 2), _shade(PAL["screen"], 0.25))
+			_rect(img, Rect2i(o + Vector2i(3, 1), Vector2i(10, 4)), _pal["ink"])
+			_rect(img, Rect2i(o + Vector2i(4, 2), Vector2i(8, 2)), _pal["screen"])
+			img.set_pixelv(o + Vector2i(10, 2), _shade(_pal["screen"], 0.25))
 		1:
-			_rect(img, Rect2i(o + Vector2i(2, 1), Vector2i(5, 5)), PAL["locker"])
-			_rect(img, Rect2i(o + Vector2i(9, 1), Vector2i(5, 5)), PAL["locker"])
-			img.set_pixelv(o + Vector2i(6, 3), PAL["accent"])
-			img.set_pixelv(o + Vector2i(13, 3), PAL["accent"])
+			_rect(img, Rect2i(o + Vector2i(2, 1), Vector2i(5, 5)), _pal["locker"])
+			_rect(img, Rect2i(o + Vector2i(9, 1), Vector2i(5, 5)), _pal["locker"])
+			img.set_pixelv(o + Vector2i(6, 3), _pal["accent"])
+			img.set_pixelv(o + Vector2i(13, 3), _pal["accent"])
 		2:
-			_rect(img, Rect2i(o + Vector2i(0, 2), Vector2i(T, 1)), PAL["pipe"])
-			_rect(img, Rect2i(o + Vector2i(0, 4), Vector2i(T, 1)), _shade(PAL["pipe"], 0.06))
+			_rect(img, Rect2i(o + Vector2i(0, 2), Vector2i(T, 1)), _pal["pipe"])
+			_rect(img, Rect2i(o + Vector2i(0, 4), Vector2i(T, 1)), _shade(_pal["pipe"], 0.06))
 		_:
 			pass
 
@@ -153,45 +168,45 @@ static func door_spans_x(g: CqbGrid, c: Vector2i) -> bool:
 
 
 static func _door(img: Image, g: CqbGrid, c: Vector2i, o: Vector2i) -> void:
-	var open: bool = g.door_state(c) == CqbGrid.DoorState.OPEN
-	var acc: Color = PAL["accent"]
+	var open: bool = g.door_state(c) == CqbGrid.DoorState.OPEN if _door_shown < 0 else _door_shown == 1
+	var acc: Color = _pal["accent"]
 	if door_spans_x(g, c):
 		# Frame posts at the left and right; the panel spans left-right with a south face.
-		_rect(img, Rect2i(o, Vector2i(2, T)), PAL["edge"])
-		_rect(img, Rect2i(o + Vector2i(T - 2, 0), Vector2i(2, T)), PAL["edge"])
+		_rect(img, Rect2i(o, Vector2i(2, T)), _pal["edge"])
+		_rect(img, Rect2i(o + Vector2i(T - 2, 0), Vector2i(2, T)), _pal["edge"])
 		if open:
-			_rect(img, Rect2i(o + Vector2i(2, 6), Vector2i(2, 4)), PAL["door"])
-			_rect(img, Rect2i(o + Vector2i(T - 4, 6), Vector2i(2, 4)), PAL["door"])
+			_rect(img, Rect2i(o + Vector2i(2, 6), Vector2i(2, 4)), _pal["door"])
+			_rect(img, Rect2i(o + Vector2i(T - 4, 6), Vector2i(2, 4)), _pal["door"])
 		else:
-			_rect(img, Rect2i(o + Vector2i(2, 4), Vector2i(T - 4, 5)), PAL["door"])
-			_rect(img, Rect2i(o + Vector2i(2, 9), Vector2i(T - 4, 3)), _shade(PAL["door"], -0.1))
+			_rect(img, Rect2i(o + Vector2i(2, 4), Vector2i(T - 4, 5)), _pal["door"])
+			_rect(img, Rect2i(o + Vector2i(2, 9), Vector2i(T - 4, 3)), _shade(_pal["door"], -0.1))
 			for x: int in range(2, T - 2):
 				if (x / 2) % 2 == 0:
 					img.set_pixelv(o + Vector2i(x, 6), acc)
-			_rect(img, Rect2i(o + Vector2i(2, 12), Vector2i(T - 4, 1)), PAL["ink"])
+			_rect(img, Rect2i(o + Vector2i(2, 12), Vector2i(T - 4, 1)), _pal["ink"])
 	else:
 		# Door in a wall running up-down: posts at the top and bottom, panel up-down.
-		_rect(img, Rect2i(o, Vector2i(T, 2)), PAL["edge"])
-		_rect(img, Rect2i(o + Vector2i(0, T - 3), Vector2i(T, 3)), PAL["face"])
+		_rect(img, Rect2i(o, Vector2i(T, 2)), _pal["edge"])
+		_rect(img, Rect2i(o + Vector2i(0, T - 3), Vector2i(T, 3)), _pal["face"])
 		if open:
-			_rect(img, Rect2i(o + Vector2i(6, 2), Vector2i(4, 2)), PAL["door"])
-			_rect(img, Rect2i(o + Vector2i(6, T - 5), Vector2i(4, 2)), PAL["door"])
+			_rect(img, Rect2i(o + Vector2i(6, 2), Vector2i(4, 2)), _pal["door"])
+			_rect(img, Rect2i(o + Vector2i(6, T - 5), Vector2i(4, 2)), _pal["door"])
 		else:
-			_rect(img, Rect2i(o + Vector2i(5, 2), Vector2i(6, T - 5)), PAL["door"])
-			_rect(img, Rect2i(o + Vector2i(5, 2), Vector2i(1, T - 5)), _shade(PAL["door"], 0.1))
-			_rect(img, Rect2i(o + Vector2i(10, 2), Vector2i(1, T - 5)), PAL["ink"])
+			_rect(img, Rect2i(o + Vector2i(5, 2), Vector2i(6, T - 5)), _pal["door"])
+			_rect(img, Rect2i(o + Vector2i(5, 2), Vector2i(1, T - 5)), _shade(_pal["door"], 0.1))
+			_rect(img, Rect2i(o + Vector2i(10, 2), Vector2i(1, T - 5)), _pal["ink"])
 			for y: int in range(2, T - 3):
 				if (y / 2) % 2 == 0:
 					img.set_pixelv(o + Vector2i(7, y), acc)
 					img.set_pixelv(o + Vector2i(8, y), acc)
 	# Door light: amber when shut, cyan when open.
-	img.set_pixelv(o + Vector2i(1, 1), PAL["screen"] if open else acc)
+	img.set_pixelv(o + Vector2i(1, 1), _pal["screen"] if open else acc)
 
 
 static func _cover(img: Image, c: Vector2i, o: Vector2i) -> void:
-	var col: Color = PAL["crate"] if _hash(c, 3) % 3 != 0 else PAL["crate2"]
+	var col: Color = _pal["crate"] if _hash(c, 3) % 3 != 0 else _pal["crate2"]
 	# Top face, then a 4px front face (low cover reads lower than a wall's 6px).
-	_rect(img, Rect2i(o + Vector2i(1, 2), Vector2i(14, 12)), PAL["ink"])
+	_rect(img, Rect2i(o + Vector2i(1, 2), Vector2i(14, 12)), _pal["ink"])
 	_rect(img, Rect2i(o + Vector2i(2, 3), Vector2i(12, 7)), col)
 	_rect(img, Rect2i(o + Vector2i(2, 3), Vector2i(12, 1)), _shade(col, 0.12))
 	_rect(img, Rect2i(o + Vector2i(2, 10), Vector2i(12, 3)), _shade(col, -0.14))
@@ -201,7 +216,7 @@ static func _cover(img: Image, c: Vector2i, o: Vector2i) -> void:
 
 
 static func _exit(img: Image, o: Vector2i) -> void:
-	var acc: Color = PAL["accent"]
+	var acc: Color = _pal["accent"]
 	for i: int in range(1, T - 1):
 		img.set_pixelv(o + Vector2i(i, 1), acc)
 		img.set_pixelv(o + Vector2i(i, T - 2), acc)

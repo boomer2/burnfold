@@ -188,7 +188,7 @@ func test_board_fog_follows_the_screens_visibility_and_hides_remembered_enemies(
 	assert_eq(board.fog_state(thug.cell), QmLight.Fog.REMEMBERED)
 	assert_false(board.unit_sprite(thug.id).visible)
 	assert_true(board.unit_sprite("cap").visible, "crew stay drawn")
-	assert_eq(board.fog_image().get_pixelv(thug.cell * 16 + Vector2i(4, 4)), QmLight.REMEMBERED)
+	assert_eq(board.fog_image().get_pixelv(thug.cell * 16 + Vector2i(4, 4)), board.memory_tint(), "remembered tint of the sector palette")
 	# Never seen: UNKNOWN and black.
 	seen.erase(thug.cell)
 	board.sync(seen, vis, Vector2i(2, 2), [] as Array[Vector2i], "cap")

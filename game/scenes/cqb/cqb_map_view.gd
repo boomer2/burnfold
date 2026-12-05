@@ -53,6 +53,8 @@ func _ready() -> void:
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--cqb-hull="):
 			hull = a.substr("--cqb-hull=".length())
+		elif a.begins_with("--cqb-sector="):
+			CqbTopBoard.force_palette = a.substr("--cqb-sector=".length())  # Art-QM-5 previews
 	set_process(true)
 
 
@@ -191,6 +193,12 @@ func cell_to_view(c: Vector2i) -> Vector2:
 	if is_top() and _top_board != null:
 		return _top_board.to_screen(CqbTopBoard.cell_center(c))
 	return (Vector2(c) + Vector2(0.5, 0.5)) * float(TILE_16)
+
+
+## Art-QM-7: decals for an action that was not played on the board (the enemy turn).
+func record_combat(unit_id: String, action: Dictionary, res: Dictionary) -> void:
+	if is_top() and _top_board != null:
+		_top_board.record_combat(unit_id, action, res)
 
 
 func play_action(unit_id: String, action: Dictionary, res: Dictionary) -> void:
