@@ -136,22 +136,25 @@ func tooltip_obstacles() -> Array[Rect2]:
 	var origin: Vector2 = Vector2.ZERO
 	if map != null:
 		origin = (map as Control).position
+	var z: float = float(map.zoom_level()) if map != null and map.has_method("zoom_level") else 1.0
 	if board != null:
-		origin += board.position
+		# Board space -> screen space goes through the camera (zoom + offset).
+		var cam: Vector2 = origin + board.position
 		for id: Variant in board.unit_ids():
 			var spr: QmCrewSprite = board.unit_sprite(str(id))
 			if spr != null and spr.visible:
-				out.append(Rect2(spr.body_rect().grow(2.0).position + origin, spr.body_rect().grow(2.0).size))
+				var br: Rect2 = spr.body_rect().grow(2.0)
+				out.append(Rect2(br.position * z + cam, br.size * z))
 		var lof: Dictionary = board.line_of_fire()
 		if not lof.is_empty():
-			var a: Vector2 = (lof["from"] as Vector2) + origin
-			var b: Vector2 = (lof["to"] as Vector2) + origin
+			var a: Vector2 = (lof["from"] as Vector2) * z + cam
+			var b: Vector2 = (lof["to"] as Vector2) * z + cam
 			var n: int = maxi(1, int(a.distance_to(b) / 4.0))
 			for i: int in n + 1:
 				var p: Vector2 = a.lerp(b, float(i) / float(n))
 				out.append(Rect2(p - Vector2(2, 2), Vector2(4, 4)))
 	var c: Vector2 = screen.cell_anchor(screen.cursor)
-	out.append(Rect2(c - Vector2(9, 9), Vector2(18, 18)))
+	out.append(Rect2(c - Vector2(9, 9) * z, Vector2(18, 18) * z))
 	for r: Rect2 in panels():
 		out.append(r.grow(1.0))
 	return out
@@ -178,11 +181,12 @@ func tooltip_rect() -> Rect2:
 	var sz: Vector2 = tooltip_size(shot)
 	var anchor: Vector2 = screen.cell_anchor(screen.cursor)
 	var obstacles: Array[Rect2] = tooltip_obstacles()
+	var zf: float = float((screen._map as CqbMapView).zoom_level()) if screen._map != null and screen._map.has_method("zoom_level") else 1.0
 	var best: Rect2 = Rect2()
 	var best_score: float = INF
 	for ring: int in 3:
-		var gap: float = 12.0 + float(ring) * 22.0
-		var up: float = 22.0 + float(ring) * 10.0
+		var gap: float = (12.0 + float(ring) * 22.0) * zf
+		var up: float = (22.0 + float(ring) * 10.0) * zf
 		var spots: Array[Vector2] = [
 			Vector2(anchor.x + gap, anchor.y - sz.y * 0.5),
 			Vector2(anchor.x - gap - sz.x, anchor.y - sz.y * 0.5),

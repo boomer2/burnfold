@@ -72,7 +72,7 @@ func test_board_area_is_the_whole_screen_and_plates_stay_in_the_corners() -> voi
 		assert_true(hit, "corner %s" % corner)
 	var board: CqbTopBoard = (s.get_node("%MapView") as CqbMapView).top_board()
 	var o: Vector2 = board.snap_camera(view)
-	var sb: Rect2 = Rect2(o + board.seen_bounds().position, board.seen_bounds().size)
+	var sb: Rect2 = Rect2(o + board.seen_bounds().position * float(board.zoom), board.seen_bounds().size * float(board.zoom))
 	assert_true(Rect2(Vector2.ZERO, view).encloses(sb), "the seen map sits on screen")
 
 
@@ -142,18 +142,17 @@ func _tooltip_clear(s: Control) -> void:
 	assert_true(Rect2(Vector2.ZERO, Vector2(640, 360)).encloses(r), "on screen: %s" % r)
 	var map: CqbMapView = s.get_node("%MapView")
 	var board: CqbTopBoard = map.top_board()
-	var origin: Vector2 = map.position + board.position
 	for id: String in board.unit_ids():
 		var spr: QmCrewSprite = board.unit_sprite(id)
 		if not spr.visible:
 			continue
-		var b: Rect2 = spr.body_rect()
-		var br: Rect2 = Rect2(b.position + origin, b.size)
+		var br: Rect2 = board.rect_to_screen(spr.body_rect())  # through the camera (zoom + offset)
+		br.position += map.position
 		assert_false(r.intersects(br), "tooltip %s covers %s %s" % [r, id, br])
 	var lof: Dictionary = board.line_of_fire()
 	if not lof.is_empty():
-		var a: Vector2 = (lof["from"] as Vector2) + origin
-		var z: Vector2 = (lof["to"] as Vector2) + origin
+		var a: Vector2 = board.to_screen(lof["from"] as Vector2) + map.position
+		var z: Vector2 = board.to_screen(lof["to"] as Vector2) + map.position
 		for i: int in 21:
 			assert_false(r.has_point(a.lerp(z, float(i) / 20.0)), "line of fire crosses the tooltip")
 	for p: Rect2 in hud.panels():

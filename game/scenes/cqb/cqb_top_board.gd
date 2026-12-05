@@ -25,6 +25,7 @@ const FX_TW: int = 24
 const CHEST: float = 7.0
 
 var tw: int = T
+var zoom: int = clampi(start_zoom, ZOOM_MIN, ZOOM_MAX)
 var hull: String = IsoCqbPainter.HULL_FOE
 var battle: CqbBattle
 var seen: Dictionary = {}
@@ -61,6 +62,11 @@ var _range_key: String = ""
 var _built: bool = false
 var _cam_pos: Vector2 = Vector2.ZERO
 var _cam_ready: bool = false
+var _manual: bool = false
+var _pan: Vector2 = Vector2.ZERO
+var _fast: float = 0.0
+var _look_id: String = ""
+var _look_left: float = 0.0
 
 
 class _Layer:
@@ -74,6 +80,7 @@ class _Layer:
 
 func _init() -> void:
 	name = "TopBoard"
+	scale = Vector2(zoom, zoom)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_deck = Sprite2D.new()
 	_deck.name = "Deck"
@@ -150,6 +157,8 @@ func sync(p_seen: Dictionary, p_visible: Dictionary, p_cursor: Vector2i, p_path:
 	visible_now = p_visible
 	cursor = p_cursor
 	path = p_path
+	if p_selected != selected_id:
+		recentre()
 	selected_id = p_selected
 	if battle == null:
 		return
@@ -347,6 +356,7 @@ func settle() -> void:
 			if last.distance_to(prev) > 0.5:
 				spr.dir8 = QmCrewPainter.dir_of(last - prev)
 	_queues.clear()
+	_look_left = 0.0  # a finished scene: the enemy-turn glance is over
 	for id2: Variant in _units.keys():
 		var u: CqbUnit = battle.unit(str(id2)) if battle != null else null
 		if u != null:
@@ -388,69 +398,161 @@ func is_faded(_c: Vector2i) -> bool:
 
 
 # ----------------------------------------------------------------- camera ----
+## Art-QM zoom/camera: the board node is scaled by a whole number (1x-3x, default 2x) and kept
+## on whole screen pixels, so the deck, light dither and fog stay crisp (nearest filter, no
+## sub-pixel shimmer). The camera is a screen-space offset: it centres the selected unit, eases
+## after it, jumps quickly on a selection change, and can be panned by hand until the next key
+## or selection. Everything is clamped to the map plus a margin; small maps sit centred.
+
+const ZOOM_MIN: int = 1
+const ZOOM_MAX: int = 3
+## Zoom a new board starts at (remembered across battles for the session).
+static var start_zoom: int = 2
+## Margin beyond the map edge the camera may show (board px).
+const CAM_MARGIN: float = 16.0
+const CAM_FAST_RATE: float = 18.0
+const CAM_FAST_SEC: float = 0.4
+const LOOK_SEC: float = 1.4
+
 
 ## Art-QM-8: the board may use the whole screen (the HUD is thin plates in the corners).
 static func free_rect(view: Vector2) -> Rect2:
 	return Rect2(0.0, 2.0, maxf(64.0, view.x), maxf(64.0, view.y - 4.0))
 
 
-func camera_offset(focus: Vector2, view: Vector2) -> Vector2:
-	var b: Rect2 = seen_bounds().grow(8.0)
+## Board-local point -> this board's parent space (the map view) and back.
+func to_screen(p: Vector2) -> Vector2:
+	return position + p * float(zoom)
+
+
+func to_board(p: Vector2) -> Vector2:
+	return (p - position) / float(zoom)
+
+
+## A board-space rect in the parent's space.
+func rect_to_screen(r: Rect2) -> Rect2:
+	return Rect2(to_screen(r.position), r.size * float(zoom))
+
+
+func set_zoom(z: int, view: Vector2 = Vector2(640, 360)) -> bool:
+	var nz: int = clampi(z, ZOOM_MIN, ZOOM_MAX)
+	if nz == zoom:
+		return false
 	var free: Rect2 = free_rect(view)
-	var cam: Vector2 = Vector2.ZERO
+	var world: Vector2 = (free.get_center() - _cam_pos) / float(zoom)  # board point at the view centre
+	zoom = nz
+	start_zoom = nz
+	scale = Vector2(zoom, zoom)
+	if _manual:
+		_pan = clamp_offset(free.get_center() - world * float(zoom), view)
+	_cam_pos = follow_target(view)
+	_cam_ready = true
+	position = (_cam_pos + Vector2(feel.offset())).round()
+	return true
+
+
+## The map plus a margin, board px.
+func camera_bounds() -> Rect2:
+	return ext.grow(CAM_MARGIN) if ext.size.x > 0.0 else Rect2(0, 0, 640, 360)
+
+
+## Clamp a camera offset (screen px): centred on an axis when the map is smaller than the
+## view, else inside the map's edges.
+func clamp_offset(o: Vector2, view: Vector2) -> Vector2:
+	var b: Rect2 = camera_bounds()
+	var free: Rect2 = free_rect(view)
+	var out: Vector2 = o
 	for axis: int in 2:
-		if b.size[axis] <= free.size[axis]:
-			cam[axis] = b.get_center()[axis] - free.get_center()[axis]
+		var size_px: float = b.size[axis] * float(zoom)
+		if size_px <= free.size[axis]:
+			out[axis] = free.get_center()[axis] - b.get_center()[axis] * float(zoom)
 		else:
-			cam[axis] = clampf(focus[axis] - free.get_center()[axis], b.position[axis] - free.position[axis], b.end[axis] - free.end[axis])
-	return -cam.round()
+			out[axis] = clampf(o[axis], free.end[axis] - b.end[axis] * float(zoom), free.position[axis] - b.position[axis] * float(zoom))
+	return out.round()
+
+
+## The offset that puts a board point in the middle of the view (clamped).
+func camera_offset(focus: Vector2, view: Vector2) -> Vector2:
+	return clamp_offset(free_rect(view).get_center() - focus * float(zoom), view)
+
+
+## Where the camera wants to be: the manual pan, else centred on the focus.
+func follow_target(view: Vector2) -> Vector2:
+	if _manual:
+		return clamp_offset(_pan, view)
+	return camera_offset(focus_point(), view)
 
 
 func update_camera(view: Vector2, delta: float) -> Vector2:
 	if not _cam_ready:
-		_cam_pos = camera_offset(focus_point(), view)
+		_cam_pos = follow_target(view)
 		_cam_ready = true
 	elif delta > 0.0:
+		_fast = maxf(0.0, _fast - delta)
+		_look_left = maxf(0.0, _look_left - delta)
 		var target: Vector2 = follow_target(view)
-		_cam_pos = _cam_pos.lerp(target, 1.0 - exp(-CAM_RATE * delta))
+		var rate: float = CAM_FAST_RATE if _fast > 0.0 else CAM_RATE
+		_cam_pos = _cam_pos.lerp(target, 1.0 - exp(-rate * delta))
 		if _cam_pos.distance_to(target) < 0.5:
 			_cam_pos = target
 	return (_cam_pos + Vector2(feel.offset())).round()
 
 
-## Dead-zone follow, as on the iso board: the focus stays inside the middle of the free area
-## and the seen area stays framed; maps of any size scroll (no 40x22 limit).
-func follow_target(view: Vector2) -> Vector2:
-	if not _cam_ready:
-		return camera_offset(focus_point(), view)
-	var b: Rect2 = seen_bounds().grow(8.0)
-	var free: Rect2 = free_rect(view)
-	var comfort: Rect2 = free.grow_individual(-free.size.x * CAM_COMFORT, -free.size.y * CAM_COMFORT,
-			-free.size.x * CAM_COMFORT, -free.size.y * CAM_COMFORT)
-	var f: Vector2 = focus_point()
-	var o: Vector2 = _cam_pos
-	for axis: int in 2:
-		var lo: float
-		var hi: float
-		if b.size[axis] <= free.size[axis]:
-			lo = free.position[axis] - b.position[axis]
-			hi = free.end[axis] - b.end[axis]
-		else:
-			lo = free.end[axis] - b.end[axis]
-			hi = free.position[axis] - b.position[axis]
-			o[axis] = clampf(o[axis], comfort.position[axis] - f[axis], comfort.end[axis] - f[axis])
-		o[axis] = clampf(o[axis], lo, hi)
-	return o.round()
-
-
 func snap_camera(view: Vector2) -> Vector2:
-	_cam_pos = camera_offset(focus_point(), view)
+	_cam_pos = follow_target(view)
 	_cam_ready = true
 	return _cam_pos
 
 
 func camera_settled(view: Vector2) -> bool:
 	return _cam_ready and _cam_pos.distance_to(follow_target(view)) < 0.5
+
+
+func is_manual() -> bool:
+	return _manual
+
+
+## Hand panning (middle-drag, edge-pan, Shift+arrows): `d` screen px, applied at once.
+func pan_by(d: Vector2, view: Vector2) -> void:
+	if not _manual:
+		_manual = true
+		_pan = _cam_pos
+	_pan = clamp_offset(_pan + d, view)
+	_cam_pos = _pan
+	_cam_ready = true
+
+
+## Back to following the selected unit (any key, any selection change), at a quick pace.
+func recentre() -> void:
+	_manual = false
+	_look_left = 0.0
+	_fast = CAM_FAST_SEC
+
+
+## Enemy turn: look at a visible enemy for a moment, then go back to the squad.
+func look_at_id(id: String) -> void:
+	if not _units.has(id):
+		return
+	_manual = false
+	_look_id = id
+	_look_left = LOOK_SEC
+	_fast = CAM_FAST_SEC
+
+
+## A cursor moved by key: pan just enough to keep it inside the view.
+func ensure_cursor_visible(view: Vector2, pad: float = 28.0) -> void:
+	var o: Vector2 = follow_target(view)
+	var c: Vector2 = cell_center(cursor) * float(zoom) + o
+	var free: Rect2 = free_rect(view).grow(-pad)
+	var shift: Vector2 = Vector2.ZERO
+	for axis: int in 2:
+		if c[axis] < free.position[axis]:
+			shift[axis] = free.position[axis] - c[axis]
+		elif c[axis] > free.end[axis]:
+			shift[axis] = free.end[axis] - c[axis]
+	if shift != Vector2.ZERO:
+		_manual = true
+		_pan = clamp_offset(o + shift, view)
 
 
 ## Pixel bounds of the seen cells (plus head room for figures on the top row).
@@ -472,12 +574,17 @@ func seen_bounds() -> Rect2:
 	return Rect2(Vector2(lo * T) - Vector2(0, 8), Vector2((hi - lo + Vector2i.ONE) * T) + Vector2(0, 8))
 
 
+## The board point the camera centres: the unit being looked at (enemy turn), else the
+## selected unit's body, else the cursor tile.
 func focus_point() -> Vector2:
-	var f: Vector2 = cell_center(cursor)
+	if _look_left > 0.0:
+		var look: QmCrewSprite = _units.get(_look_id, null) as QmCrewSprite
+		if look != null and look.visible:
+			return look.position - Vector2(0.0, CHEST)
 	var spr: QmCrewSprite = _units.get(selected_id, null) as QmCrewSprite
 	if spr != null:
-		f = (spr.position + f) * 0.5
-	return f
+		return spr.position - Vector2(0.0, CHEST)
+	return cell_center(cursor)
 
 
 # ------------------------------------------------------------- move range ----

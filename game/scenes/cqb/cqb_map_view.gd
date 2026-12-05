@@ -12,6 +12,9 @@ static var force_iso: bool = false
 const TILE_16: int = 16
 const COL_PATH := Color(0.45, 0.7, 1.0, 0.4)
 const COL_CURSOR := Color("ffe060")
+## Edge-pan band and speed (screen px, px per second).
+const EDGE_PX: float = 2.0
+const EDGE_SPEED: float = 240.0
 
 var battle: CqbBattle
 var cursor: Vector2i = Vector2i.ZERO
@@ -36,6 +39,8 @@ var _selected_id: String = ""
 var _iso_board: CqbIsoBoard
 var _top_board: CqbTopBoard
 var _use_iso: bool = false
+var _dragging: bool = false
+var _pointer_in: bool = false
 
 
 func _ready() -> void:
@@ -184,7 +189,7 @@ func cell_to_view(c: Vector2i) -> Vector2:
 	if is_iso() and _iso_board != null:
 		return _iso_board.position + Iso.cell_center(c, _iso_board.tw)
 	if is_top() and _top_board != null:
-		return _top_board.position + CqbTopBoard.cell_center(c)
+		return _top_board.to_screen(CqbTopBoard.cell_center(c))
 	return (Vector2(c) + Vector2(0.5, 0.5)) * float(TILE_16)
 
 
@@ -199,13 +204,18 @@ func play_action(unit_id: String, action: Dictionary, res: Dictionary) -> void:
 func cell_at(local: Vector2) -> Vector2i:
 	var bd: Node2D = board()
 	if bd != null:
-		return bd.cell_at(local - bd.position)
+		return bd.cell_at((local - bd.position) / bd.scale)  # the camera transform (zoom + offset)
 	return Vector2i(int(local.x) / TILE_16, int(local.y) / TILE_16)
 
 
 func _gui_input(event: InputEvent) -> void:
 	if battle == null:
 		return
+	if is_top() and _top_board != null and _camera_input(event):
+		accept_event()
+		return
+	if event is InputEventMouseMotion:
+		_pointer_in = true
 	if event is InputEventMouseMotion or (event is InputEventMouseButton and event.pressed):
 		var c: Vector2i = cell_at((event as InputEventMouse).position)
 		if battle.grid.in_bounds(c):
@@ -215,13 +225,102 @@ func _gui_input(event: InputEvent) -> void:
 				cell_clicked.emit(c)
 
 
+## Wheel zoom and middle-drag panning (top-down board). True when the event was used.
+func _camera_input(event: InputEvent) -> bool:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_MIDDLE:
+			_dragging = mb.pressed
+			return true
+		if mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			zoom_by(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+			return true
+	elif event is InputEventMouseMotion and _dragging:
+		pan_by((event as InputEventMouseMotion).relative)
+		return true
+	return false
+
+
 signal cell_hovered(cell: Vector2i)
 signal cell_clicked(cell: Vector2i)
 
 
 func _process(delta: float) -> void:
 	if has_board() and battle != null:
+		if is_top() and _top_board != null:
+			_edge_pan(delta)
 		_apply_iso_camera(delta)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_MOUSE_EXIT:
+		_pointer_in = false
+		_dragging = false
+
+
+## Edge-pan: the pointer (seen moving over the map, not over a HUD plate) within a few px of
+## the screen edge slides the camera that way.
+func _edge_pan(delta: float) -> void:
+	if not _pointer_in or _dragging or delta <= 0.0:
+		return
+	var dir: Vector2 = edge_pan_dir(get_local_mouse_position())
+	if dir != Vector2.ZERO:
+		pan_by(dir * EDGE_SPEED * delta)
+
+
+## Which way a pointer at `p` (map-view px) pans the camera: the map slides toward the pointer's
+## edge; (0, 0) away from the edges.
+func edge_pan_dir(p: Vector2) -> Vector2:
+	var v: Vector2 = iso_view()
+	var dir: Vector2 = Vector2.ZERO
+	if p.x <= EDGE_PX:
+		dir.x = 1.0
+	elif p.x >= v.x - EDGE_PX:
+		dir.x = -1.0
+	if p.y <= EDGE_PX:
+		dir.y = 1.0
+	elif p.y >= v.y - EDGE_PX:
+		dir.y = -1.0
+	return dir
+
+
+# ------------------------------------------------------------- zoom / camera ----
+
+## Art-QM zoom: current whole-number scale of the top-down board (1 for the others).
+func zoom_level() -> int:
+	return _top_board.zoom if is_top() and _top_board != null else 1
+
+
+func zoom_by(step: int) -> void:
+	if is_top() and _top_board != null and _top_board.set_zoom(_top_board.zoom + step, iso_view()):
+		_apply_iso_camera()
+		queue_redraw()
+
+
+func set_zoom_level(z: int) -> void:
+	zoom_by(z - zoom_level())
+
+
+func pan_by(d: Vector2) -> void:
+	if is_top() and _top_board != null:
+		_top_board.pan_by(d, iso_view())
+		_apply_iso_camera()
+
+
+func recentre() -> void:
+	if is_top() and _top_board != null:
+		_top_board.recentre()
+
+
+func look_at_unit(id: String) -> void:
+	if is_top() and _top_board != null:
+		_top_board.look_at_id(id)
+
+
+func ensure_cursor_visible() -> void:
+	if is_top() and _top_board != null:
+		_top_board.cursor = cursor
+		_top_board.ensure_cursor_visible(iso_view())
 
 
 func _draw() -> void:
