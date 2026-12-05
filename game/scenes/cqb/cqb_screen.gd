@@ -929,7 +929,8 @@ func _build_a04_hud() -> void:
 	_end_hud_btn.position = Vector2(500, 170)
 	_end_hud_btn.pressed.connect(func() -> void: handle_action("cqb_end_turn"))
 	_hud.add_child(_end_hud_btn)
-	_iso_hud = CqbIsoHud.new()
+	# Art-QM-8: the thin green HUD goes with the top-down board; the iso fallback keeps ISO-6.
+	_iso_hud = CqbIsoHud.new() if _map.is_iso() else CqbThinHud.new()
 	_iso_hud.screen = self
 	_iso_hud.visible = false
 	_hud.add_child(_iso_hud)

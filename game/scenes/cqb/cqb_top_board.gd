@@ -9,7 +9,8 @@ extends Node2D
 
 const T: int = QmTilePainter.T
 const DIM: Color = CqbIsoBoard.DIM
-const RANGE_FILL: Color = CqbIsoBoard.RANGE_FILL
+## Art-QM-8: a light fill (the edge line carries the range) so the flashlight cones stay readable.
+const RANGE_FILL: Color = Color(0.16, 0.62, 0.78, 0.07)
 const RANGE_EDGE: Color = CqbIsoBoard.RANGE_EDGE
 const FOG_SEEN: Color = CqbIsoBoard.FOG_SEEN
 const VOID: Color = Color8(6, 7, 10)
@@ -388,9 +389,14 @@ func is_faded(_c: Vector2i) -> bool:
 
 # ----------------------------------------------------------------- camera ----
 
+## Art-QM-8: the board may use the whole screen (the HUD is thin plates in the corners).
+static func free_rect(view: Vector2) -> Rect2:
+	return Rect2(0.0, 2.0, maxf(64.0, view.x), maxf(64.0, view.y - 4.0))
+
+
 func camera_offset(focus: Vector2, view: Vector2) -> Vector2:
 	var b: Rect2 = seen_bounds().grow(8.0)
-	var free: Rect2 = CqbIsoBoard.free_rect(view)
+	var free: Rect2 = free_rect(view)
 	var cam: Vector2 = Vector2.ZERO
 	for axis: int in 2:
 		if b.size[axis] <= free.size[axis]:
@@ -418,7 +424,7 @@ func follow_target(view: Vector2) -> Vector2:
 	if not _cam_ready:
 		return camera_offset(focus_point(), view)
 	var b: Rect2 = seen_bounds().grow(8.0)
-	var free: Rect2 = CqbIsoBoard.free_rect(view)
+	var free: Rect2 = free_rect(view)
 	var comfort: Rect2 = free.grow_individual(-free.size.x * CAM_COMFORT, -free.size.y * CAM_COMFORT,
 			-free.size.x * CAM_COMFORT, -free.size.y * CAM_COMFORT)
 	var f: Vector2 = focus_point()
