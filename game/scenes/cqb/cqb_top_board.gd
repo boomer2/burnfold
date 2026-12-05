@@ -5,6 +5,9 @@ extends Node2D
 ## Art-QM-6) y-sorted on the deck. Same public surface as CqbIsoBoard (sync, play_action,
 ## cell_at, camera, move range, line of fire, shot fx) so the screen and the iso HUD drive either.
 ## Art-QM-2/3/4 (QmLight): flashlight cones, room lamps, 7 dithered light levels, three-state fog.
+## Art-QM-5: the deck, wall, door and fog colours come from a sector palette (QmPalettes).
+## Art-QM-7: permanent decals (QmDecals) in a layer under the light overlay. Remembered doors keep
+## the state they were last seen in.
 ## Visual only: reads the battle, never changes it.
 
 const T: int = QmTilePainter.T
@@ -38,6 +41,15 @@ var ext: Rect2 = Rect2()
 var sfx: ShotSfx
 var feel: BoardFeel = BoardFeel.new()
 
+## Dev / test override of the sector palette ("" = pick from the battle; `--cqb-sector=<id>`).
+static var force_palette: String = ""
+var palette_id: String = QmPalettes.FALLBACK
+var _pal: Dictionary = QmTilePainter.PAL
+var _shade: Color = QmLight.SHADOW
+var _memory: Color = QmLight.REMEMBERED
+var _decal: Sprite2D
+var _decal_img: Image
+var _decals: Array[Dictionary] = []
 var _deck: Sprite2D
 var _deck_img: Image
 var _fog: Sprite2D
@@ -86,6 +98,10 @@ func _init() -> void:
 	_deck.name = "Deck"
 	_deck.centered = false
 	add_child(_deck)
+	_decal = Sprite2D.new()
+	_decal.name = "Decals"
+	_decal.centered = false
+	add_child(_decal)
 	_fog = Sprite2D.new()
 	_fog.name = "Fog"
 	_fog.centered = false
@@ -109,6 +125,8 @@ func is_built() -> bool:
 
 
 func build(b: CqbBattle) -> void:
+	if b != battle:
+		_decals.clear()  # decals belong to one battle
 	battle = b
 	_door_open.clear()
 	for id: Variant in _units.keys():
@@ -120,8 +138,14 @@ func build(b: CqbBattle) -> void:
 		_built = false
 		return
 	var g: CqbGrid = battle.grid
-	_deck_img = QmTilePainter.deck_image(g)
+	set_palette(pick_palette())
+	_deck_img = QmTilePainter.deck_image(g, _pal)
 	_deck.texture = ImageTexture.create_from_image(_deck_img)
+	var bs: Vector2i = QmTilePainter.board_size(g)
+	_decal_img = Image.create(bs.x, bs.y, false, Image.FORMAT_RGBA8)
+	for d: Dictionary in _decals:
+		QmDecals.paint(_decal_img, d)
+	_decal.texture = ImageTexture.create_from_image(_decal_img)
 	ext = Rect2(Vector2.ZERO, Vector2(QmTilePainter.board_size(g)))
 	for c: Vector2i in g.door_cells():
 		_door_open[c] = g.door_state(c) == CqbGrid.DoorState.OPEN
@@ -176,10 +200,13 @@ func _sync_doors() -> void:
 	var g: CqbGrid = battle.grid
 	var dirty: bool = false
 	for c: Vector2i in g.door_cells():
+		# A remembered door (seen before, not in view now) keeps the state it was last seen in.
+		if bool(seen.get(c, false)) and not bool(visible_now.get(c, false)):
+			continue
 		var open: bool = g.door_state(c) == CqbGrid.DoorState.OPEN
 		if bool(_door_open.get(c, not open)) == open:
 			continue
-		QmTilePainter.paint_cell(_deck_img, g, c)
+		QmTilePainter.paint_cell(_deck_img, g, c, _pal, 1 if open else 0)
 		_door_open[c] = open
 		dirty = true
 	if dirty:
@@ -325,6 +352,7 @@ func play_action(unit_id: String, action: Dictionary, res: Dictionary, prev_path
 					spr.dir8 = QmCrewPainter.dir_of(Vector2(t.cell - u.cell))
 				_effects.append(shot_fx(u.cell, t.cell, bool(res.get("hit", false)), battle.turn * 31 + u.ammo))
 				_play_shot_sounds(bool(res.get("hit", false)))
+				record_combat(unit_id, action, res)
 				if not (res.get("dead_units", []) as Array).is_empty() or not (res.get("downed_units", []) as Array).is_empty():
 					feel.punch()
 		CqbAction.RELOAD:
@@ -334,6 +362,66 @@ func play_action(unit_id: String, action: Dictionary, res: Dictionary, prev_path
 			pass
 	spr.refresh()
 	_top.queue_redraw()
+
+
+# --------------------------------------------------- palette and decals ----
+
+## Art-QM-5: the palette for this battle (QmPalettes.pick on the setup, hull and enemy types).
+func pick_palette() -> String:
+	if QmPalettes.has(force_palette):
+		return force_palette
+	if battle == null:
+		return QmPalettes.default_id()
+	var types: Array = []
+	for u: CqbUnit in battle.units:
+		if u.side == CqbUnit.Side.ENEMY:
+			types.append(u.enemy_type)
+	return QmPalettes.pick(battle.setup, "own" if hull == IsoCqbPainter.HULL_OWN else "foe", types)
+
+
+func set_palette(id: String) -> void:
+	palette_id = id if QmPalettes.has(id) else QmPalettes.default_id()
+	_pal = QmPalettes.colors(palette_id)
+	_shade = QmPalettes.shade(palette_id)
+	_memory = QmPalettes.memory(palette_id)
+
+
+func palette() -> Dictionary:
+	return _pal
+
+
+func memory_tint() -> Color:
+	return _memory
+
+
+func shade_tint() -> Color:
+	return _shade
+
+
+func decals() -> Array[Dictionary]:
+	return _decals
+
+
+func decal_image() -> Image:
+	return _decal_img
+
+
+## Art-QM-7: stamp the decals of one accepted action (shots; the enemy turn calls this too).
+## The variant is seeded from the battle seed and the shot itself, so a replay paints the same.
+func record_combat(unit_id: String, action: Dictionary, res: Dictionary) -> void:
+	if battle == null or not bool(res.get("ok", false)) or str(action.get("kind", "")) != CqbAction.SHOOT:
+		return
+	var u: CqbUnit = battle.unit(unit_id)
+	var t: CqbUnit = battle.unit(str(action.get("target", "")))
+	if u == null or t == null:
+		return
+	var seed: int = QmDecals.seed_of([int(battle.setup.get("seed", 0)), battle.turn, unit_id, t.id, u.ammo, int(res.get("roll", 0))])
+	var add: Array[Dictionary] = QmDecals.from_shot(battle.grid, u.cell, t.cell, t.id, res, seed)
+	_decals.append_array(add)
+	if _decal_img != null:
+		for d: Dictionary in add:
+			QmDecals.paint(_decal_img, d)
+		(_decal.texture as ImageTexture).update(_decal_img)
 
 
 func _slot_of(u: CqbUnit) -> int:
@@ -951,7 +1039,7 @@ func _refresh_light() -> void:
 	var mask: Dictionary = visible_now
 	for l: Dictionary in _squad_lights():
 		QmLight.blit_add(g, _field, QmLight.light_patch(g, l, mask))
-	_fog_img = QmLight.overlay(g, _field, seen, visible_now, _fog_img)
+	_fog_img = QmLight.overlay(g, _field, seen, visible_now, _fog_img, _shade, _memory)
 	if _fog.texture == null or _fog.texture.get_size() != Vector2(_fog_img.get_size()):
 		_fog.texture = ImageTexture.create_from_image(_fog_img)
 	else:

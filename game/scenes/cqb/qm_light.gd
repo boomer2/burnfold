@@ -264,7 +264,10 @@ static func quantize(b: float, dither: float = 0.5) -> float:
 
 ## Overlay for the whole board (board-pixel size): black with alpha 1 - level over visible tiles
 ## (dithered per pixel), a grey-blue dim over remembered tiles, black over unknown tiles.
-static func overlay(g: CqbGrid, field: PackedFloat32Array, seen: Dictionary, visible_now: Dictionary, img: Image = null) -> Image:
+## Art-QM-5: `shade` (ambient tint of the dark side) and `memory` (remembered tint) come from the
+## sector palette.
+static func overlay(g: CqbGrid, field: PackedFloat32Array, seen: Dictionary, visible_now: Dictionary, img: Image = null,
+		shade: Color = SHADOW, memory: Color = REMEMBERED) -> Image:
 	var w: int = g.width * T
 	var h: int = g.height * T
 	if img == null or img.get_width() != w or img.get_height() != h:
@@ -277,13 +280,13 @@ static func overlay(g: CqbGrid, field: PackedFloat32Array, seen: Dictionary, vis
 				Fog.UNKNOWN:
 					img.fill_rect(r, UNKNOWN)
 				Fog.REMEMBERED:
-					img.fill_rect(r, REMEMBERED)
+					img.fill_rect(r, memory)
 				_:
 					for py: int in range(r.position.y, r.end.y):
 						for px: int in range(r.position.x, r.end.x):
 							var b: float = sample(g, field, Vector2(px + 0.5, py + 0.5))
 							var lv: float = quantize(b, bayer(px, py))
-							img.set_pixel(px, py, Color(SHADOW.r, SHADOW.g, SHADOW.b, 1.0 - lv))
+							img.set_pixel(px, py, Color(shade.r, shade.g, shade.b, 1.0 - lv))
 	return img
 
 

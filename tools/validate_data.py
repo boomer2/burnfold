@@ -167,6 +167,67 @@ def check_glyphs(strings, gloss, fonts):
                     err(f"{src} {r[key]} [{lg}]: characters missing from {LANG_FONT[lg]}: {''.join(sorted(miss))} ({codes})")
 
 
+PALETTE_FILE = "cqb_palettes.json"  # Art-QM-5 sector palettes (view-only art data; game/scenes/cqb/qm_palettes.gd)
+PALETTE_COLORS = ["floor", "floor2", "seam", "wall", "hull", "face", "edge", "accent",
+                  "ink", "crate", "crate2", "door", "screen", "locker", "pipe"]
+
+
+def _rgb(v, n):
+    return isinstance(v, list) and len(v) == n and all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 255 for x in v)
+
+
+def check_palettes(data_dir):
+    """Art-QM-5: data/cqb_palettes.json (skipped when the folder has none, e.g. fixtures)."""
+    path = Path(data_dir) / PALETTE_FILE
+    if not path.exists():
+        return
+    def e(key, reason):
+        err(f"cqb_palettes.json: {key}: {reason}")
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as ex:
+        e("(file)", f"invalid JSON at line {ex.lineno}"); return
+    meta = doc.get("_meta") if isinstance(doc, dict) else None
+    if not isinstance(meta, dict) or meta.get("schema") != "cqb_palettes" or meta.get("schema_version") != 1:
+        e("_meta", "expected schema 'cqb_palettes', schema_version 1")
+    items = doc.get("items") if isinstance(doc, dict) else None
+    if not isinstance(items, list) or not items:
+        e("items", "missing or empty"); return
+    ids = []
+    for i, it in enumerate(items):
+        pid = it.get("id") if isinstance(it, dict) else None
+        if not isinstance(pid, str) or not data_rules.ID_RE.match(pid):
+            e(f"items[{i}].id", "missing or not snake_case"); continue
+        if pid in ids:
+            e(f"items[{i}].id", f"duplicate '{pid}'")
+        ids.append(pid)
+        cols = it.get("colors")
+        if not isinstance(cols, dict):
+            e(f"{pid}.colors", "missing object"); continue
+        for k in PALETTE_COLORS:
+            if not _rgb(cols.get(k), 3):
+                e(f"{pid}.colors.{k}", "expected [r, g, b] 0-255")
+        for k in cols:
+            if k not in PALETTE_COLORS:
+                e(f"{pid}.colors.{k}", "unknown colour key")
+        if not _rgb(it.get("shade"), 3):
+            e(f"{pid}.shade", "expected [r, g, b] 0-255")
+        if not _rgb(it.get("memory"), 4):
+            e(f"{pid}.memory", "expected [r, g, b, a] 0-255")
+    if doc.get("default") not in ids:
+        e("default", f"unknown palette '{doc.get('default')}'")
+    sel = doc.get("select", {})
+    if not isinstance(sel, dict):
+        e("select", "expected object"); return
+    for table in ("hull", "maps", "enemies"):
+        t = sel.get(table, {})
+        if not isinstance(t, dict):
+            e(f"select.{table}", "expected object"); continue
+        for k, v in t.items():
+            if v not in ids:
+                e(f"select.{table}.{k}", f"unknown palette '{v}'")
+
+
 def _opt(name):
     if name in sys.argv:
         i = sys.argv.index(name)
@@ -183,6 +244,7 @@ def main():
     BUDGETS = _opt("--budgets") or BUDGETS
     data_errors, d = data_rules.validate(_opt("--data") or DATA, _opt("--data-overlay"))
     errors.extend(data_errors)
+    check_palettes(_opt("--data") or DATA)
     strings = check_loc(d)
     fonts = load_fonts()
     if fonts:
