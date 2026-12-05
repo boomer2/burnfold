@@ -267,7 +267,7 @@ func test_camera_scrolls_maps_larger_than_40_by_22() -> void:
 			seen[Vector2i(x, y)] = true
 	board.sync(seen, seen, Vector2i(1, 1), [] as Array[Vector2i], "")
 	var view: Vector2 = Vector2(640, 360)
-	var free: Rect2 = CqbIsoBoard.free_rect(view)
+	var free: Rect2 = CqbTopBoard.free_rect(view)
 	# 30x8 rows fit: centred top to bottom in the free area.
 	var o: Vector2 = board.snap_camera(view)
 	var r: Rect2 = Rect2(o + board.seen_bounds().position, board.seen_bounds().size)
