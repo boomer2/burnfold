@@ -346,7 +346,7 @@ func _glyph(p: Vector2, kind: String, a: float) -> void:
 			for i: int in 3:
 				draw_rect(Rect2(p + Vector2(1 + i, 1 + i), Vector2.ONE), c)
 				draw_rect(Rect2(p + Vector2(1 + i, 5 - i), Vector2.ONE), c)
-		"hit":
+		"hit", "damage":
 			c = Color(CqbHudStyle.AMBER, a)
 			for i2: int in 5:
 				draw_rect(Rect2(p + Vector2(i2, 1 + i2), Vector2.ONE), c)

@@ -134,6 +134,8 @@
     "over": "Game over",
     "g": "6",
     "room": "Port rail",
-    "deg": "270"
+    "deg": "270",
+    "part": "Right arm",
+    "state": "Stabilised"
   }
 }

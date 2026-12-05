@@ -566,7 +566,8 @@ func _log_result(unit_id: String, action: Dictionary, res: Dictionary) -> void:
 			var tname: String = unit_name(t) if t != null else str(action.get("target", ""))
 			if res.get("hit", false):
 				_append_log(Localization.format(tr("CQB_LOG_SHOT_HIT"), {
-					"name": who, "target": tname, "damage": int(res.get("damage", 0))}), "hit")
+					"name": who, "target": tname, "damage": int(res.get("damage", 0))}),
+					"damage" if t != null and t.side == CqbUnit.Side.PLAYER else "hit")
 			else:
 				_append_log(Localization.format(tr("CQB_LOG_SHOT_MISS"), {"name": who, "target": tname}), "miss")
 		CqbAction.RELOAD:

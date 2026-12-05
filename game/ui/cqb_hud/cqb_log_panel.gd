@@ -79,7 +79,7 @@ func _glyph(p: Vector2, kind: String, a: float) -> void:
 			c = CqbHudStyle.CYAN
 			c.a = a
 			draw_polyline(PackedVector2Array([p + Vector2(1, 1), p + Vector2(4, 3.5), p + Vector2(1, 6)]), c, 1.0)
-		"hit":
+		"hit", "damage":
 			c = CqbHudStyle.AMBER
 			c.a = a
 			draw_line(p + Vector2(0, 1), p + Vector2(5, 6), c, 1.0)
