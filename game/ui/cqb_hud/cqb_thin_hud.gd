@@ -4,8 +4,13 @@ extends CqbIsoHud
 ## with a 1px green line sit in the four corners and the board fills the rest of the 640x360 screen:
 ##   top-left      turn, side, AP pips / selected unit, weapon, ammo; next / end buttons under it
 ##   top-right     map, contract, ship time, alarm pips; the action list under it
-##   bottom-left   log, then the selected unit: portrait, HP, stance chips, body-part diagram,
-##                 implant slots (empty placeholders until implants have data)
+##   bottom-left   log (lines coloured by kind), then the selected unit: portrait, HP, stance
+##                 chips, a small body silhouette and three kit slots (weapon, crew traits, then
+##                 empty implant slots: there is no implant data yet); hover a slot for its name
+##   bottom        part readout: HEAD / TORSO / L.ARM / R.ARM / L.LEG / R.LEG, each coloured by
+##                 its state with a state mark (OK green bar, fracture or stabilised bleed amber,
+##                 bleeding red drop); hover a part for the words. The battle has no per-part
+##                 HP, so the state is shown instead of numbers
 ##   bottom-right  squad roster (click to select)
 ##   shot tooltip  thin amber plate placed beside the target, clear of figures and the line of fire
 ## Same screen calls as CqbIsoHud (hit_at / click_at / hud_command): every button, hotkey and
@@ -24,6 +29,16 @@ const END_R: Rect2 = Rect2(64, 37, 96, 14)
 const TR_R: Rect2 = Rect2(404, 3, 233, 31)
 const LOG_R: Rect2 = Rect2(3, 305, 172, 52)
 const UNIT_R: Rect2 = Rect2(179, 300, 192, 57)
+## Art-QM-8b: the per-part readout plate, between the unit plate and the roster.
+const PART_R: Rect2 = Rect2(374, 300, 114, 57)
+const PART_KEYS: Dictionary = {
+	"head": "CQB_HUD_PART_HEAD", "torso": "CQB_HUD_PART_TORSO", "left_arm": "CQB_HUD_PART_LEFT_ARM",
+	"right_arm": "CQB_HUD_PART_RIGHT_ARM", "left_leg": "CQB_HUD_PART_LEFT_LEG", "right_leg": "CQB_HUD_PART_RIGHT_LEG",
+}
+## Readout order: two columns (left side of the body, right side), three rows.
+const PART_ORDER: Array[String] = ["head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"]
+const T_RED: Color = Color8(236, 84, 72)
+const SLOT_N: int = 3
 const ACT_X: float = 537.0
 const ACT_Y: float = 38.0
 const ACT_W: float = 99.0
@@ -73,7 +88,7 @@ func stance_rect(i: int) -> Rect2:
 
 ## Every plate the HUD draws now (screen space): the board shows through everywhere else.
 func panels() -> Array[Rect2]:
-	var out: Array[Rect2] = [TL_R, NEXT_R, END_R, TR_R, LOG_R, UNIT_R, roster_area()]
+	var out: Array[Rect2] = [TL_R, NEXT_R, END_R, TR_R, LOG_R, UNIT_R, PART_R, roster_area()]
 	if screen != null and screen.battle != null:
 		out.append(actions_area())
 	return out
@@ -105,11 +120,95 @@ func hit_at(p: Vector2) -> String:
 	for k: int in 3:
 		if stance_rect(k).has_point(p):
 			return "stance:" + _stance_ids()[k]
+	for n: int in SLOT_N:
+		if slot_rect(n).grow(1.0).has_point(p):
+			return "slot:%d" % n
+	for n: int in PART_ORDER.size():
+		if part_cell(n).has_point(p):
+			return "part:" + PART_ORDER[n]
 	if NEXT_R.has_point(p):
 		return "next"
 	if END_R.has_point(p):
 		return "end"
 	return ""
+
+
+# ------------------------------------------------ part readout and kit ----
+
+## Readout row for a part: {"part", "label_key", "state_key", "color"} from the unit's injuries
+## (CqbUnitPanel.part_state): OK (green), bleeding (red), stabilised bleed or fracture (amber).
+static func part_row(u: CqbUnit, part: String) -> Dictionary:
+	var st: Dictionary = CqbUnitPanel.part_state(u.injuries, part)
+	var t: String = str(st["type"])
+	var key: String = "CQB_HUD_PART_OK"
+	var col: Color = GREEN
+	if t == "bleed":
+		key = "CQB_HUD_PART_STABLE" if bool(st["stabilized"]) else "CQB_INJURY_BLEED"
+		col = T_AMBER if bool(st["stabilized"]) else T_RED
+	elif t != "":
+		key = "CQB_INJURY_FRACTURE"
+		col = T_AMBER
+	var mark: String = "ok" if t == "" else ("stable" if t == "bleed" and bool(st["stabilized"]) else t)
+	return {"part": part, "label_key": PART_KEYS[part], "name_key": "CQB_PART_" + part.to_upper(),
+			"state_key": key, "color": col, "mark": mark}
+
+
+func part_cell(i: int) -> Rect2:
+	var cw: float = floorf((PART_R.size.x - 8.0) * 0.5)
+	return Rect2(PART_R.position.x + 4.0 + float(i % 2) * (cw + 1.0), PART_R.position.y + 3.0 + float(i / 2) * 17.0, cw, 16.0)
+
+
+func slot_rect(i: int) -> Rect2:
+	return Rect2(UNIT_R.position.x + 36.0 + float(i) * 12.0, UNIT_R.position.y + 35.0, 9, 9)
+
+
+## What fills the three kit slots, from data the unit already has: its weapon (cqb_weapons),
+## then its crew traits (crew_traits), then empty implant slots (implants have no data yet).
+func slots(u: CqbUnit) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if u == null:
+		return out
+	var reg: DataRegistry = screen._reg if screen != null else null
+	if u.weapon != "":
+		var w: Dictionary = reg.cqb_weapon(u.weapon) if reg != null else {}
+		out.append({"kind": "weapon", "id": u.weapon, "name_key": str(w.get("name_key", u.weapon)), "class": str(w.get("class", ""))})
+	for t: String in u.traits:
+		if out.size() >= SLOT_N:
+			break
+		var d: Dictionary = reg.crew_trait(t) if reg != null else {}
+		out.append({"kind": "trait", "id": t, "name_key": str(d.get("name_key", t)), "polarity": str(d.get("polarity", "flavor"))})
+	while out.size() < SLOT_N:
+		out.append({"kind": "empty"})
+	return out
+
+
+## Hover text of a kit slot.
+func slot_text(slot: Dictionary) -> String:
+	match str(slot.get("kind", "")):
+		"weapon":
+			return Localization.format(tr("CQB_HUD_SLOT_WEAPON"), {"name": tr(str(slot["name_key"]))})
+		"trait":
+			return Localization.format(tr("CQB_HUD_SLOT_TRAIT"), {"name": tr(str(slot["name_key"]))})
+	return tr("CQB_HUD_SLOT_EMPTY")
+
+
+## Log text colour by kind (the mockup colours its log): hits amber, damage to the crew red,
+## misses grey, aid green, turns and alarms in their own colours.
+static func log_color(kind: String) -> Color:
+	match kind:
+		"hit":
+			return T_AMBER
+		"damage", "alarm":
+			return T_RED
+		"miss":
+			return T_DIM
+		"aid":
+			return GREEN
+		"move":
+			return CqbHudStyle.CYAN
+		"turn":
+			return CqbHudStyle.HAZARD
+	return T_MAIN
 
 
 # ---------------------------------------------------------- shot tooltip ----
@@ -237,6 +336,7 @@ func _draw() -> void:
 	_draw_unit(b)
 	_draw_squad(b)
 	_draw_thin_tooltip()
+	_draw_slot_tip()
 
 
 func _draw_turn(b: CqbBattle) -> void:
@@ -368,8 +468,10 @@ func _draw_thin_log() -> void:
 		y -= h
 		var fade: float = clampf(1.0 - float(age) * 0.22, 0.4, 1.0)
 		var kind: String = str(kinds[i]) if i < kinds.size() else "info"
-		_glyph(Vector2(LOG_R.position.x + 5.0, y + 3.0), kind, fade)
-		var col: Color = T_MAIN if age == 0 else T_DIM
+		_glyph(Vector2(LOG_R.position.x + 5.0, y + 3.0), "hit" if kind == "damage" else kind, fade)
+		var col: Color = log_color(kind)
+		if age > 0:
+			col = col.lerp(T_DIM, 0.35)
 		col.a = fade
 		draw_multiline_string(f, Vector2(LOG_R.position.x + 14.0, y + f.get_ascent(CqbHudStyle.FONT_SIZE)), "\n".join(wrapped),
 				HORIZONTAL_ALIGNMENT_LEFT, width, CqbHudStyle.FONT_SIZE, rows, col, TextServer.BREAK_MANDATORY)
@@ -413,27 +515,114 @@ func _draw_unit(b: CqbBattle) -> void:
 		draw_rect(r, GREEN if on else GREEN_DIM, false)
 		var key: String = str(b.stance_def(sid).get("name_key", "CQB_STANCE_" + sid.to_upper()))
 		_text(r.position + Vector2(3, -1), tr(key), GREEN if on else T_DIM, r.size.x - 4.0)
-	# Implant slots: three empty placeholders (no implant data yet).
-	for i: int in 3:
-		var s: Rect2 = Rect2(o.x + 36.0 + float(i) * 12.0, o.y + 35.0, 9, 9)
-		draw_rect(s, GREEN_DIM, false)
-		draw_rect(Rect2(s.position + Vector2(4, 2), Vector2(1, 5)), Color(GREEN_DIM, 0.6))
-		draw_rect(Rect2(s.position + Vector2(2, 4), Vector2(5, 1)), Color(GREEN_DIM, 0.6))
+	# Kit slots: weapon, crew traits, then empty implant slots (hover shows the name).
+	var kit: Array[Dictionary] = slots(u)
+	for i: int in kit.size():
+		var sr: Rect2 = slot_rect(i)
+		var hot_slot: bool = hover == "slot:%d" % i
+		if hot_slot:
+			draw_rect(sr, Color(GREEN, 0.2))
+		draw_rect(sr, GREEN if (hot_slot or str(kit[i]["kind"]) != "empty") else GREEN_DIM, false)
+		_slot_icon(sr.position + Vector2(1, 1), kit[i])
 	# Status word, right of the implants.
 	var sk: String = status_key(u)
 	_text(o + Vector2(76, 33), tr(sk), T_DIM if sk == "CQB_HUD_STATUS_DONE" else (GREEN if sk == "CQB_HUD_STATUS_READY" else CqbHudStyle.RED), 86.0)
+	# A small silhouette stays; the per-part readout is its own plate.
 	_draw_doll(u, o + Vector2(UNIT_R.size.x - 26.0, 6.0))
-	# Part readout under the diagram: the worst injured part or a green all-clear tick.
-	var worst: String = ""
-	for part: String in CqbUnitPanel.PARTS:
-		var t: String = str(CqbUnitPanel.part_state(u.injuries, part)["type"])
-		if t == "bleed":
-			worst = "bleed"
-			break
-		if t != "" and worst == "":
-			worst = t
-	var tick: Color = GREEN if worst == "" else (CqbHudStyle.RED if worst == "bleed" else T_AMBER)
-	draw_rect(Rect2(o + Vector2(UNIT_R.size.x - 24.0, 42.0), Vector2(16, 2)), tick)
+	_draw_parts(u)
+
+
+func _draw_parts(u: CqbUnit) -> void:
+	_plate(PART_R, GREEN)
+	for i: int in PART_ORDER.size():
+		var row: Dictionary = part_row(u, PART_ORDER[i])
+		var r: Rect2 = part_cell(i)
+		var col: Color = row["color"]
+		if hover == "part:" + PART_ORDER[i]:
+			draw_rect(r, Color(GREEN, 0.15))
+		draw_rect(Rect2(r.position + Vector2(0, 5), Vector2(2, 6)), col)
+		_text(r.position + Vector2(4, 0), tr(str(row["label_key"])), T_MAIN if col == GREEN else col, r.size.x - 14.0)
+		_part_mark(Vector2(r.end.x - 8.0, r.position.y + 4.0), str(row["mark"]), col)
+
+
+## 7x8 state marks: a full bar (OK), a drop (bleeding), a hollow drop (stabilised), a break.
+func _part_mark(p: Vector2, mark: String, col: Color) -> void:
+	match mark:
+		"ok":
+			for k: int in 3:
+				draw_rect(Rect2(p + Vector2(float(k) * 2.5, 2), Vector2(2, 4)), col)
+		"bleed", "stable":
+			var drop: PackedVector2Array = PackedVector2Array([p + Vector2(3.5, 0), p + Vector2(6, 5),
+					p + Vector2(5, 7), p + Vector2(2, 7), p + Vector2(1, 5)])
+			if mark == "bleed":
+				draw_colored_polygon(drop, col)
+			else:
+				drop.append(drop[0])
+				draw_polyline(drop, col, 1.0)
+		_:
+			draw_polyline(PackedVector2Array([p + Vector2(0, 2), p + Vector2(3, 2), p + Vector2(4, 5), p + Vector2(7, 5)]), col, 1.0)
+
+
+## 7x7 original icons: a gun silhouette per weapon class, a polarity mark for a trait, the
+## empty-slot cross.
+func _slot_icon(p: Vector2, slot: Dictionary) -> void:
+	match str(slot.get("kind", "")):
+		"weapon":
+			var c: Color = T_MAIN
+			var long_gun: bool = str(slot.get("class", "")) in ["carbine", "shotgun"]
+			draw_rect(Rect2(p + Vector2(0, 2), Vector2(7 if long_gun else 5, 2)), c)
+			draw_rect(Rect2(p + Vector2(1 if long_gun else 0, 4), Vector2(2, 2)), c)
+			if long_gun:
+				draw_rect(Rect2(p + Vector2(4, 4), Vector2(1, 1)), c)
+			if str(slot.get("class", "")) == "stun":
+				draw_rect(Rect2(p + Vector2(5, 1), Vector2(1, 1)), CqbHudStyle.CYAN)
+				draw_rect(Rect2(p + Vector2(6, 0), Vector2(1, 1)), CqbHudStyle.CYAN)
+		"trait":
+			var pol: String = str(slot.get("polarity", "flavor"))
+			var tc: Color = GREEN if pol == "positive" else (T_RED if pol == "negative" else (T_AMBER if pol == "mixed" else T_DIM))
+			draw_rect(Rect2(p + Vector2(1, 3), Vector2(5, 1)), tc)
+			if pol == "positive" or pol == "mixed":
+				draw_rect(Rect2(p + Vector2(3, 1), Vector2(1, 5)), tc)
+			if pol == "flavor":
+				draw_rect(Rect2(p + Vector2(2, 2), Vector2(3, 3)), tc)
+		_:
+			draw_rect(Rect2(p + Vector2(3, 1), Vector2(1, 5)), Color(GREEN_DIM, 0.6))
+			draw_rect(Rect2(p + Vector2(1, 3), Vector2(5, 1)), Color(GREEN_DIM, 0.6))
+
+
+## Hover label of a kit slot: a thin plate just above the unit plate.
+func _draw_slot_tip() -> void:
+	var txt: String = hover_text()
+	if txt == "":
+		return
+	var r: Rect2 = slot_tip_rect(txt)
+	_plate(r, GREEN)
+	_text(r.position + Vector2(5, 1), txt, T_MAIN)
+
+
+## Text of the hovered kit slot or body part, "" otherwise.
+func hover_text() -> String:
+	var u: CqbUnit = _sel()
+	if u == null:
+		return ""
+	if hover.begins_with("slot:"):
+		var kit: Array[Dictionary] = slots(u)
+		var i: int = hover.substr(5).to_int()
+		return slot_text(kit[i]) if i >= 0 and i < kit.size() else ""
+	if hover.begins_with("part:") and PART_KEYS.has(hover.substr(5)):
+		var row: Dictionary = part_row(u, hover.substr(5))
+		return Localization.format(tr("CQB_HUD_PART_TIP"), {"part": tr(str(row["name_key"])), "state": tr(str(row["state_key"]))})
+	return ""
+
+
+func slot_tip_rect(txt: String) -> Rect2:
+	var w: float = _tw(txt) + 10.0
+	var ax: float = slot_rect(0).position.x
+	if hover.begins_with("slot:"):
+		ax = slot_rect(maxi(0, hover.substr(5).to_int())).position.x
+	elif hover.begins_with("part:"):
+		ax = part_cell(maxi(0, PART_ORDER.find(hover.substr(5)))).position.x
+	return Rect2(clampf(ax - 4.0, 2.0, SCREEN.end.x - w - 2.0), UNIT_R.position.y - 17.0, w, 15.0)
 
 
 func _draw_squad(b: CqbBattle) -> void:

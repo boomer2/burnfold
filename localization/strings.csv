@@ -299,6 +299,18 @@ CQB_HUD_TARGET,Target,목표,目標,目标
 CQB_HUD_STATUS_READY,Ready,준비,待機,待命
 CQB_HUD_STATUS_DONE,Done,행동 끝,行動済み,已行动
 CQB_HUD_STATUS_DOWN,Down,쓰러짐,戦闘不能,倒地
+CQB_HUD_PART_HEAD,HEAD,머리,頭,头
+CQB_HUD_PART_TORSO,TORSO,몸통,胴,躯干
+CQB_HUD_PART_LEFT_ARM,L.ARM,좌팔,左腕,左臂
+CQB_HUD_PART_RIGHT_ARM,R.ARM,우팔,右腕,右臂
+CQB_HUD_PART_LEFT_LEG,L.LEG,좌다리,左脚,左腿
+CQB_HUD_PART_RIGHT_LEG,R.LEG,우다리,右脚,右腿
+CQB_HUD_PART_OK,OK,정상,正常,正常
+CQB_HUD_PART_STABLE,Stabilised,지혈됨,止血済み,已止血
+CQB_HUD_PART_TIP,{part}: {state},{part}: {state},{part}: {state},{part}: {state}
+CQB_HUD_SLOT_WEAPON,Weapon: {name},무기: {name},武器: {name},武器: {name}
+CQB_HUD_SLOT_TRAIT,Trait: {name},특성: {name},特性: {name},特性: {name}
+CQB_HUD_SLOT_EMPTY,Implant slot: empty,임플란트 칸: 비어 있음,インプラント枠: 空き,植入槽: 空
 UI_SHIP_WPN_READY,Ready,준비,発射可,就绪
 UI_SHIP_WPN_UNPOWERED,No power,무전력,電力なし,无电力
 UI_SHIP_WPN_OFFLINE,Offline,정지,停止,离线

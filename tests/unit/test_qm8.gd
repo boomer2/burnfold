@@ -56,8 +56,9 @@ func test_board_area_is_the_whole_screen_and_plates_stay_in_the_corners() -> voi
 	var panels: Array[Rect2] = hud.panels()
 	for r: Rect2 in panels:
 		assert_true(screen_r.encloses(r), "on screen: %s" % r)
-	# The ISO-6 panels covered 43% of the screen (99k of 230k px); the thin plates under half of that.
-	assert_lt(hud.covered_fraction(), 0.22, "the plates cover a small part of the screen")
+	# The ISO-6 panels covered 43% of the screen (99k of 230k px); the thin plates under 60% of
+	# that (Art-QM-8b adds the part readout plate, about 3%).
+	assert_lt(hud.covered_fraction(), 0.25, "the plates cover a small part of the screen")
 	# The middle of the screen belongs to the board, and the plates do not overlap each other.
 	for r: Rect2 in panels:
 		assert_false(r.has_point(view * 0.5), "centre stays free")
