@@ -66,6 +66,7 @@ var _sorted: Node2D
 var _top: _Layer
 var _door_open: Dictionary = {}  # Vector2i -> bool shown
 var _units: Dictionary = {}      # unit id -> QmCrewSprite
+var _stack_props: Array[QmStackProp] = []   # sprite-stacking pilot (dev flag only)
 var _queues: Dictionary = {}     # unit id -> Array[Vector2] waypoints still to walk
 var _work_left: Dictionary = {}  # unit id -> seconds of the reload pose
 var _effects: Array[Dictionary] = []
@@ -191,6 +192,7 @@ func sync(p_seen: Dictionary, p_visible: Dictionary, p_cursor: Vector2i, p_path:
 	_vis_sig = hash([seen.hash(), visible_now.hash()])
 	_sync_doors()
 	_sync_units()
+	_sync_stack_props()
 	_refresh_light()
 	_ground.queue_redraw()
 	_top.queue_redraw()
@@ -254,6 +256,49 @@ func _sync_units() -> void:
 			(_units[id] as Node).queue_free()
 			_units.erase(id)
 			_queues.erase(id)
+
+
+## Sprite-stacking pilot: a baked prop (crate, barrel, console) or a turret (`aims`) standing in
+## `at`. Visual only; the sim has no turret unit, so a turret just turns toward the nearest
+## visible hostile. Shown once the cell has been seen.
+func add_stack_prop(art_id: String, at: Vector2i, aims: bool = false, face: int = 0) -> QmStackProp:
+	var p: QmStackProp = QmStackProp.new()
+	p.art_id = art_id
+	p.cell = at
+	p.aims = aims
+	p.frame = posmod(face, StackArt.DIRS)
+	p.name = "stack_%s_%d_%d" % [art_id, at.x, at.y]
+	p.position = cell_center(at)
+	p.visible = false
+	_sorted.add_child(p)
+	_stack_props.append(p)
+	if battle != null and _built:
+		_sync_stack_props()
+		_apply_unit_light()
+	return p
+
+
+func stack_props() -> Array[QmStackProp]:
+	return _stack_props
+
+
+func _sync_stack_props() -> void:
+	for p: QmStackProp in _stack_props:
+		p.visible = bool(seen.get(p.cell, false))
+		if not p.aims or battle == null:
+			continue
+		var best: Vector2i = Vector2i(-1, -1)
+		var best_d: int = 1 << 30
+		for u: CqbUnit in battle.units:
+			if u.side != CqbUnit.Side.ENEMY or u.dead or not bool(visible_now.get(u.cell, false)):
+				continue
+			var d: int = (u.cell - p.cell).length_squared()
+			if d < best_d:
+				best_d = d
+				best = u.cell
+		if best != Vector2i(-1, -1):
+			var dv: Vector2 = Vector2(best - p.cell)
+			p.set_frame(StackArt.frame_of(atan2(dv.y, dv.x)))
 
 
 func _spawn(u: CqbUnit, slot: int) -> QmCrewSprite:
@@ -1059,6 +1104,11 @@ func _lamp_matters(lamp: Dictionary) -> bool:
 
 
 func _apply_unit_light() -> void:
+	for p: QmStackProp in _stack_props:
+		# Props sit in the same light as the crew, floored so they stay readable; a prop that is
+		# only remembered (not in view now) is dimmer.
+		var lp: float = maxf(light_at(p.cell), QmLight.ENEMY_FLOOR + 0.1)
+		p.set_level(lp if bool(visible_now.get(p.cell, false)) else lp * 0.7)
 	for u: CqbUnit in battle.units:
 		var spr: QmCrewSprite = _units.get(u.id, null) as QmCrewSprite
 		if spr == null:

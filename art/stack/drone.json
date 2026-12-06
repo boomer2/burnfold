@@ -1,0 +1,13 @@
+{
+ "id": "drone",
+ "frames": 16,
+ "fw": 24,
+ "fh": 21,
+ "anchor": [
+  12,
+  12
+ ],
+ "squash": 0.62,
+ "zk": 0.6,
+ "slices": 6
+}

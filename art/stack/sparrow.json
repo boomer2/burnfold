@@ -1,0 +1,13 @@
+{
+ "id": "sparrow",
+ "frames": 16,
+ "fw": 64,
+ "fh": 48,
+ "anchor": [
+  32,
+  26
+ ],
+ "squash": 0.62,
+ "zk": 0.6,
+ "slices": 9
+}

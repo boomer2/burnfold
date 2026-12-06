@@ -325,7 +325,12 @@ func _draw_slug(ci: CanvasItem, wk: String, from: Vector2, head: Vector2, tw: in
 		"laser":
 			IsoFxPainter.paint(ci, IsoFxPainter.laser_pixels(from, head, tw, t, alpha))
 		"missile":
-			IsoFxPainter.paint(ci, IsoFxPainter.missile_pixels(from, head, tw, t, alpha))
+			var sheet: Dictionary = StackArt.sheet("missile")
+			IsoFxPainter.paint(ci, IsoFxPainter.missile_pixels(from, head, tw, t, alpha, sheet.is_empty()))
+			if not sheet.is_empty() and alpha > 0.5 and from.distance_to(head) >= 1.0:
+				# Stacked body facing the flight path (ground heading = screen heading un-squashed).
+				var ang: float = StackArt.ground_angle(head - from, float(sheet["squash"]))
+				StackArt.draw(ci, "missile", head, StackArt.frame_of(ang))
 		_:
 			IsoFxPainter.paint(ci, IsoFxPainter.kinetic_pixels(from, head, tw, alpha))
 
