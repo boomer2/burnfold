@@ -51,6 +51,12 @@ const PAL_TURGAN: Dictionary = {
 ## "suit_N" (player only); CQB never asks for it, so its looks are unchanged.
 const WORK_SUIT_BASE: Array[Color] = [Color8(228, 140, 36), Color8(70, 142, 230), Color8(76, 178, 70), Color8(190, 92, 196)]
 const WORK_HELMET: Color = Color8(208, 214, 222)
+## SH-LAYOUT2: enemy ship crew use the same slim bare-headed work-suit figures as the player crew
+## (same parts, same skin/hair looks) so both boards read as one art set. They stay apart by
+## colour: dark rust / crimson / brown / plum coveralls, a hazard-amber band on each arm and no
+## number tag, against the player's bright gold / sky / lime / violet with white bands.
+const ENEMY_SUIT_BASE: Array[Color] = [Color8(150, 54, 44), Color8(122, 40, 66), Color8(124, 74, 42), Color8(88, 54, 96)]
+const ENEMY_BAND: Color = Color8(244, 176, 40)
 const VARIANTS: Array[String] = ["", "turgan", "suit_0", "suit_1", "suit_2", "suit_3"]
 
 
@@ -99,9 +105,9 @@ static func is_work_suit(variant: String) -> bool:
 
 
 ## Palette for a work-suit variant: PAL_PLAYER with the suit parts recoloured.
-static func work_suit_palette(variant: String) -> Dictionary:
+static func work_suit_palette(variant: String, is_enemy: bool = false) -> Dictionary:
 	var i: int = clampi(int(variant.split("_")[1]), 0, WORK_SUIT_BASE.size() - 1)
-	var base: Color = WORK_SUIT_BASE[i]
+	var base: Color = ENEMY_SUIT_BASE[i] if is_enemy else WORK_SUIT_BASE[i]
 	var pal: Dictionary = PAL_PLAYER.duplicate()
 	pal["suit"] = base
 	pal["limb"] = base.darkened(0.22)
@@ -109,7 +115,7 @@ static func work_suit_palette(variant: String) -> Dictionary:
 	pal["joint"] = Color8(44, 48, 58)
 	pal["pack"] = Color8(66, 72, 84)
 	pal["plate"] = Color8(40, 44, 54)
-	pal["band"] = Color8(236, 240, 244)
+	pal["band"] = ENEMY_BAND if is_enemy else Color8(236, 240, 244)
 	pal["stencil"] = base.lightened(0.35)
 	pal["helmet"] = WORK_HELMET
 	var lk: Dictionary = SLIM_LOOKS[work_suit_look(variant)]
@@ -454,9 +460,10 @@ static func _render(is_enemy: bool, tw: int, d: int, anim: String, f: int, varia
 	var pal: Dictionary = PAL_ENEMY if is_enemy else PAL_PLAYER
 	if is_enemy and variant == "turgan":
 		pal = PAL_TURGAN
-	var work: bool = not is_enemy and is_work_suit(variant)
+	# SH-LAYOUT2: enemies may wear work suits too (ship board); CQB never asks for them.
+	var work: bool = is_work_suit(variant)
 	if work:
-		pal = work_suit_palette(variant)
+		pal = work_suit_palette(variant, is_enemy)
 	var k: float = float(tw) / 28.0
 	var dead: bool = anim == "dead"
 	var parts: Array = _parts("idle" if dead else anim, 0 if dead else f, is_enemy, variant)

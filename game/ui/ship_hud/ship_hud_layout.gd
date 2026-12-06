@@ -12,19 +12,18 @@ const LOG := Rect2(464, 258, 172, 76)
 const HINT := Rect2(4, 336, 632, 20)
 
 
-## SH-UI layout (iso boards; `--placeholder` keeps the A-08 layout above). A thin top bar,
-## the player board fills most of the screen with no frame (a name tag only), a narrow right
-## column holds the enemy inset, the target read-out and a short log, and one bottom strip holds
-## the compact crew cards and the power/weapon strip.
+## SH-UI layout (iso boards; `--placeholder` keeps the A-08 layout above): a thin top bar and
+## frameless boards with a name tag only. SH-LAYOUT2 (below) rearranged the rest.
 const ISO_TOP := Rect2(0, 0, 640, 16)
-const ISO_PLAYER := Rect2(0, 16, 474, 276)
-const ISO_ENEMY := Rect2(476, 16, 164, 116)
-const ISO_TARGET := Rect2(476, 134, 164, 88)
+## SH-LAYOUT2: crew cards and the target read-out share a top row under the bar; the two ships
+## sit side by side below it at one shared tile width (24px; panels sized to fit both ships); the log, weapon cards and system chips share
+## the bottom strip.
+const ISO_ROSTER := Rect2(0, 16, 268, 58)
+const ISO_TARGET := Rect2(270, 16, 370, 58)
+const ISO_PLAYER := Rect2(0, 76, 382, 216)
+const ISO_ENEMY := Rect2(384, 76, 256, 216)
 const ISO_TAG := Vector2(64, 14)
-const ISO_LOG := Rect2(476, 224, 164, 68)
-## SH-UI3: slightly taller bottom strip so weapon cards can take a 2x icon + 8px charge bar.
-## Left to right: crew cards, weapon cards, compact system chips (two rows).
-const ISO_ROSTER := Rect2(0, 294, 268, 66)
+const ISO_LOG := Rect2(0, 294, 268, 66)
 const ISO_WEAPONS := Rect2(270, 294, 226, 66)
 const ISO_SYS := Rect2(498, 294, 142, 66)
 const CHIP_ROWS := 2
@@ -129,10 +128,10 @@ static func gutters(iso: bool = false) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	if iso:
 		out.append(Rect2(ISO_PLAYER.end.x, ISO_PLAYER.position.y, ISO_ENEMY.position.x - ISO_PLAYER.end.x, ISO_PLAYER.size.y))
-		out.append(Rect2(ISO_ENEMY.position.x, ISO_ENEMY.end.y, ISO_ENEMY.size.x, ISO_TARGET.position.y - ISO_ENEMY.end.y))
-		out.append(Rect2(ISO_TARGET.position.x, ISO_TARGET.end.y, ISO_TARGET.size.x, ISO_LOG.position.y - ISO_TARGET.end.y))
-		out.append(Rect2(0, ISO_PLAYER.end.y, 640, ISO_ROSTER.position.y - ISO_PLAYER.end.y))
-		out.append(Rect2(ISO_ROSTER.end.x, ISO_ROSTER.position.y, ISO_WEAPONS.position.x - ISO_ROSTER.end.x, ISO_ROSTER.size.y))
+		out.append(Rect2(0, ISO_ROSTER.end.y, 640, ISO_PLAYER.position.y - ISO_ROSTER.end.y))
+		out.append(Rect2(0, ISO_PLAYER.end.y, 640, ISO_LOG.position.y - ISO_PLAYER.end.y))
+		out.append(Rect2(ISO_ROSTER.end.x, ISO_ROSTER.position.y, ISO_TARGET.position.x - ISO_ROSTER.end.x, ISO_ROSTER.size.y))
+		out.append(Rect2(ISO_LOG.end.x, ISO_LOG.position.y, ISO_WEAPONS.position.x - ISO_LOG.end.x, ISO_LOG.size.y))
 		out.append(Rect2(ISO_WEAPONS.end.x, ISO_WEAPONS.position.y, ISO_SYS.position.x - ISO_WEAPONS.end.x, ISO_WEAPONS.size.y))
 	else:
 		out.append(Rect2(316, 22, 8, 234))

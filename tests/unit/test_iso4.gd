@@ -22,7 +22,10 @@ func test_iso_layout_tiles_the_screen() -> void:
 	var view: Rect2 = Rect2(Vector2.ZERO, Vector2(ShipHudLayout.VIEW))
 	for r: Rect2 in ShipHudLayout.iso_rects():
 		assert_true(view.encloses(r), "%s on screen" % r)
-	assert_gt(ShipHudLayout.ISO_PLAYER.get_area(), ShipHudLayout.ISO_ENEMY.get_area() * 2.0, "player board is the big one")
+	# SH-LAYOUT2: the boards sit side by side; the player panel is the wider one.
+	assert_eq(ShipHudLayout.ISO_PLAYER.position.y, ShipHudLayout.ISO_ENEMY.position.y, "boards side by side")
+	assert_gt(ShipHudLayout.ISO_ENEMY.position.x, ShipHudLayout.ISO_PLAYER.position.x, "enemy board to the right")
+	assert_gt(ShipHudLayout.ISO_PLAYER.size.x, ShipHudLayout.ISO_ENEMY.size.x, "player panel is the wider one")
 	# The A-08 layout is untouched (placeholder / top-down).
 	assert_eq(ShipHudLayout.ship_tile_area(false), Rect2(4, 36, 312, 220))
 	assert_false(ShipHudLayout.any_overlap())
@@ -35,19 +38,19 @@ func test_boards_take_bigger_tiles_and_fill_their_panels() -> void:
 	assert_true(map.iso_layout())
 	var pm: Dictionary = map.view_metrics(screen.combat.player, map.area_for(false))
 	var em: Dictionary = map.view_metrics(screen.combat.enemy, map.area_for(true))
-	assert_eq(int(pm["cell"]), 32, "player board at 32px (SH-UI)")
-	assert_eq(int(em["cell"]), 16, "enemy inset at 16px (SH-UI)")
+	assert_eq(int(pm["cell"]), int(em["cell"]), "both boards share one tile width (SH-LAYOUT2)")
+	assert_gte(int(pm["cell"]), 24, "boards at 24px or more")
 	for pair: Array in [[pm, map.area_for(false)], [em, map.area_for(true)]]:
 		var m: Dictionary = pair[0]
 		var area: Rect2 = pair[1]
 		var e: Rect2 = m["extent"]
 		var on_screen: Rect2 = Rect2((m["origin"] as Vector2) + e.position, e.size)
 		assert_true(area.encloses(on_screen), "board inside panel (radiators counted deployed)")
-		# Little dead space: the board spans >= 93% of the panel on one axis and >= 88% on the other.
+		# Little dead space: the board spans >= 90% of the panel on one axis and >= 70% on the other (the smaller ship is height-slack).
 		var fx: float = e.size.x / area.size.x
 		var fy: float = e.size.y / area.size.y
-		assert_gte(maxf(fx, fy), 0.93, "board fills its panel (%.2f, %.2f)" % [fx, fy])
-		assert_gte(minf(fx, fy), 0.88, "no big empty band (%.2f, %.2f)" % [fx, fy])
+		assert_gte(maxf(fx, fy), 0.9, "board fills its panel (%.2f, %.2f)" % [fx, fy])
+		assert_gte(minf(fx, fy), 0.7, "no big empty band (%.2f, %.2f)" % [fx, fy])
 
 
 func test_radiators_deployed_are_not_clipped() -> void:

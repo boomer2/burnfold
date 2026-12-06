@@ -1014,10 +1014,11 @@ func _sync_iso_crew(md: Dictionary, key: String, side: String, plan: Dictionary,
 		parent.add_child(spr)
 		_crew_nodes[key] = spr
 	spr.is_enemy = side == "enemy"
-	if side == "player":
-		# SH-CREW: player crew wear the work suit of their roster slot (tag / card colour).
-		var slot: int = crew_ids_of(side).find(str(md.get("id", "")))
-		spr.variant = IsoCrewPainter.work_suit_variant(slot, CrewPortraitPainter.look_for(md, slot))
+	# SH-CREW: player crew wear the work suit of their roster slot (tag / card colour).
+	# SH-LAYOUT2: enemy crew get the same slim figures (it was only set for the player, so enemies
+	# kept the old bulky helmeted hardsuit); the enemy palette tints them (IsoCrewPainter.ENEMY_SUIT_BASE).
+	var slot: int = crew_ids_of(side).find(str(md.get("id", "")))
+	spr.variant = IsoCrewPainter.work_suit_variant(slot, CrewPortraitPainter.look_for(md, slot))
 	spr.tw = tile
 	var wk: String = "%d|%d|%s" % [int(spr.is_enemy), tile, spr.variant]
 	if not _warm_done.has(wk):
@@ -1147,7 +1148,12 @@ func _iso_metrics(ship: ShipState, area: Rect2) -> Dictionary:
 	var plan: Dictionary = _plan(ship)
 	var avail: Vector2 = area.size - Vector2(4, 4)
 	var tw: int = IsoShipPainter.fit_tw(plan, avail)
-	# ISO-4: each iso board takes its own largest fit (player 28px, enemy 20px today).
+	# SH-LAYOUT2: both boards share one tile width (the smaller of the two fits) so the ships
+	# are shown at the same scale side by side.
+	if combat != null and combat.player != null and combat.enemy != null:
+		tw = mini(
+			IsoShipPainter.fit_tw(_plan(combat.player), area_for(false).size - Vector2(4, 4)),
+			IsoShipPainter.fit_tw(_plan(combat.enemy), area_for(true).size - Vector2(4, 4)))
 	var e: Rect2 = IsoShipPainter.extent(plan, tw)
 	var origin: Vector2 = (area.position + (area.size - e.size) * 0.5 - e.position).floor()
 	return {"origin": origin, "cell": tw, "tw": tw, "th": tw / 2, "iso": true, "extent": e, "bounds": view_bounds(ship)}

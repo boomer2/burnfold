@@ -71,7 +71,7 @@ func test_crew_frames_are_prewarmed_a_few_per_frame() -> void:
 	assert_not_null(spr)
 	var before: int = IsoCrewPainter.warm(spr.is_enemy, spr.tw, spr.variant, 0)
 	assert_gt(before, 0, "not everything painted in one go")
-	for i: int in 400:
+	for i: int in 1500:
 		if map.warm_pending() == 0:
 			break
 		map._process(0.016)

@@ -130,7 +130,7 @@ func test_crew_card_task_line_fits_for_every_task_and_room() -> void:
 	var screen: Control = _screen()
 	var hud: ShipHud = screen._ship_hud
 	var room_w: float = ShipHudLayout.roster_card(0).size.x - 8.0
-	var cell_w: float = floorf((ShipHudLayout.ISO_TARGET.size.x - 8.0) / 3.0) - 2.0
+	var cell_w: float = hud.target_crew_cell_w() - 2.0
 	for loc: String in LOCALES:
 		TranslationServer.set_locale(loc)
 		var verbs: Array[String] = []

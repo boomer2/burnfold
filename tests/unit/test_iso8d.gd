@@ -235,7 +235,7 @@ func test_effects_use_each_boards_tile_width() -> void:
 	map._process(0.016)
 	var tp: int = map._fx_tw("player")
 	var te: int = map._fx_tw("enemy")
-	assert_gt(tp, te, "the player board is the bigger one")
+	assert_eq(tp, te, "both boards share one tile width, so effects match (SH-LAYOUT2)")
 	assert_eq(tp % 4, 0)
 	assert_eq(te % 4, 0)
 	assert_not_null(map.sfx)

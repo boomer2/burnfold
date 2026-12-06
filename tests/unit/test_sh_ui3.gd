@@ -93,7 +93,7 @@ func test_alerts_list_fire_and_breach_and_clicks_select_the_room() -> void:
 	var r: Rect2 = hud.alert_rect()
 	assert_false(r == Rect2())
 	assert_true(r.position.y >= ShipHudLayout.ISO_TOP.end.y)
-	assert_true(r.end.y <= ShipHudLayout.ISO_ROSTER.position.y)
+	assert_true(r.end.y <= ShipHudLayout.ISO_LOG.position.y)
 	# First row is fire → life.
 	var fire_at: Vector2 = Vector2(r.position.x + 20.0, r.position.y + 16.0 + 6.0)
 	assert_eq(hud.alert_at(fire_at), "life")
