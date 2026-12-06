@@ -24,7 +24,7 @@ const THUG_N: int = 4
 const GUARD_N: int = 3
 const BRUTE_N: int = 3
 const WANTED_N: int = 3
-## R21: the turret emplacement has one bust, foe_turret_0.png (tools/asf_turret_source.py).
+## T1: the turret emplacement has one bust, foe_turret_0.png (tools/asf_turret_source.py).
 const TURRET_LOOK: String = "foe_turret_0"
 
 static var _cache: Dictionary = {}

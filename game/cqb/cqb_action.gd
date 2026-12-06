@@ -97,7 +97,7 @@ static func extract(unit_id: String) -> Dictionary:
 	return {"kind": EXTRACT, "unit": unit_id}
 
 
-## R24: a turret turns toward `at` (free, turrets only).
+## T4: a turret turns toward `at` (free, turrets only).
 static func face(unit_id: String, at: Vector2i) -> Dictionary:
 	return {"kind": FACE, "unit": unit_id, "cell": [at.x, at.y]}
 

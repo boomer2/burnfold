@@ -1,5 +1,5 @@
 extends GutTest
-## R21-R27 (docs/rules/CQB_TURRETS.md): the sentry turret enemy: data and the off-by-default switch,
+## T1-T7 (docs/rules/CQB_TURRETS.md): the sentry turret enemy: data and the off-by-default switch,
 ## stationary AI that turns then fires, hull-pool damage and death, and its sprite-stacked drawing.
 
 const MAP := "m1_three_rooms"
@@ -39,7 +39,7 @@ func test_data_defines_a_stationary_turret_outside_the_threat_pool() -> void:
 	assert_eq(str(d["ai_profile"]), "turret")
 	assert_false(bool(d["mvp"]), "never bought by the sim's threat budget")
 	assert_gt(int(d["max_hp"]), 8, "tougher than a thug")
-	assert_false(bool(reg.cqb_rules()["turrets"]["enabled"]), "off by default (R22)")
+	assert_false(bool(reg.cqb_rules()["turrets"]["enabled"]), "off by default (T2)")
 	for k: String in ["CQB_ENEMY_TURRET_NAME", "CQB_WPN_SENTRY_NAME"]:
 		assert_ne(tr(k), k, k)
 
@@ -84,7 +84,7 @@ func test_a_turret_turns_toward_the_crew_then_fires_and_never_moves() -> void:
 	var ai: CqbAi = CqbAi.new(b)
 	assert_eq(ai.state_of(t), CqbAi.COMBAT)
 	b.apply(CqbAction.end_turn())
-	assert_eq(t.ap, 2, "R23: two AP a turn")
+	assert_eq(t.ap, 2, "T3: two AP a turn")
 	var first: Dictionary = ai.next_action(t.id)
 	assert_eq(first["kind"], CqbAction.FACE, "turn first (free), then shoot")
 	var out: Array[Dictionary] = ai.take_enemy_turn()
@@ -146,7 +146,7 @@ func test_stun_and_bullets_both_wreck_it_without_injuries_and_it_never_goes_down
 	var hp0: int = t.hp
 	var res: Dictionary = {"damage": 3, "nonlethal": true, "part": "torso", "dead_units": [] as Array[String]}
 	b._apply_hit(t, res)
-	assert_eq(t.hp, hp0 - 3, "R25: stun rounds overload it for full damage")
+	assert_eq(t.hp, hp0 - 3, "T5: stun rounds overload it for full damage")
 	assert_eq(t.stun, 0)
 	assert_true(t.injuries.is_empty())
 	assert_eq(t.part_hp, t.part_max, "one hull pool: part HP is never touched")
@@ -156,7 +156,7 @@ func test_stun_and_bullets_both_wreck_it_without_injuries_and_it_never_goes_down
 	assert_false(t.downed)
 	res = {"damage": 50, "nonlethal": false, "part": "torso", "dead_units": [] as Array[String]}
 	b._apply_hit(t, res)
-	assert_true(t.dead, "R26: zero hull = destroyed")
+	assert_true(t.dead, "T6: zero hull = destroyed")
 	assert_false(t.downed)
 	assert_eq(t.hp, 0)
 	assert_eq((res["dead_units"] as Array).size(), 1)

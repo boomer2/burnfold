@@ -311,7 +311,7 @@ func _spawn(u: CqbUnit, slot: int) -> QmCrewSprite:
 	spr.name = "unit_" + u.id
 	_sorted.add_child(spr)
 	if u.turret:
-		# R21: a turret is drawn by its baked 16-direction sheet. The crew sprite stays as its anchor
+		# T1: a turret is drawn by its baked 16-direction sheet. The crew sprite stays as its anchor
 		# (position, light, visibility) and is not drawn itself.
 		spr.self_modulate = Color(1, 1, 1, 0)
 		var gun: QmStackProp = QmStackProp.new()

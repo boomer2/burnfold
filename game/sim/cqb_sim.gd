@@ -85,7 +85,7 @@ func enemies(size: int, tier_index: int, seed_value: int) -> Array:
 		picks.append(str(cfg["elite_extra_enemy"]))
 	var turrets: Dictionary = rules.get("turrets", {})
 	if bool(turrets.get("enabled", false)) and size >= int(turrets.get("min_squad_size", 3)):
-		for i: int in int(turrets.get("per_battle", 1)):   # R22: bought last, so the other picks keep their RNG draws
+		for i: int in int(turrets.get("per_battle", 1)):   # T2: bought last, so the other picks keep their RNG draws
 			picks.append("turret_sentry")
 	var out: Array = []
 	for t3: String in picks:
@@ -111,7 +111,7 @@ func enemies(size: int, tier_index: int, seed_value: int) -> Array:
 func play(size: int, tier_index: int, seed_value: int) -> Dictionary:
 	var opts: Dictionary = {"contract": str(cfg["contract"]), "enemies": enemies(size, tier_index, seed_value)}
 	if part_hp:
-		opts["part_hp"] = true   # R22 flag-on sanity runs; the default report keeps M1 rules
+		opts["part_hp"] = true   # T2 flag-on sanity runs; the default report keeps M1 rules
 	var b: CqbBattle = CqbBattle.create(reg, str(cfg["map"]), seed_value, squad(size), opts)
 	var bot: CqbBot = CqbBot.new(b)
 	var ai: CqbAi = CqbAi.new(b)

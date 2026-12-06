@@ -36,7 +36,7 @@ func state_of(u: CqbUnit) -> String:
 	if u.surrendered:
 		return SURRENDER
 	if u.turret:
-		return COMBAT if not visible_foes(u).is_empty() else IDLE   # R24: never patrols or walks
+		return COMBAT if not visible_foes(u).is_empty() else IDLE   # T4: never patrols or walks
 	if not u.alerted:
 		return IDLE if u.patrol.is_empty() else PATROL
 	if u.ai_profile == "target":
@@ -121,7 +121,7 @@ func _mem_of(u: CqbUnit) -> Dictionary:
 	return _mem[u.id]
 
 
-## R24: a turret reloads when empty, turns toward the foe it hits best (free), then fires; it never
+## T4: a turret reloads when empty, turns toward the foe it hits best (free), then fires; it never
 ## moves. Idle with nobody in sight.
 func _turret(u: CqbUnit) -> Dictionary:
 	if u.ammo <= 0:

@@ -126,7 +126,7 @@ func _ready() -> void:
 				opts["enemies"] = PREVIEW_ENEMIES_WANTED if _arg("--cqb-preview=") == "wanted" else PREVIEW_ENEMIES
 				if _has_arg("--cqb-turret-demo"):
 					opts["enemies"] = PREVIEW_ENEMIES_TURRET
-					opts["turrets"] = true   # R22 dev switch: the data flag stays off
+					opts["turrets"] = true   # T2 dev switch: the data flag stays off
 				var psq: Array = PREVIEW_SQUAD.duplicate(true)
 				if bool(opts.get("part_hp", true)):   # R18 preview: the captain wears two implants
 					psq[0]["implants"] = {"head": "retinal_ir_overlay", "arms": "servo_tendon_sleeve"}
@@ -802,7 +802,7 @@ func _preview_fx(hit: bool) -> void:
 	_map.board().preview_shot_fx(cap.cell, foe.cell, hit)
 
 
-## `--cqb-turret-demo`: end the turn so the turret acts for real (R24), then freeze a tracer from it
+## `--cqb-turret-demo`: end the turn so the turret acts for real (T4), then freeze a tracer from it
 ## to its nearest crew target and put the cursor on it so the shot tooltip shows its bust. Dev only.
 func _preview_turret() -> void:
 	_end_turn()

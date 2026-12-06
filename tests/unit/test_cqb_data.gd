@@ -85,7 +85,7 @@ func test_map_fits_the_640x360_screen_and_uses_the_legend() -> void:
 	assert_gte(exits, 1)
 	var plain: int = 0
 	for sp: Dictionary in m["spawns"]["enemies"]:
-		plain += 1 if str(sp.get("requires", "")) == "" else 0   # R22: the turret spawn waits for its switch
+		plain += 1 if str(sp.get("requires", "")) == "" else 0   # T2: the turret spawn waits for its switch
 	assert_eq(plain, 3, "M1 slice: 1 vs 3 enemies")
 
 
