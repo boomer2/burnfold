@@ -58,4 +58,5 @@ def bake(strip_path, n_slices, squash, zk, out_png, out_json, asset_id):
             "squash": squash, "zk": zk, "slices": n_slices}
     with open(out_json, "w") as f:
         json.dump(meta, f, indent=1)
+        f.write("\n")
     return meta
