@@ -1,0 +1,13 @@
+{
+ "id": "console",
+ "frames": 16,
+ "fw": 21,
+ "fh": 27,
+ "anchor": [
+  10,
+  18
+ ],
+ "squash": 0.78,
+ "zk": 0.72,
+ "slices": 12
+}

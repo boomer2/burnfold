@@ -1,0 +1,13 @@
+{
+ "id": "smuggler",
+ "frames": 16,
+ "fw": 49,
+ "fh": 39,
+ "anchor": [
+  24,
+  22
+ ],
+ "squash": 0.62,
+ "zk": 0.6,
+ "slices": 9
+}

@@ -210,6 +210,27 @@ func _draw() -> void:
 		_draw_ship_hud(combat.enemy, area_for(true), true, aim_cursor)
 		_draw_attack_arrow()
 		shot_fx.draw(self, fx_pos)
+	draw_set_transform(Vector2.ZERO)
+	_draw_heading_chips()
+
+
+## Sprite-stacking pilot: a small chip in the free top corner of each board with the hull turned
+## to its heading (turns away while the fold charges). Read-only: the sim has no heading field.
+func _draw_heading_chips() -> void:
+	if not iso_layout() or combat.pursuit == null:
+		return
+	for is_enemy: bool in [false, true]:
+		var ship: ShipState = combat.enemy if is_enemy else combat.player
+		if ship == null:
+			continue
+		var sz: Vector2 = StackArt.chip_size(ship.ship_id)
+		if sz == Vector2.ZERO:
+			continue
+		var panel: Rect2 = area_for(is_enemy)
+		var rect: Rect2 = Rect2(Vector2(panel.end.x - sz.x - 4.0, panel.position.y + 4.0), sz)
+		var side: String = ShipPursuit.SIDE_ENEMY if is_enemy else ShipPursuit.SIDE_PLAYER
+		var edge: Color = Color(0.95, 0.65, 0.2, 0.55) if is_enemy else Color(0.3, 0.8, 0.9, 0.55)
+		StackArt.draw_chip(self, ship.ship_id, rect, StackArt.fold_heading(is_enemy, combat.pursuit.fold_charge_milli(side)), edge)
 
 
 func _draw_placeholder() -> void:

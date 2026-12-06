@@ -138,6 +138,8 @@ func _ready() -> void:
 	if l10n != null:
 		l10n.locale_changed.connect(func(_l: String) -> void: refresh())
 	refresh()
+	if _has_arg("--cqb-stack-props"):
+		_preview_stack_props()
 	var shot: String = _arg("--screenshot=")
 	if DevScript.attach(self):  # SR-10 dev tools: --dump-state / --script=; no auto-transition
 		auto_transition = false
@@ -742,6 +744,21 @@ func _preview_cutaway() -> void:
 	seen_cells.clear()
 	_reveal()
 	cursor = battle.unit("cap").cell
+
+
+## Sprite-stacking pilot (`--cqb-stack-props`, dev only; with `--cqb-preview`): a turret that turns
+## toward the nearest visible hostile plus a crate, two barrels and a console in the airlock.
+## Visual only; none of it exists in the sim.
+func _preview_stack_props() -> void:
+	var b: Variant = _map.board() if _map != null and _map.has_method("board") else null
+	if b == null or not b.has_method("add_stack_prop"):
+		return
+	b.add_stack_prop("turret", Vector2i(2, 6), true)
+	b.add_stack_prop("crate", Vector2i(6, 1), false, 1)
+	b.add_stack_prop("barrel", Vector2i(7, 1))
+	b.add_stack_prop("barrel", Vector2i(8, 2))
+	b.add_stack_prop("console", Vector2i(4, 1), false, 4)
+	refresh()
 
 
 ## ISO-5 previews: `--cqb-cursor=X,Y` or `--cqb-cursor=enemy` (first seen hostile). Visual only.

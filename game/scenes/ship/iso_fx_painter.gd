@@ -412,7 +412,7 @@ static func heat_glow_pixels(at: Vector2, tw: int, t: float, k: float = 1.0) -> 
 
 ## A missile: body + flame at `head`, smoke puffs behind it back toward `from` (older = bigger,
 ## greyer, sparser). `t` seeds the flicker.
-static func missile_pixels(from: Vector2, head: Vector2, tw: int, t: float, alpha: float = 1.0) -> Array[Dictionary]:
+static func missile_pixels(from: Vector2, head: Vector2, tw: int, t: float, alpha: float = 1.0, body: bool = true) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var d: float = from.distance_to(head)
 	if d < 1.0:
@@ -432,8 +432,14 @@ static func missile_pixels(from: Vector2, head: Vector2, tw: int, t: float, alph
 				if big > 1 and (dx + dy) % 2 == 1 and age > 0.7:
 					continue
 				out.append({"p": Vector2i(floori(q.x) + dx - big / 2, floori(q.y) + dy - big / 2 - int(age * 2.0)), "c": col})
-	# Flame tail then the body.
 	var fl: int = int(t * 30.0) % 2
+	if not body:
+		# The stacked missile sprite is the body and carries its own flame; only a flickering
+		# spark trails behind it.
+		_px(out, head.x - dir.x * 7.0, head.y - dir.y * 7.0, ORANGE if fl == 0 else YELLOW)
+		_px(out, head.x - dir.x * 8.0, head.y - dir.y * 8.0, RED if fl == 0 else ORANGE)
+		return out
+	# Flame tail then the body.
 	_px(out, head.x - dir.x * 4.0, head.y - dir.y * 4.0, ORANGE if fl == 0 else RED)
 	_px(out, head.x - dir.x * 3.0, head.y - dir.y * 3.0, YELLOW)
 	_px(out, head.x - dir.x * 2.0, head.y - dir.y * 2.0, YELLOW if fl == 0 else ORANGE)

@@ -1,0 +1,13 @@
+{
+ "id": "missile",
+ "frames": 16,
+ "fw": 17,
+ "fh": 16,
+ "anchor": [
+  8,
+  10
+ ],
+ "squash": 0.6,
+ "zk": 0.6,
+ "slices": 5
+}

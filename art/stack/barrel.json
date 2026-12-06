@@ -1,0 +1,13 @@
+{
+ "id": "barrel",
+ "frames": 16,
+ "fw": 17,
+ "fh": 24,
+ "anchor": [
+  8,
+  16
+ ],
+ "squash": 0.78,
+ "zk": 0.72,
+ "slices": 11
+}
