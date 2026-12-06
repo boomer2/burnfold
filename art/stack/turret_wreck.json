@@ -1,0 +1,13 @@
+{
+ "id": "turret_wreck",
+ "frames": 16,
+ "fw": 26,
+ "fh": 28,
+ "anchor": [
+  13,
+  16
+ ],
+ "squash": 0.78,
+ "zk": 0.72,
+ "slices": 7
+}

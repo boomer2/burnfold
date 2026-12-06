@@ -123,6 +123,12 @@ func play(size: int, tier_index: int, seed_value: int) -> Dictionary:
 	var crew_dead: int = 0
 	for u: CqbUnit in b.units_of(CqbUnit.Side.PLAYER):
 		crew_dead += 1 if u.dead else 0
+	var turret_spawned: int = 0
+	var turret_killed: int = 0
+	for e: CqbUnit in b.units_of(CqbUnit.Side.ENEMY):
+		if e.turret:
+			turret_spawned += 1
+			turret_killed += 1 if e.dead else 0
 	return {
 		"outcome": str(r["outcome"]) if b.over else "timeout",
 		"turns": mini(b.turn, max_turns),
@@ -130,6 +136,8 @@ func play(size: int, tier_index: int, seed_value: int) -> Dictionary:
 		"captain_alive": 1 if bool(r["captain_alive"]) else 0,
 		"crew_dead": crew_dead,
 		"enemies": b.units_of(CqbUnit.Side.ENEMY).size(),
+		"turret_spawned": turret_spawned,
+		"turret_killed": turret_killed,
 	}
 
 

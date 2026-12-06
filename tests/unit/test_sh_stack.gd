@@ -3,7 +3,7 @@ extends GutTest
 ## with its heading, the ship heading chips and the CQB turret / props. Visual only: nothing here
 ## touches sim state (the golden summary_hash stays as it was).
 
-const IDS: Array[String] = ["sparrow", "smuggler", "missile", "drone", "turret", "crate", "barrel", "console"]
+const IDS: Array[String] = ["sparrow", "smuggler", "missile", "drone", "turret", "turret_wreck", "crate", "barrel", "console"]
 
 var reg: DataRegistry
 

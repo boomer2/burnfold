@@ -97,6 +97,28 @@ def turret():
     return m
 
 
+
+def turret_wreck():
+    """Collapsed, scorched sentry: the base stays, the housing has fallen over, the barrel is snapped
+    off on the deck, the eye is dark. Same palette as turret(), sooted."""
+    m = Vox(14, 16, 7)
+    base, soot, rust = (52, 58, 70), (28, 26, 24), (92, 48, 32)
+    house, house_lo, barrel = (86, 92, 104), (60, 64, 74), (36, 38, 44)
+    m.box(2, 12, 1, 11, 0, 3, base)
+    m.box(2, 12, 1, 2, 2, 3, (140, 108, 36))              # faded hazard
+    m.box(2, 12, 10, 11, 2, 3, soot)
+    m.cyl_z(7, 6, 3.2, 3, 5, (70, 76, 88), (44, 48, 56))  # stub of the pivot
+    # housing dumped on its side toward the barrel's old heading ( +y )
+    m.box(4, 10, 6, 13, 2, 6, house)
+    m.box(4, 10, 6, 8, 2, 6, house_lo)
+    m.box(5, 9, 11, 16, 3, 5, barrel)                     # snapped barrel on the deck
+    m.box(6, 8, 14, 16, 3, 4, barrel)
+    m.box(6, 8, 9, 10, 5, 6, soot)                        # dead eye
+    m.box(3, 6, 4, 7, 3, 5, rust)                         # scorch on the base
+    m.box(8, 11, 3, 6, 1, 3, soot)
+    return m
+
+
 def crate():
     m = Vox(12, 12, 7)
     m.box(0, 12, 0, 12, 0, 7, (120, 92, 54))
@@ -138,6 +160,7 @@ ASSETS = {
     "missile": (missile, 0.6, 0.6),
     "drone": (drone, 0.62, 0.6),
     "turret": (turret, 0.78, 0.72),
+    "turret_wreck": (turret_wreck, 0.78, 0.72),
     "crate": (crate, 0.78, 0.72),
     "barrel": (barrel, 0.78, 0.72),
     "console": (console, 0.78, 0.72),

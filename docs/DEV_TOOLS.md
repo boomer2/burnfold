@@ -29,7 +29,7 @@ GODOT=/workspace/tools/godot/godot tools/dev_script.sh ship --dump
 GODOT=/workspace/tools/godot/godot tools/dev_script.sh cqb tools/scripts/cqb_demo.txt --cqb-preview
 ```
 
-`--cqb-preview --cqb-turret-demo` (CQB, dev only): a sentry turret (T1) and a thug in the airlock, the turn ended so the turret acts, then a frozen tracer from it and the cursor on it (shot tooltip with its bust).
+`--cqb-preview --cqb-turret-demo` or `--cqb-preview --cqb-turret-wreck` (CQB, dev only): a sentry turret (T1) and a thug in the airlock, the turn ended so the turret acts, then a frozen tracer from it and the cursor on it (shot tooltip with its bust). `--cqb-turret-wreck` destroys it and freezes a death puff on the wreck (visual only, does not block movement or sight).
 
 ## Dump output
 

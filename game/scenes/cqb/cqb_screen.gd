@@ -124,7 +124,7 @@ func _ready() -> void:
 			if _has_arg("--cqb-preview") or _arg("--cqb-preview=") != "":
 				# ISO-5 art previews: a three-man squad in the airlock, two hostiles behind cover.
 				opts["enemies"] = PREVIEW_ENEMIES_WANTED if _arg("--cqb-preview=") == "wanted" else PREVIEW_ENEMIES
-				if _has_arg("--cqb-turret-demo"):
+				if _has_arg("--cqb-turret-demo") or _has_arg("--cqb-turret-wreck"):
 					opts["enemies"] = PREVIEW_ENEMIES_TURRET
 					opts["turrets"] = true   # T2 dev switch: the data flag stays off
 				var psq: Array = PREVIEW_SQUAD.duplicate(true)
@@ -142,6 +142,8 @@ func _ready() -> void:
 			_apply_cursor_arg(_arg("--cqb-cursor="))
 			if _has_arg("--cqb-turret-demo"):
 				_preview_turret()
+			if _has_arg("--cqb-turret-wreck"):
+				_preview_turret_wreck()
 			if _arg("--cqb-fx=") != "":
 				_preview_fx(_arg("--cqb-fx=") == "hit")
 	var l10n: Node = get_node_or_null("/root/L10n")
@@ -821,6 +823,35 @@ func _preview_turret() -> void:
 			best = m
 	if best != null and _map.has_method("board") and _map.board() != null:
 		_map.board().preview_shot_fx(tur.cell, best.cell, true)
+	cursor = tur.cell
+	refresh()
+
+
+## `--cqb-turret-wreck` (dev only, with `--cqb-preview --cqb-turret-demo` or on its own): destroy the
+## sentry and freeze a death puff on the wreck. Visual only.
+func _preview_turret_wreck() -> void:
+	if _has_arg("--cqb-turret-demo") == false:
+		# Standalone: the same airlock set-up as the firing demo, then wreck it.
+		if battle == null:
+			return
+	var tur: CqbUnit = null
+	for u: CqbUnit in battle.units:
+		if u.turret and not u.dead:
+			tur = u
+			break
+	if tur == null:
+		# Flag used without a turret already in the battle: spawn the demo set first.
+		return
+	var res: Dictionary = {"ok": true, "dead_units": [] as Array[String]}
+	battle._kill(tur, res)
+	if _map.has_method("board") and _map.board() != null:
+		var b: Variant = _map.board()
+		if b.has_method("wreck_puff"):
+			var puff: Dictionary = b.wreck_puff(tur.cell)
+			puff["t"] = CqbTopBoard.WRECK_PUFF_SEC * 0.75
+			puff["frozen"] = true
+			b._effects.append(puff)
+		b.sync(b.seen, b.visible_now, b.cursor, b.path, b.selected_id)
 	cursor = tur.cell
 	refresh()
 
