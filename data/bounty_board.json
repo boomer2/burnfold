@@ -1,0 +1,30 @@
+{
+  "_meta": {"schema": "bounty_board", "schema_version": 1, "tuning": "TBD", "note": "Proposed rules B1-B14 (docs/rules/BOUNTY_BOARD.md), NOT approved. Read by BountyBoard (game/bounty/bounty_board.gd), not by DataRegistry, so the frozen golden data and summary_hash are untouched."},
+  "board": {
+    "count_weights": {"2": 30, "3": 45, "4": 25},
+    "tier_weights": {"C": 40, "B": 30, "A": 20, "S": 10},
+    "tiers_above_license": 1,
+    "terms_weights": {"dead_or_alive": 60, "capture_only": 25, "kill_only": 15},
+    "reward_round_cr": 5,
+    "start_credits": 300,
+    "issuers": ["administration", "malek_concern"]
+  },
+  "systems": [
+    {"id": "alpha_centauri", "name_key": "UI_BOUNTY_SYS_ALPHA_CENTAURI"},
+    {"id": "barnards_star", "name_key": "UI_BOUNTY_SYS_BARNARDS_STAR"},
+    {"id": "wolf_359", "name_key": "UI_BOUNTY_SYS_WOLF_359"},
+    {"id": "sirius", "name_key": "UI_BOUNTY_SYS_SIRIUS"},
+    {"id": "tau_ceti", "name_key": "UI_BOUNTY_SYS_TAU_CETI"},
+    {"id": "epsilon_eridani", "name_key": "UI_BOUNTY_SYS_EPSILON_ERIDANI"},
+    {"id": "ross_128", "name_key": "UI_BOUNTY_SYS_ROSS_128"},
+    {"id": "procyon", "name_key": "UI_BOUNTY_SYS_PROCYON"}
+  ],
+  "targets": [
+    {"id": "idris_vane", "face": "wanted_0", "variant": 0, "name_key": "UI_BOUNTY_T_IDRIS_NAME", "alias_key": "UI_BOUNTY_T_IDRIS_ALIAS", "crimes": ["UI_BOUNTY_T_IDRIS_C1", "UI_BOUNTY_T_IDRIS_C2"]},
+    {"id": "odalys_reyes", "face": "wanted_0", "variant": 1, "name_key": "UI_BOUNTY_T_ODALYS_NAME", "alias_key": "UI_BOUNTY_T_ODALYS_ALIAS", "crimes": ["UI_BOUNTY_T_ODALYS_C1", "UI_BOUNTY_T_ODALYS_C2"]},
+    {"id": "mara_voss", "face": "wanted_1", "variant": 0, "name_key": "UI_BOUNTY_T_MARA_NAME", "alias_key": "UI_BOUNTY_T_MARA_ALIAS", "crimes": ["UI_BOUNTY_T_MARA_C1", "UI_BOUNTY_T_MARA_C2"]},
+    {"id": "tobias_kane", "face": "wanted_1", "variant": 1, "name_key": "UI_BOUNTY_T_TOBIAS_NAME", "alias_key": "UI_BOUNTY_T_TOBIAS_ALIAS", "crimes": ["UI_BOUNTY_T_TOBIAS_C1", "UI_BOUNTY_T_TOBIAS_C2"]},
+    {"id": "torrug_vhal", "face": "wanted_2", "variant": 0, "name_key": "UI_BOUNTY_T_TORRUG_NAME", "alias_key": "UI_BOUNTY_T_TORRUG_ALIAS", "crimes": ["UI_BOUNTY_T_TORRUG_C1", "UI_BOUNTY_T_TORRUG_C2"]},
+    {"id": "brakka_ohn", "face": "wanted_2", "variant": 1, "name_key": "UI_BOUNTY_T_BRAKKA_NAME", "alias_key": "UI_BOUNTY_T_BRAKKA_ALIAS", "crimes": ["UI_BOUNTY_T_BRAKKA_C1", "UI_BOUNTY_T_BRAKKA_C2"]}
+  ]
+}

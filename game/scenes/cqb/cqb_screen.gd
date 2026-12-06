@@ -379,6 +379,8 @@ func refresh() -> void:
 func unit_name(u: CqbUnit) -> String:
 	if u.side == CqbUnit.Side.PLAYER:
 		return tr("CQB_ROLE_CAPTAIN") if u.captain else tr("CQB_ROLE_CREW")
+	if u.target and not CqbPlay.bounty.is_empty():
+		return tr(str(CqbPlay.bounty["name_key"]))
 	if _reg != null and u.enemy_type != "":
 		var def: Dictionary = _reg.cqb_enemy(u.enemy_type)
 		if not def.is_empty():

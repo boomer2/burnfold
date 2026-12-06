@@ -57,7 +57,8 @@ static func all_looks() -> Array[String]:
 static func look_for(u: CqbUnit, index: int, salt: int = 0) -> String:
 	if u.side == CqbUnit.Side.ENEMY:
 		if u.target:
-			return "wanted_%d" % posmod(salt, WANTED_N)
+			var face: String = CqbPlay.bounty_face()   # an accepted contract names the face; else the battle seed does
+			return face if face != "" else "wanted_%d" % posmod(salt, WANTED_N)
 		if u.turret:
 			return TURRET_LOOK
 		var by_id: int = absi(u.id.hash())
