@@ -95,10 +95,44 @@ func _process(delta: float) -> void:
 	_warm_step()
 	shot_fx.tw_of = _fx_tw
 	shot_fx.observe(combat, fx_pos, delta)
+	_demo_step()
 	for cue: String in shot_fx.take_events():
 		sfx.play(cue)
 	_apply_feel()
 	queue_redraw()
+
+
+## SH-FURN screenshots only: --fx-demo=flight|impact[:kinetic|laser|missile] freezes a volley of one shot per weapon
+## kind (kinetic, laser, missile) two frames after the boards are built. Changes no sim state.
+var demo_fx: String = ""
+var _demo_frames: int = 0
+
+
+func _demo_step() -> void:
+	if demo_fx == "" or combat == null or combat.enemy == null:
+		return
+	_demo_frames += 1
+	if _demo_frames < 2:
+		return
+	var mode: PackedStringArray = demo_fx.split(":")
+	var only: String = mode[1] if mode.size() > 1 else ""
+	var impact: bool = mode[0] == "impact"
+	var at: float = 1.0 if impact else 0.55
+	var shots: Array = []
+	var rooms: Array[String] = []
+	for rid: String in combat.player.rooms.keys():
+		if str((combat.player.rooms[rid] as Dictionary).get("system", "")) in ["railgun_mount", "pdc"]:
+			rooms.append(rid)
+	var targets: Array[String] = []
+	for rid2: String in combat.enemy.rooms.keys():
+		if str((combat.enemy.rooms[rid2] as Dictionary).get("system", "")) in ["life_support", "reactor", "bridge"]:
+			targets.append(rid2)
+	var weapons: Array[String] = ["rail_light", "laser_light", "torpedo_std"]
+	for i: int in mini(3, mini(rooms.size(), targets.size())):
+		if only == "" or IsoFxPainter.kind_of(weapons[i]) == only:
+			shots.append({"from": rooms[i], "target": targets[i], "weapon": weapons[i], "at": at, "impact": impact})
+	shot_fx.demo_volley(fx_pos, shots)
+	demo_fx = ""
 
 
 ## ISO-8d: shot effects (muzzle flash, tracer, hit burst / miss) read from the sim state.

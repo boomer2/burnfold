@@ -26,6 +26,12 @@ const POP_SEC: float = 0.20
 const BURST_SEC: float = 0.16
 const MISS_SEC: float = 0.22
 const MISS_OVERSHOOT: float = 16.0
+## SH-FURN: laser beam time on screen, heat glow, debris, smoke column and floating mark times.
+const LASER_SEC: float = 0.2
+const GLOW_SEC: float = 0.5
+const DEBRIS_SEC: float = 0.4
+const SMOKE_SEC: float = 1.0
+const MARK_SEC: float = 0.9
 ## Hull lost in one resolved shot at which the hit is a small explosion, not just a spark.
 const BOOM_DMG: int = 3
 ## Effects are drawn this many tile-widths above the deck point (a machine's height).
@@ -48,6 +54,8 @@ var _hull: Dictionary = {}     # side -> last hull
 var _ready: bool = false
 var _seen: Dictionary = {}     # shot keys already seen (in flight now)
 var _seq: int = 0
+## Screenshot/dev only: `demo_volley` freezes the effects so a screenshot catches them mid-air.
+var frozen: bool = false
 
 
 static func other(side: String) -> String:
@@ -70,6 +78,8 @@ static func fire_sound(weapon: String) -> String:
 
 ## One frame. `pos` is Callable(side, room) -> Vector2 on screen (Vector2.INF when unknown).
 func observe(combat: ShipCombat, pos: Callable, delta: float) -> void:
+	if frozen:
+		return
 	feel.tick(delta)
 	_age(feel.visual_delta(delta), pos)
 	if combat == null or combat.player == null or combat.enemy == null:
@@ -161,9 +171,14 @@ func _launch(k: String, side: String, from: String, target: String, dur: float, 
 	var b: Vector2 = pos.call(other(side), target)
 	if a == Vector2.INF or b == Vector2.INF:
 		return
+	var wk: String = IsoFxPainter.kind_of(weapon)
 	fx.append({"kind": "flash", "a": a, "b": a, "t": 0.0, "dur": FLASH_SEC, "side": side, "dir": b - a})
+	if wk == "laser":
+		# The muzzle burns: a heat glow on the mount while the beam is up.
+		fx.append({"kind": "glow", "a": a, "b": a, "t": 0.0, "dur": GLOW_SEC, "side": side, "k": 0.5})
+		dur = minf(dur, LASER_SEC)
 	events.append(fire_sound(weapon))
-	slugs[k] = {"side": side, "from": from, "target": target, "t": 0.0, "dur": dur, "resolved": false, "hit": false, "dmg": 0, "icpt": false}
+	slugs[k] = {"side": side, "from": from, "target": target, "t": 0.0, "dur": dur, "resolved": false, "hit": false, "dmg": 0, "icpt": false, "wk": wk}
 
 
 ## The defender's PDC shot this slug down: a burst from its pdc room, a pop where the slug was.
@@ -209,18 +224,32 @@ func _age(delta: float, pos: Callable) -> void:
 			var b: Vector2 = pos.call(other(side), str(s["target"]))
 			if a != Vector2.INF and b != Vector2.INF:
 				var dside: String = other(side)
+				var wk: String = str(s.get("wk", "kinetic"))
 				if bool(s["hit"]):
-					fx.append({"kind": "impact", "a": b, "b": b, "t": 0.0, "dur": IMPACT_SEC, "side": dside})
-					var heavy: bool = int(s.get("dmg", 0)) >= BOOM_DMG
+					var dmg: int = int(s.get("dmg", 0))
+					var heavy: bool = dmg >= BOOM_DMG or wk == "missile"
+					match wk:
+						"laser":
+							fx.append({"kind": "glow", "a": b, "b": b, "t": 0.0, "dur": GLOW_SEC, "side": dside, "k": 1.0})
+						"missile":
+							fx.append({"kind": "impact", "a": b, "b": b, "t": 0.0, "dur": IMPACT_SEC, "side": dside})
+						_:
+							fx.append({"kind": "impact", "a": b, "b": b, "t": 0.0, "dur": IMPACT_SEC, "side": dside})
+							fx.append({"kind": "debris", "a": b, "b": b, "t": 0.0, "dur": DEBRIS_SEC, "side": dside, "seed": _seq})
 					if heavy:
-						fx.append({"kind": "boom", "a": b, "b": b, "t": 0.12, "dur": BOOM_SEC, "side": dside})
+						fx.append({"kind": "boom", "a": b, "b": b, "t": 0.12 if wk != "missile" else 0.04, "dur": BOOM_SEC, "side": dside})
 						events.append("explosion")
 					else:
 						events.append("hit")
+					if wk == "missile":
+						fx.append({"kind": "smoke", "a": b, "b": b, "t": 0.0, "dur": SMOKE_SEC, "side": dside})
+					fx.append({"kind": "mark", "a": b, "b": b, "t": 0.0, "dur": MARK_SEC, "side": dside, "text": "-%d" % maxi(1, dmg), "hit": true})
+					_seq += 1
 					if heavy or bool(s.get("kill", false)):
 						feel.punch()
 				else:
-					fx.append({"kind": "miss", "a": a, "b": b + (b - a).normalized() * MISS_OVERSHOOT, "t": 0.0, "dur": MISS_SEC, "side": dside, "from": b})
+					fx.append({"kind": "miss", "a": a, "b": b + (b - a).normalized() * MISS_OVERSHOOT, "t": 0.0, "dur": MISS_SEC, "side": dside, "from": b, "wk": wk})
+					fx.append({"kind": "mark", "a": b, "b": b, "t": 0.0, "dur": MARK_SEC, "side": dside, "text": "x", "hit": false})
 					events.append("miss")
 			slugs.erase(k)
 
@@ -244,7 +273,7 @@ func draw(ci: CanvasItem, pos: Callable) -> void:
 		if a != Vector2.INF and b != Vector2.INF:
 			var lf: Vector2 = _lift(side)
 			var from: Vector2 = a - lf
-			IsoFxPainter.draw_tracer(ci, from, from.lerp(b - _lift(other(side)), slug_progress(s)), int(tw_of.call(side)), 1.0)
+			_draw_slug(ci, str(s.get("wk", "kinetic")), from, from.lerp(b - _lift(other(side)), slug_progress(s)), int(tw_of.call(side)), float(s["t"]))
 	for e: Dictionary in fx:
 		var side2: String = str(e["side"])
 		var tw: int = int(tw_of.call(side2))
@@ -260,13 +289,25 @@ func draw(ci: CanvasItem, pos: Callable) -> void:
 				var lift: Vector2 = _lift(side2)
 				var a2: Vector2 = (e["a"] as Vector2) - lift
 				var b2: Vector2 = (e["b"] as Vector2) - lift
-				IsoFxPainter.draw_tracer(ci, a2, ((e["from"] as Vector2) - lift).lerp(b2, k2), tw, 1.0 - k2)
+				_draw_slug(ci, str(e.get("wk", "kinetic")), a2, ((e["from"] as Vector2) - lift).lerp(b2, k2), tw, tt, 1.0 - k2)
 			"impact":
 				IsoFxPainter.draw(ci, "spark", IsoFxPainter.frame_at("spark", tt), tw, p)
 			"boom":
 				IsoFxPainter.draw(ci, "boom", IsoFxPainter.frame_at("boom", tt), tw, p)
 			"pop":
 				IsoFxPainter.draw(ci, "glance", IsoFxPainter.frame_at("glance", tt), tw, p)
+			"glow":
+				IsoFxPainter.paint(ci, IsoFxPainter.heat_glow_pixels(p, tw, tt, float(e.get("k", 1.0))))
+			"debris":
+				IsoFxPainter.paint(ci, IsoFxPainter.debris_pixels(p, tw, tt, int(e.get("seed", 0))))
+			"smoke":
+				IsoFxPainter.paint(ci, IsoFxPainter.smoke_pixels(p, tw, tt))
+			"mark":
+				var up: float = floorf(tt / float(e["dur"]) * float(tw) * 0.7)
+				var mk: Vector2i = Vector2i(int(p.x) - 6, int(p.y) - int(float(tw) * 0.9) - int(up))
+				var fade: float = clampf(tt / float(e["dur"]), 0.0, 1.0)
+				if fade < 0.75 or int(tt * 30.0) % 2 == 0:
+					IsoFxPainter.paint(ci, IsoFxPainter.glyph_pixels(str(e["text"]), mk, Color8(255, 96, 64) if bool(e.get("hit", true)) else IsoFxPainter.MISS_GREY))
 			"burst":
 				var lf2: Vector2 = _lift(side2)
 				var pa: Vector2 = (e["a"] as Vector2) - lf2
@@ -275,3 +316,47 @@ func draw(ci: CanvasItem, pos: Callable) -> void:
 					var kk: float = (tt - float(i) * 0.035) / (float(e["dur"]) * 0.6)
 					if kk > 0.0 and kk < 1.0:
 						IsoFxPainter.draw_tracer(ci, pa, pa.lerp(pb, kk), tw, 1.0)
+
+
+## One slug of kind `wk` ("kinetic" | "laser" | "missile") from `from` to its head. `alpha`
+## fades it by dither (misses).
+func _draw_slug(ci: CanvasItem, wk: String, from: Vector2, head: Vector2, tw: int, t: float, alpha: float = 1.0) -> void:
+	match wk:
+		"laser":
+			IsoFxPainter.paint(ci, IsoFxPainter.laser_pixels(from, head, tw, t, alpha))
+		"missile":
+			IsoFxPainter.paint(ci, IsoFxPainter.missile_pixels(from, head, tw, t, alpha))
+		_:
+			IsoFxPainter.paint(ci, IsoFxPainter.kinetic_pixels(from, head, tw, alpha))
+
+
+## Screenshot/dev only: a frozen mid-volley with one slug of each weapon kind in flight and an
+## impact frame already playing at each target. Reads `pos` like `observe`; changes no sim state.
+func demo_volley(pos: Callable, shots: Array) -> void:
+	frozen = true
+	for sh: Dictionary in shots:
+		var wk: String = IsoFxPainter.kind_of(str(sh["weapon"]))
+		var from: String = str(sh["from"])
+		var target: String = str(sh["target"])
+		var a: Vector2 = pos.call("player", from)
+		var b: Vector2 = pos.call("enemy", target)
+		if a == Vector2.INF or b == Vector2.INF:
+			continue
+		var k: String = "demo:%d" % _seq
+		_seq += 1
+		var u: float = float(sh.get("at", 0.55))
+		slugs[k] = {"side": "player", "from": from, "target": target, "t": SLUG_SEC * u * 10.0, "dur": SLUG_SEC * 10.0, "resolved": true, "hit": true, "dmg": 2, "icpt": false, "wk": wk}
+		fx.append({"kind": "flash", "a": a, "b": a, "t": 0.02, "dur": FLASH_SEC, "side": "player", "dir": b - a})
+		if wk == "laser":
+			fx.append({"kind": "glow", "a": a, "b": a, "t": 0.05, "dur": GLOW_SEC, "side": "player", "k": 0.5})
+		if bool(sh.get("impact", false)):
+			match wk:
+				"laser":
+					fx.append({"kind": "glow", "a": b, "b": b, "t": 0.08, "dur": GLOW_SEC, "side": "enemy", "k": 1.0})
+				"missile":
+					fx.append({"kind": "boom", "a": b, "b": b, "t": 0.2, "dur": BOOM_SEC, "side": "enemy"})
+					fx.append({"kind": "smoke", "a": b, "b": b, "t": 0.5, "dur": SMOKE_SEC, "side": "enemy"})
+				_:
+					fx.append({"kind": "impact", "a": b, "b": b, "t": 0.08, "dur": IMPACT_SEC, "side": "enemy"})
+					fx.append({"kind": "debris", "a": b, "b": b, "t": 0.12, "dur": DEBRIS_SEC, "side": "enemy", "seed": 3})
+			fx.append({"kind": "mark", "a": b, "b": b, "t": 0.15, "dur": MARK_SEC, "side": "enemy", "text": "-2", "hit": true})
