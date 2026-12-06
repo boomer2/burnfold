@@ -168,6 +168,14 @@ class CrewPipeline(unittest.TestCase):
             fresh = self._run(look)[1]["outline"]
             self.assertEqual(committed.tobytes(), fresh.tobytes(), look)
 
+    def test_human_scar_is_a_thin_legible_staircase(self):
+        scar = tuple(self._doc()["looks"]["human"]["scar"])
+        final = self._run("human")[1]["outline"]
+        cells = [(x, y) for y in range(32) for x in range(32) if final.getpixel((x, y)) == scar]
+        self.assertGreaterEqual(len(cells), 2, "scar survives the vote")
+        self.assertLessEqual(len(cells), 8, "but stays a thin line, not a smudge")
+        self.assertTrue(all(18 <= x <= 20 for x, _ in cells))
+
     def test_stages_strip_and_sheet_write(self):
         pal, stages = self._run("turgan")
         with tempfile.TemporaryDirectory() as d:
@@ -178,6 +186,69 @@ class CrewPipeline(unittest.TestCase):
             sheet = asf_pixelize.write_sheet([("turgan", stages["source"], stages["outline"])], Path(d) / "sheet.png")
             self.assertTrue((Path(d) / "sheet.png").is_file())
             self.assertGreater(sheet.size[1], 500)
+
+
+@unittest.skipUnless(Image is not None, "Pillow is required for the ASF pipeline tests")
+class FoePipeline(unittest.TestCase):
+    """Hostile and bounty-target busts (asf_foe_source.py) go through the same pipeline."""
+
+    def setUp(self):
+        import json
+        import asf_foe_source
+        self.src = asf_foe_source
+        self.doc = json.loads(PAL_PATH.read_text(encoding="utf-8"))
+
+    def _run(self, look):
+        pal = asf_pixelize.load_palette(PAL_PATH, look=look)
+        return pal, asf_pixelize.pixelize(self.src.paint_foe(look, self.src.swatch(self.doc, look)), 32, pal)
+
+    def test_thirteen_looks_in_four_families(self):
+        self.assertEqual(len(self.src.THUG_LOOKS), 4)
+        self.assertEqual(len(self.src.GUARD_LOOKS), 3)
+        self.assertEqual(len(self.src.BRUTE_LOOKS), 3)
+        self.assertEqual(len(self.src.WANTED_LOOKS), 3)
+        self.assertEqual(len(self.src.FOE_LOOKS), 13)
+
+    def test_every_foe_is_32_on_its_swatch_with_an_outline(self):
+        for look in self.src.FOE_LOOKS:
+            pal, stages = self._run(look)
+            final = stages["outline"]
+            self.assertEqual(final.size, (32, 32), look)
+            allowed = set(pal["list"])
+            ink = 0
+            for y in range(32):
+                for x in range(32):
+                    c = final.getpixel((x, y))
+                    self.assertIn(c, allowed, f"{look} off swatch at {x},{y}")
+                    ink += c == pal["ink"]
+            self.assertGreater(ink, 40, f"{look}: closed outline")
+            self.assertEqual(final.getpixel((0, 0)), pal["bg"], look)
+            self.assertGreater(len({final.getpixel((x, y)) for y in range(32) for x in range(32)}), 6, f"{look}: not a flat blob")
+
+    def test_enemies_differ_by_more_than_colour(self):
+        # Compare silhouettes (non-background mask) inside each family: shape, not palette, tells them apart.
+        for fam in (self.src.THUG_LOOKS, self.src.GUARD_LOOKS, self.src.BRUTE_LOOKS, self.src.WANTED_LOOKS):
+            masks = {}
+            for look in fam:
+                pal, stages = self._run(look)
+                bg = pal["bg"]
+                masks[look] = tuple(stages["outline"].getpixel((x, y)) != bg for y in range(32) for x in range(32))
+            self.assertEqual(len(set(masks.values())), len(fam), f"{fam}: silhouettes repeat")
+
+    def test_wanted_looks_carry_gold_epaulets_and_distinct_coats(self):
+        coats = set()
+        for look in self.src.WANTED_LOOKS:
+            pal, stages = self._run(look)
+            gold = tuple(self.doc["families"]["wanted_" + {"wanted_0": "corp", "wanted_1": "pirate", "wanted_2": "colony"}[look]]["gold"])
+            n = sum(1 for y in range(32) for x in range(32) if stages["outline"].getpixel((x, y)) == gold)
+            self.assertGreaterEqual(n, 2, look)
+            coats.add(tuple(self.doc["families"][self.doc["looks"][look]["family"]]["suit"]))
+        self.assertEqual(len(coats), 3)
+
+    def test_committed_foe_pngs_match_a_fresh_run(self):
+        for look in self.src.FOE_LOOKS:
+            committed = Image.open(ROOT / "art" / "portraits" / f"{look}.png").convert("RGB")
+            self.assertEqual(committed.tobytes(), self._run(look)[1]["outline"].tobytes(), look)
 
 
 if __name__ == "__main__":

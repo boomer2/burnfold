@@ -9,6 +9,7 @@ extends Control
 ##   --cqb-preview (ISO-5 preview squad)  --cqb-cursor=X,Y|enemy
 ##   --cqb-hull=own|foe (ISO-6 deck palette)  --cqb-sector=<palette id> (Art-QM-5 preview)  --cqb-fx=hit|miss (ISO-6 frozen shot effect)
 ##   --cqb-preview=poses (ISO-6: surrendered / restrained / reloading poses)
+##   --cqb-preview=wanted (the bounty target stands behind cover; its wanted face follows --seed)
 
 const MAP_ID: String = "m1_three_rooms"
 const ACTIONS: Array[String] = [
@@ -34,6 +35,10 @@ const PREVIEW_SQUAD: Array = [
 ]
 const PREVIEW_ENEMIES: Array = [
 	{"enemy": "syndicate_thug", "cell": [5, 3]},
+	{"enemy": "turgan_bruiser", "cell": [7, 5]},
+]
+const PREVIEW_ENEMIES_WANTED: Array = [
+	{"enemy": "bounty_target_c", "cell": [5, 3]},
 	{"enemy": "turgan_bruiser", "cell": [7, 5]},
 ]
 
@@ -113,7 +118,7 @@ func _ready() -> void:
 				opts["part_hp"] = false   # before/after shots: the M1 state readout
 			if _has_arg("--cqb-preview") or _arg("--cqb-preview=") != "":
 				# ISO-5 art previews: a three-man squad in the airlock, two hostiles behind cover.
-				opts["enemies"] = PREVIEW_ENEMIES
+				opts["enemies"] = PREVIEW_ENEMIES_WANTED if _arg("--cqb-preview=") == "wanted" else PREVIEW_ENEMIES
 				var psq: Array = PREVIEW_SQUAD.duplicate(true)
 				if bool(opts.get("part_hp", true)):   # R18 preview: the captain wears two implants
 					psq[0]["implants"] = {"head": "retinal_ir_overlay", "arms": "servo_tendon_sleeve"}

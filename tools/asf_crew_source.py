@@ -26,9 +26,11 @@ FEATURE = {"captain": "beard", "deckhand": "freckles", "human": "scar", "turgan"
 
 
 def swatch(palette_doc: dict, look: str) -> dict[str, tuple[int, int, int]]:
-    """shared + look colours as name -> rgb tuple."""
+    """shared + the look's family + the look's own colours, as name -> rgb tuple."""
+    entry = palette_doc["looks"][look]
     out = {k: tuple(v) for k, v in palette_doc["shared"].items()}
-    out.update({k: tuple(v) for k, v in palette_doc["looks"][look].items()})
+    out.update({k: tuple(v) for k, v in palette_doc["families"][entry["family"]].items()})
+    out.update({k: tuple(v) for k, v in entry.items() if k != "family"})
     return out
 
 
@@ -207,10 +209,11 @@ def paint_look(look: str, colors: dict[str, tuple[int, int, int]]) -> Image.Imag
             fx_, fy_ = _cell(col, row)
             cv.blob(fx_, fy_, 6.8, 6.8, c["skin_lo"], clip=face)
     elif feat == "scar":
-        # pale scar through the right brow and down the cheek (cells 18/19 rows 9-12, diagonal)
-        for col, row in ((18, 9), (18, 10), (19, 11), (19, 12)):
+        # a thin pale scar: a one-cell staircase through the right brow end and down the cheek,
+        # each step a narrow bar that still fills most of its cell (a wide patch smudged at 32px)
+        for col, row, off in ((19, 10, 0), (19, 11, 0), (18, 12, 3), (18, 13, 3)):
             sx, sy = _cell(col, row)
-            cv.bar(sx - 5.0, sy - 7.0, sx + 5.0, sy + 7.0, c["scar"], radius=4.5, clip=face)
+            cv.bar(sx - 4.2 + off, row * CELL + 1, sx + 4.2 + off, (row + 1) * CELL - 1, c["scar"], radius=3.5, clip=face)
 
     return cv.result()
 

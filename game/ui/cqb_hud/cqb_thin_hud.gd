@@ -57,7 +57,7 @@ const RO_X: float = 492.0
 const RO_W: float = 145.0
 const RO_ROW: float = 14.0
 const RO_BOTTOM: float = 357.0
-const TIP_W_THIN: float = 140.0
+const TIP_W_THIN: float = 156.0
 const SCREEN: Rect2 = Rect2(0, 0, 640, 360)
 
 
@@ -263,7 +263,7 @@ func _tip_rows(shot: Dictionary) -> int:
 
 
 func tooltip_size(shot: Dictionary) -> Vector2:
-	return Vector2(TIP_W_THIN, 34.0 + 13.0 * float(_tip_rows(shot)) + (14.0 if bool(shot.get("capture_warning", false)) else 0.0))
+	return Vector2(TIP_W_THIN, 39.0 + 13.0 * float(_tip_rows(shot)) + (14.0 if bool(shot.get("capture_warning", false)) else 0.0))
 
 
 ## Rects (screen space) a tooltip must stay off: every drawn figure, the target tile and the line
@@ -741,11 +741,18 @@ func _draw_thin_tooltip() -> void:
 	_plate(tr_, T_AMBER)
 	var o: Vector2 = tr_.position
 	var t: CqbUnit = screen._enemy_at(screen.cursor)
+	var tx: float = 5.0
 	if t != null:
-		_text(o + Vector2(5, 2), screen.unit_name(t), T_DIM, tr_.size.x - 10.0)
-	_text(o + Vector2(5, 15), Localization.format(tr("CQB_HIT_PCT"), {"pct": pct}), col)
-	_text(o + Vector2(5, 15), Localization.format(tr("CQB_HUD_AP_COST"), {"ap": int(shot.get("ap_cost", 0))}), T_DIM, tr_.size.x - 10.0, HORIZONTAL_ALIGNMENT_RIGHT)
-	var y: float = o.y + 31.0
+		# Target bust (32x32, 1:1); the wanted target gets a gold frame.
+		var box: Rect2 = Rect2(o + Vector2(3, 3), Vector2(AsfPortrait.SIZE, AsfPortrait.SIZE))
+		draw_rect(box, CqbHudStyle.INK)
+		blit_portrait(AsfPortrait.for_unit(t, 0, portrait_salt()), box)
+		draw_rect(box, CqbHudStyle.HAZARD if t.target else GREEN_DIM, false)
+		tx = 39.0
+		_text(o + Vector2(tx, 2), screen.unit_name(t), T_DIM, tr_.size.x - tx - 5.0)
+	_text(o + Vector2(tx, 15), Localization.format(tr("CQB_HIT_PCT"), {"pct": pct}), col)
+	_text(o + Vector2(tx, 15), Localization.format(tr("CQB_HUD_AP_COST"), {"ap": int(shot.get("ap_cost", 0))}), T_DIM, tr_.size.x - tx - 5.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	var y: float = o.y + 38.0
 	draw_rect(Rect2(o.x + 4, y - 1, tr_.size.x - 8, 1), GREEN_DIM)
 	for part: Variant in shot.get("parts", []):
 		var row: Array = part as Array
