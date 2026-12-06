@@ -187,8 +187,9 @@ v1 → v2: `action_points` 블록 삭제(자세표로 대체), 위 블록 추가
 | species | string | ✔ | `crew_species.id` |
 | weapon | string | ✔ | `cqb_weapons.id` |
 | max_hp, threat_cost | int | ✔ | 위협 예산 비용 |
-| ai_profile | enum | ✔ | `aggressive` / `cautious` / `target` |
+| ai_profile | enum | ✔ | `aggressive` / `cautious` / `target` / `turret` |
 | is_target, mvp | bool | ✔ | 현상금 목표 여부 |
+| kind | string |  | `"turret"`이면 고정 포탑(R21, `docs/rules/CQB_TURRETS.md`). 맵 스폰은 `facing`(0..15)과 `requires: "turrets"`(스위치 R22)를 쓸 수 있어요 |
 
 ## cqb_maps/*.json — CQB 맵 (`schema: cqb_map`, M1-01)
 

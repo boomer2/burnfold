@@ -35,6 +35,8 @@ var alerted: bool = false       # enemies: woken by noise or by seeing the crew 
 var alert_cell: Vector2i = Vector2i(-1, -1)   # enemies: where the last noise / sighting / shot came from (M1-08)
 var ai_profile: String = ""     # enemies: cqb_enemies.ai_profile (M1-08), fixed at setup
 var patrol: Array[Vector2i] = []   # enemies: patrol points from the spawn entry (M1-08), fixed at setup
+var turret: bool = false         # enemies: a stationary gun emplacement (R21, cqb_enemies.kind "turret")
+var facing: int = 0              # turrets: 16-way heading, 0 = east, clockwise 22.5 degrees (R24)
 
 ## Species: cells per AP change in non-stealth stances (Turgan -1, confirmed v1.2.9).
 var move_cells_per_ap_delta: int = 0
@@ -70,6 +72,9 @@ func to_dict() -> Dictionary:
 		"move_cells_per_ap_delta": move_cells_per_ap_delta, "injury_ignores_left": injury_ignores_left,
 		"acted_this_turn": acted_this_turn, "move_left": move_left,
 	}
+	if turret:
+		d["turret"] = true
+		d["facing"] = facing
 	if not part_hp.is_empty():
 		d["part_hp"] = part_hp.duplicate()
 		d["part_max"] = part_max.duplicate()

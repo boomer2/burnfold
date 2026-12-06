@@ -454,5 +454,12 @@
         "candidate": true
       }
     ]
+  },
+  "turrets": {
+    "enabled": false,
+    "note": "R21-R27 (docs/rules/CQB_TURRETS.md). Off by default: with it off no turret spawns, so the golden summary_hash is unchanged. Battle setup \"turrets\": true overrides it.",
+    "ap_per_turn": 2,
+    "min_squad_size": 3,
+    "per_battle": 1
   }
 }

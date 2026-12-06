@@ -73,7 +73,7 @@ func test_every_hostile_and_wanted_look_has_a_32px_bust_of_its_own() -> void:
 		assert_not_null(raw, "%s has a file" % look)
 		assert_eq(raw.get_size(), Vector2i(AsfPortrait.SIZE, AsfPortrait.SIZE))
 		seen.append(raw.get_data())
-	assert_eq(seen.size(), 4 + 4 + 3 + 3 + 3)
+	assert_eq(seen.size(), 4 + 4 + 3 + 3 + 3 + 1)
 	for i: int in seen.size():
 		for j: int in range(i + 1, seen.size()):
 			assert_ne(seen[i], seen[j], "bust %d and %d differ" % [i, j])

@@ -37,6 +37,11 @@ const PREVIEW_ENEMIES: Array = [
 	{"enemy": "syndicate_thug", "cell": [5, 3]},
 	{"enemy": "turgan_bruiser", "cell": [7, 5]},
 ]
+## `--cqb-turret-demo` (dev only, with `--cqb-preview`): a sentry turret and a thug in the airlock.
+const PREVIEW_ENEMIES_TURRET: Array = [
+	{"enemy": "turret_sentry", "cell": [8, 2], "facing": 8},
+	{"enemy": "syndicate_thug", "cell": [6, 5]},
+]
 const PREVIEW_ENEMIES_WANTED: Array = [
 	{"enemy": "bounty_target_c", "cell": [5, 3]},
 	{"enemy": "turgan_bruiser", "cell": [7, 5]},
@@ -119,6 +124,9 @@ func _ready() -> void:
 			if _has_arg("--cqb-preview") or _arg("--cqb-preview=") != "":
 				# ISO-5 art previews: a three-man squad in the airlock, two hostiles behind cover.
 				opts["enemies"] = PREVIEW_ENEMIES_WANTED if _arg("--cqb-preview=") == "wanted" else PREVIEW_ENEMIES
+				if _has_arg("--cqb-turret-demo"):
+					opts["enemies"] = PREVIEW_ENEMIES_TURRET
+					opts["turrets"] = true   # R22 dev switch: the data flag stays off
 				var psq: Array = PREVIEW_SQUAD.duplicate(true)
 				if bool(opts.get("part_hp", true)):   # R18 preview: the captain wears two implants
 					psq[0]["implants"] = {"head": "retinal_ir_overlay", "arms": "servo_tendon_sleeve"}
@@ -132,6 +140,8 @@ func _ready() -> void:
 			if _has_arg("--cqb-demo"):
 				_run_demo()
 			_apply_cursor_arg(_arg("--cqb-cursor="))
+			if _has_arg("--cqb-turret-demo"):
+				_preview_turret()
 			if _arg("--cqb-fx=") != "":
 				_preview_fx(_arg("--cqb-fx=") == "hit")
 	var l10n: Node = get_node_or_null("/root/L10n")
@@ -790,6 +800,27 @@ func _preview_fx(hit: bool) -> void:
 	if cap == null or foe == null or not _map.has_method("board") or _map.board() == null:
 		return
 	_map.board().preview_shot_fx(cap.cell, foe.cell, hit)
+
+
+## `--cqb-turret-demo`: end the turn so the turret acts for real (R24), then freeze a tracer from it
+## to its nearest crew target and put the cursor on it so the shot tooltip shows its bust. Dev only.
+func _preview_turret() -> void:
+	_end_turn()
+	var tur: CqbUnit = null
+	for u: CqbUnit in battle.units:
+		if u.turret and not u.dead:
+			tur = u
+			break
+	if tur == null:
+		return
+	var best: CqbUnit = null
+	for m: CqbUnit in battle.units_of(CqbUnit.Side.PLAYER):
+		if not m.dead and (best == null or CqbVision.distance(tur.cell, m.cell) < CqbVision.distance(tur.cell, best.cell)):
+			best = m
+	if best != null and _map.has_method("board") and _map.board() != null:
+		_map.board().preview_shot_fx(tur.cell, best.cell, true)
+	cursor = tur.cell
+	refresh()
 
 
 func _apply_cursor_arg(v: String) -> void:

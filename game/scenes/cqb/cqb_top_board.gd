@@ -246,6 +246,8 @@ func _sync_units() -> void:
 		if not _queues.has(u.id) and not spr.is_walking():
 			spr.go_to(cell_center(u.cell))
 		spr.visible = QmLight.unit_shown(u.side == CqbUnit.Side.ENEMY, seen, visible_now, u.cell)
+		if u.turret and spr.has_node("stack_turret"):
+			(spr.get_node("stack_turret") as QmStackProp).set_frame(u.facing)
 		spr.pose = pose_for(u)
 		if u.side != CqbUnit.Side.ENEMY:
 			spr.tag = crew_n
@@ -308,6 +310,16 @@ func _spawn(u: CqbUnit, slot: int) -> QmCrewSprite:
 	spr.dir8 = 4 if u.side == CqbUnit.Side.ENEMY else 0
 	spr.name = "unit_" + u.id
 	_sorted.add_child(spr)
+	if u.turret:
+		# R21: a turret is drawn by its baked 16-direction sheet. The crew sprite stays as its anchor
+		# (position, light, visibility) and is not drawn itself.
+		spr.self_modulate = Color(1, 1, 1, 0)
+		var gun: QmStackProp = QmStackProp.new()
+		gun.name = "stack_turret"
+		gun.art_id = "turret"
+		gun.cell = u.cell
+		gun.frame = u.facing
+		spr.add_child(gun)
 	spr.snap_to(cell_center(u.cell))
 	spr.refresh()
 	_units[u.id] = spr

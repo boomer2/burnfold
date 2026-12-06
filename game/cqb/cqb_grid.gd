@@ -107,7 +107,8 @@ func load_map(map: Dictionary, rules: Dictionary) -> bool:
 		var patrol: Array[Vector2i] = []
 		for c: Array in e.get("patrol", []):
 			patrol.append(_v(c))
-		foes.append({"enemy": str(e.get("enemy", "")), "cell": _v(e.get("cell", [0, 0])), "patrol": patrol})
+		foes.append({"enemy": str(e.get("enemy", "")), "cell": _v(e.get("cell", [0, 0])), "patrol": patrol,
+				"facing": int(e.get("facing", CqbTurret.DEFAULT_FACING)), "requires": str(e.get("requires", ""))})
 	spawns = {"player": players, "enemies": foes}
 	return true
 

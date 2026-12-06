@@ -15,9 +15,10 @@ const RELOAD: String = "reload"
 const FIRST_AID: String = "first_aid"
 const RESTRAIN: String = "restrain"
 const EXTRACT: String = "extract"
+const FACE: String = "face"
 
 const KINDS: Array[String] = [STANCE, MOVE, DOOR, WAIT, FIELD_COMMAND, END_TURN, SHOOT, RELOAD, FIRST_AID,
-	RESTRAIN, EXTRACT]
+	RESTRAIN, EXTRACT, FACE]
 
 ## Reason codes returned by CqbBattle.apply() when an action is refused. The screen (M1-09) maps them to strings.
 const R_UNKNOWN_KIND: String = "unknown_kind"
@@ -52,6 +53,8 @@ const R_NOT_SUBDUED: String = "not_subdued"
 const R_ALREADY_ESCORTED: String = "already_escorted"
 const R_BUSY_ESCORTING: String = "busy_escorting"
 const R_NOT_AT_EXIT: String = "not_at_exit"
+const R_NOT_A_TURRET: String = "not_a_turret"
+const R_IMMOBILE: String = "immobile"
 
 
 static func stance(unit_id: String, stance_id: String) -> Dictionary:
@@ -92,6 +95,11 @@ static func restrain(unit_id: String, target_id: String) -> Dictionary:
 
 static func extract(unit_id: String) -> Dictionary:
 	return {"kind": EXTRACT, "unit": unit_id}
+
+
+## R24: a turret turns toward `at` (free, turrets only).
+static func face(unit_id: String, at: Vector2i) -> Dictionary:
+	return {"kind": FACE, "unit": unit_id, "cell": [at.x, at.y]}
 
 
 static func end_turn() -> Dictionary:

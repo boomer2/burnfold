@@ -35,6 +35,8 @@ func _ai() -> Dictionary:
 func state_of(u: CqbUnit) -> String:
 	if u.surrendered:
 		return SURRENDER
+	if u.turret:
+		return COMBAT if not visible_foes(u).is_empty() else IDLE   # R24: never patrols or walks
 	if not u.alerted:
 		return IDLE if u.patrol.is_empty() else PATROL
 	if u.ai_profile == "target":
@@ -76,6 +78,8 @@ func next_action(unit_id: String) -> Dictionary:
 	if u == null or u.side != CqbUnit.Side.ENEMY or not u.can_act() or (u.ap <= 0 and u.move_left <= 0):
 		return {}
 	_seen.clear()
+	if u.turret:
+		return _turret(u)
 	match state_of(u):
 		FLEE:
 			return _flee(u)
@@ -115,6 +119,20 @@ func _mem_of(u: CqbUnit) -> Dictionary:
 	if not _mem.has(u.id):
 		_mem[u.id] = {"patrol_index": 0, "investigated": Vector2i(-1, -1)}
 	return _mem[u.id]
+
+
+## R24: a turret reloads when empty, turns toward the foe it hits best (free), then fires; it never
+## moves. Idle with nobody in sight.
+func _turret(u: CqbUnit) -> Dictionary:
+	if u.ammo <= 0:
+		return CqbAction.reload_weapon(u.id) if u.ap >= int(battle.rules["action_costs"]["reload"]) else {}
+	var shot: Dictionary = _best_shot(u, visible_foes(u))
+	if shot.is_empty():
+		return {}
+	var t: CqbUnit = battle.unit(str(shot["target"]))
+	if u.facing != CqbTurret.facing_toward(u.cell, t.cell):
+		return CqbAction.face(u.id, t.cell)
+	return CqbAction.shoot(u.id, t.id)
 
 
 func _combat(u: CqbUnit) -> Dictionary:

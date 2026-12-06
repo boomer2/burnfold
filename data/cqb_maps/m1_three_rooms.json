@@ -98,6 +98,16 @@
           2
         ],
         "patrol": []
+      },
+      {
+        "enemy": "turret_sentry",
+        "cell": [
+          19,
+          1
+        ],
+        "patrol": [],
+        "facing": 8,
+        "requires": "turrets"
       }
     ]
   }

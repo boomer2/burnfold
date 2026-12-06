@@ -83,13 +83,17 @@ func enemies(size: int, tier_index: int, seed_value: int) -> Array:
 		left -= int(reg.cqb_enemy(t2)["threat_cost"])
 	if size >= int(rules["squad"]["elite_extra_at_size"]):
 		picks.append(str(cfg["elite_extra_enemy"]))
+	var turrets: Dictionary = rules.get("turrets", {})
+	if bool(turrets.get("enabled", false)) and size >= int(turrets.get("min_squad_size", 3)):
+		for i: int in int(turrets.get("per_battle", 1)):   # R22: bought last, so the other picks keep their RNG draws
+			picks.append("turret_sentry")
 	var out: Array = []
 	for t3: String in picks:
 		if free.is_empty():
 			break
 		var c: Vector2i = free.pop_at(rng.int_range("cqb", 0, free.size() - 1))
 		var patrol: Array = []
-		if not bool(reg.cqb_enemy(t3)["is_target"]):
+		if not bool(reg.cqb_enemy(t3)["is_target"]) and str(reg.cqb_enemy(t3).get("kind", "")) != "turret":
 			var room: String = grid.room_of(c)
 			var same: Array[Vector2i] = []
 			for f: Vector2i in free:

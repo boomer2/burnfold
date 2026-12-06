@@ -21,7 +21,7 @@ func _stance(id: String) -> Dictionary:
 
 
 func test_lookups_for_weapons_enemies_and_maps() -> void:
-	assert_eq(reg.ids("cqb_weapons"), ["carbine", "pistol", "shotgun", "stun_pistol"] as Array[String])
+	assert_eq(reg.ids("cqb_weapons"), ["carbine", "pistol", "sentry_gun", "shotgun", "stun_pistol"] as Array[String])
 	assert_true(bool(reg.cqb_weapon("stun_pistol")["nonlethal"]))
 	assert_eq(str(reg.cqb_enemy("turgan_bruiser")["species"]), "turgan")
 	assert_eq(reg.cqb_map_ids(), ["m1_three_rooms"] as Array[String])
@@ -83,7 +83,10 @@ func test_map_fits_the_640x360_screen_and_uses_the_legend() -> void:
 			if str(grid["legend"].get(ch)) == "exit":
 				exits += 1
 	assert_gte(exits, 1)
-	assert_eq((m["spawns"]["enemies"] as Array).size(), 3, "M1 slice: 1 vs 3 enemies")
+	var plain: int = 0
+	for sp: Dictionary in m["spawns"]["enemies"]:
+		plain += 1 if str(sp.get("requires", "")) == "" else 0   # R22: the turret spawn waits for its switch
+	assert_eq(plain, 3, "M1 slice: 1 vs 3 enemies")
 
 
 func test_bad_cqb_fixture_reports_confirmed_rule_breaks() -> void:
