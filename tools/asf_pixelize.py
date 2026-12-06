@@ -29,14 +29,16 @@ DEFAULT_SIZE = 32
 
 
 def load_palette(path: Path, look: str | None = None) -> dict:
-    """Palette for a look: shared + looks[look] (schema 2). Without a look: shared only."""
+    """Palette for a look: shared + families[look.family] + looks[look] (schema 3). Without a look: shared only."""
     doc = json.loads(path.read_text(encoding="utf-8"))
-    colors = {name: tuple(int(c) for c in rgb) for name, rgb in doc["shared"].items()}
     if look:
-        extra = (doc.get("looks") or {}).get(look)
-        if not extra:
+        if look not in (doc.get("looks") or {}):
             raise SystemExit(f"palette has no look '{look}'")
-        colors.update({name: tuple(int(c) for c in rgb) for name, rgb in extra.items()})
+        from asf_crew_source import swatch
+
+        colors = {name: tuple(int(c) for c in rgb) for name, rgb in swatch(doc, look).items()}
+    else:
+        colors = {name: tuple(int(c) for c in rgb) for name, rgb in doc["shared"].items()}
     bg_name = str(doc.get("background", "crt"))
     ink_name = str(doc.get("outline", "ink"))
     if bg_name not in colors or ink_name not in colors:
@@ -267,26 +269,32 @@ def run(src: Image.Image, output: Path, size: int, pal: dict, stages_path: Path 
     return stages
 
 
-def write_sheet(rows: list[tuple[str, Image.Image, Image.Image]], path: Path, big: int = 256) -> Image.Image:
-    """Contact sheet: per look, the large source on top and the final 32px bust (nearest) below."""
-    pad, head, foot = 12, 30, 22
+def write_sheet(rows: list[tuple[str, Image.Image, Image.Image]], path: Path, big: int = 256, cols: int | None = None,
+                name_fmt: str = "crew_{look}.png", title: str | None = None) -> Image.Image:
+    """Contact sheet: per look, the large source on top and the final 32px bust (nearest) below.
+    With `cols`, looks wrap into several row-pairs."""
+    pad, head, foot = 12, 30, 20
     n = len(rows)
-    canvas = Image.new("RGB", (pad + n * (big + pad), head + 2 * (big + foot) + pad), (12, 14, 18))
+    cols = cols or n
+    groups = (n + cols - 1) // cols
+    pair_h = 2 * (big + foot)
+    canvas = Image.new("RGB", (pad + cols * (big + pad), head + groups * pair_h + pad), (12, 14, 18))
     draw = ImageDraw.Draw(canvas)
     try:
         font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 15)
-        small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 12)
+        small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 11)
     except OSError:
         font = small = ImageFont.load_default()
-    draw.text((pad, 7), "Burnfold crew portraits (ASF v0.7 method): large source above, 32x32 final below (8x)", font=font, fill=(214, 244, 222))
+    draw.text((pad, 7), title or "Burnfold portraits (ASF v0.7 method): large source above, 32x32 final below", font=font, fill=(214, 244, 222))
     for i, (look, src, final) in enumerate(rows):
-        x = pad + i * (big + pad)
-        canvas.paste(src.resize((big, big), Image.Resampling.BILINEAR), (x, head))
-        canvas.paste(final.resize((big, big), Image.Resampling.NEAREST), (x, head + big + foot))
-        for y in (head, head + big + foot):
+        x = pad + (i % cols) * (big + pad)
+        y0 = head + (i // cols) * pair_h
+        canvas.paste(src.resize((big, big), Image.Resampling.BILINEAR), (x, y0))
+        canvas.paste(final.resize((big, big), Image.Resampling.NEAREST), (x, y0 + big + foot))
+        for y in (y0, y0 + big + foot):
             draw.rectangle([x, y, x + big - 1, y + big - 1], outline=(92, 222, 128))
-        draw.text((x, head + big + 4), f"{look}: source", font=small, fill=(112, 172, 132))
-        draw.text((x, head + 2 * big + foot + 4), f"{look}: crew_{look}.png", font=small, fill=(112, 172, 132))
+        draw.text((x, y0 + big + 3), f"{look}: source", font=small, fill=(112, 172, 132))
+        draw.text((x, y0 + 2 * big + foot + 3), name_fmt.format(look=look), font=small, fill=(112, 172, 132))
     path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(path)
     return canvas
@@ -303,12 +311,28 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--paint", metavar="LOOK", help="Paint this crew look as the large source (implies --look)")
     p.add_argument("--source-out", type=Path, help="Also write the large source PNG")
     p.add_argument("--all-crew", action="store_true", help="Paint and pixelize every crew look into --outdir")
+    p.add_argument("--all-foes", action="store_true", help="Paint and pixelize every hostile and wanted look into --outdir")
     p.add_argument("--outdir", type=Path, default=ROOT / "art" / "portraits")
     p.add_argument("--sheet", type=Path, help="With --all-crew: write a contact sheet")
     args = p.parse_args(argv)
 
     if args.size < 8:
         p.error("--size must be at least 8")
+    if args.all_foes:
+        from asf_foe_source import FOE_LOOKS, paint_foe, swatch
+
+        doc = json.loads(args.palette.read_text(encoding="utf-8"))
+        rows = []
+        for look in FOE_LOOKS:
+            pal = load_palette(args.palette, look=look)
+            src = paint_foe(look, swatch(doc, look))
+            stages = run(src, args.outdir / f"{look}.png", args.size, pal, None)
+            rows.append((look, src, stages["outline"]))
+            print(f"wrote {args.outdir / f'{look}.png'}")
+        if args.sheet is not None:
+            write_sheet(rows, args.sheet, cols=7, big=144, name_fmt="{look}.png")
+            print(f"wrote {args.sheet}")
+        return 0
     if args.all_crew:
         from asf_crew_source import LOOKS, paint_look, swatch
 
@@ -330,12 +354,14 @@ def main(argv: list[str] | None = None) -> int:
     pal = load_palette(args.palette, look=look)
     if args.paint:
         from asf_crew_source import paint_look, swatch
+        from asf_foe_source import FOE_LOOKS, paint_foe
 
-        src = paint_look(args.paint, swatch(json.loads(args.palette.read_text(encoding="utf-8")), args.paint))
+        sw = swatch(json.loads(args.palette.read_text(encoding="utf-8")), args.paint)
+        src = paint_foe(args.paint, sw) if args.paint in FOE_LOOKS else paint_look(args.paint, sw)
     elif args.source:
         src = Image.open(args.source)
     else:
-        p.error("pass a source image, --paint LOOK or --all-crew")
+        p.error("pass a source image, --paint LOOK, --all-crew or --all-foes")
         return 2
     if args.source_out is not None:
         args.source_out.parent.mkdir(parents=True, exist_ok=True)

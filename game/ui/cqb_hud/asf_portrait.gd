@@ -3,9 +3,13 @@ extends RefCounted
 ## Agent Sprite Forge v0.7-style crew busts for the CQB HUD. A 32x32 PNG per crew look
 ## (captain, deckhand, human, turgan: majority cell readback, per-look locked palette, closed
 ## 1px outline) lives at res://art/portraits/crew_<look>.png, built by tools/asf_pixelize.py.
-## The roster number is stamped on the chest at runtime (the PNGs carry none). Hostiles use
-## "foe_*" looks, which have no file yet, so they keep the 24x24 CrewPortraitPainter bust,
-## and so does any crew look whose file is missing. Visual only.
+## The roster number is stamped on the chest at runtime (the PNGs carry none).
+## Hostiles and the bounty target have busts too, picked by archetype: syndicate_thug ->
+## foe_thug_0..3, station_guard -> foe_guard_0..2, turgan_bruiser -> foe_brute_0..2 (by unit id, so
+## a squad of thugs does not share a face), and the bounty target -> wanted_0..2 (by the battle seed,
+## so each contract can wear a different wanted face). Files are art/portraits/<look>.png (crew looks:
+## crew_<look>.png). A look whose file is missing falls back to the 24x24 CrewPortraitPainter bust.
+## Visual only.
 
 ## The 3x5 chest stencil, same cell and colour as the code painter's number (IsoHudStyle.DIGITS).
 const NUM_ORIGIN: Vector2i = Vector2i(18, 24)
@@ -15,6 +19,11 @@ const DIR: String = "res://art/portraits/"
 const SIZE: int = 32
 ## Crew looks that have a file (CrewPortraitPainter.LOOKS keys).
 const CREW_LOOKS: Array[String] = ["captain", "deckhand", "human", "turgan"]
+## Variants per hostile family (files foe_thug_0.png ... wanted_2.png).
+const THUG_N: int = 4
+const GUARD_N: int = 3
+const BRUTE_N: int = 3
+const WANTED_N: int = 3
 
 static var _cache: Dictionary = {}
 
@@ -24,12 +33,34 @@ static func clear_cache() -> void:
 
 
 static func path_for(look: String) -> String:
-	return DIR + "crew_%s.png" % look
+	return DIR + ("crew_%s.png" % look if look in CREW_LOOKS else "%s.png" % look)
 
 
-static func look_for(u: CqbUnit, index: int) -> String:
+## Every look that has a file in the project (crew + hostile + wanted).
+static func all_looks() -> Array[String]:
+	var out: Array[String] = CREW_LOOKS.duplicate()
+	for i: int in THUG_N:
+		out.append("foe_thug_%d" % i)
+	for i: int in GUARD_N:
+		out.append("foe_guard_%d" % i)
+	for i: int in BRUTE_N:
+		out.append("foe_brute_%d" % i)
+	for i: int in WANTED_N:
+		out.append("wanted_%d" % i)
+	return out
+
+
+## `salt` is the battle seed (the wanted face follows it); everything else follows the unit.
+static func look_for(u: CqbUnit, index: int, salt: int = 0) -> String:
 	if u.side == CqbUnit.Side.ENEMY:
-		return "foe_turgan" if CqbIsoBoard.variant_for(u) == "turgan" else "foe_thug"
+		if u.target:
+			return "wanted_%d" % posmod(salt, WANTED_N)
+		var by_id: int = absi(u.id.hash())
+		if u.enemy_type == "station_guard":
+			return "foe_guard_%d" % (by_id % GUARD_N)
+		if u.enemy_type.begins_with("turgan") or u.species == "turgan":
+			return "foe_brute_%d" % (by_id % BRUTE_N)
+		return "foe_thug_%d" % (by_id % THUG_N)
 	return CrewPortraitPainter.look_for({"captain": u.captain, "species": u.species}, index)
 
 
@@ -49,14 +80,15 @@ static func load_look(look: String) -> Image:
 	return img
 
 
-## ASF bust (with the roster number on the chest) when the look has a file, otherwise the
+## ASF bust (crew: with the roster number on the chest) when the look has a file, otherwise the
 ## code-painted 24x24 portrait.
-static func for_unit(u: CqbUnit, index: int) -> Image:
-	var look: String = look_for(u, index)
+static func for_unit(u: CqbUnit, index: int, salt: int = 0) -> Image:
+	var look: String = look_for(u, index, salt)
 	var img: Image = load_look(look)
 	if img == null:
 		return CqbIsoHud.portrait_for(u, index)
-	img = numbered(look, img, index + 1)
+	if u.side == CqbUnit.Side.PLAYER:
+		img = numbered(look, img, index + 1)
 	if u.dead:
 		return grey_dead(img)
 	return img

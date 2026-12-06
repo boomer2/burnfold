@@ -220,6 +220,13 @@ func _texture(img: Image) -> Texture2D:
 	return _tex[key]
 
 
+## Battle seed, so the wanted target's face follows the contract (visual only).
+func portrait_salt() -> int:
+	if screen == null or screen.battle == null:
+		return 0
+	return int(screen.battle.setup.get("seed", 0))
+
+
 ## Draw `img` centred in `box` when it fits, or scaled (nearest, via the texture) when it is larger.
 ## Used so a 32x32 ASF bust can sit in the ISO-6 24px well and the thin HUD 32px well.
 func blit_portrait(img: Image, box: Rect2) -> void:
@@ -565,7 +572,7 @@ func _draw_tooltip(b: CqbBattle) -> void:
 	var o: Vector2 = tr_.position
 	if t != null:
 		draw_rect(Rect2(o + Vector2(5, 19), Vector2(26, 26)), IsoHudStyle.INK)
-		blit_portrait(AsfPortrait.for_unit(t, 0), Rect2(o + Vector2(6, 20), Vector2(24, 24)))
+		blit_portrait(AsfPortrait.for_unit(t, 0, portrait_salt()), Rect2(o + Vector2(6, 20), Vector2(24, 24)))
 		_text(o + Vector2(36, 17), screen.unit_name(t), CqbHudStyle.TEXT_DIM, tr_.size.x - 40.0)
 	_text(o + Vector2(36, 31), Localization.format(tr("CQB_HIT_PCT"), {"pct": pct}), col)
 	_text(o + Vector2(36, 31), Localization.format(tr("CQB_HUD_AP_COST"), {"ap": int(shot.get("ap_cost", 0))}), CqbHudStyle.TEXT_DIM, tr_.size.x - 42.0, HORIZONTAL_ALIGNMENT_RIGHT)

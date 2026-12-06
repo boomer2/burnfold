@@ -1,47 +1,104 @@
 {
-  "_meta": {
-    "schema": "asf_portrait_palette",
-    "schema_version": 2,
-    "note": "Locked colours for Agent Sprite Forge-style crew portraits, taken from the existing CrewPortraitPainter / ISO-4b busts and the CRT backing (no new hues; hair_lo, nostril and similar are the painter's own darkened variants). A look's swatch is shared + looks[id]: tools/asf_pixelize.py snaps every pixel to the nearest entry of that swatch only, so one face cannot snap to another look's skin. tools/asf_crew_source.py paints the large source from the same table."
-  },
+  "_meta": {"schema": "asf_portrait_palette", "schema_version": 3, "note": "Locked colours for Agent Sprite Forge-style portraits. A look's swatch is shared + families[look.family] + the look's own colours; tools/asf_pixelize.py snaps every pixel to the nearest entry of that swatch only, so one face cannot snap to another look's skin. Colours are the existing CrewPortraitPainter / ISO-4b ones (crew, hostile hardsuits, Turgan boarders), the sector palettes in data/cqb_palettes.json (derelict steel for guards; corporate, pirate hulk and colony for the wanted targets), skins from the crew looks, plus bounty gold and their darkened variants. tools/asf_crew_source.py and tools/asf_foe_source.py paint the large sources from this table."},
   "background": "crt",
   "outline": "ink",
   "shared": {
     "ink": [10, 11, 14],
     "crt": [18, 34, 40],
-    "sclera": [232, 228, 220],
-    "suit": [222, 228, 236],
-    "suit_lo": [160, 168, 182],
-    "suit_hi": [248, 250, 252],
-    "band": [206, 44, 38],
-    "band_hi": [218, 97, 92],
-    "collar": [64, 70, 80],
-    "collar_hi": [102, 107, 115],
-    "visor": [30, 46, 66],
-    "glint": [140, 222, 246],
-    "pad": [44, 48, 56]
+    "sclera": [232, 228, 220]
+  },
+  "families": {
+    "crew": {
+      "suit": [222, 228, 236],
+      "suit_lo": [160, 168, 182],
+      "suit_hi": [248, 250, 252],
+      "band": [206, 44, 38],
+      "band_hi": [218, 97, 92],
+      "collar": [64, 70, 80],
+      "collar_hi": [102, 107, 115],
+      "visor": [30, 46, 66],
+      "glint": [140, 222, 246],
+      "pad": [44, 48, 56]
+    },
+    "thug": {
+      "suit": [96, 88, 80],
+      "suit_lo": [62, 56, 50],
+      "suit_hi": [130, 120, 108],
+      "pad": [240, 150, 36],
+      "pad_hi": [255, 210, 90],
+      "visor": [40, 28, 18],
+      "collar": [44, 40, 36],
+      "grille": [84, 74, 62],
+      "cloth": [224, 98, 42],
+      "cloth_lo": [146, 64, 27]
+    },
+    "guard": {
+      "suit": [54, 62, 70],
+      "suit_lo": [30, 36, 42],
+      "suit_hi": [92, 104, 112],
+      "trim": [214, 170, 52],
+      "screen": [60, 190, 230],
+      "visor": [18, 22, 27],
+      "collar": [60, 70, 78],
+      "pad": [44, 48, 56]
+    },
+    "brute": {
+      "suit": [120, 132, 106],
+      "suit_lo": [84, 94, 74],
+      "suit_hi": [156, 168, 138],
+      "pad": [226, 178, 44],
+      "visor": [40, 28, 18],
+      "collar": [44, 40, 36],
+      "tusk": [236, 226, 196],
+      "brow": [70, 86, 62],
+      "eyes": [246, 186, 60]
+    },
+    "wanted_corp": {
+      "suit": [86, 80, 102],
+      "suit_lo": [56, 50, 70],
+      "suit_hi": [124, 110, 150],
+      "collar": [40, 34, 54],
+      "trim": [120, 210, 230],
+      "screen": [154, 122, 240],
+      "gold": [214, 170, 52],
+      "pad": [40, 34, 54]
+    },
+    "wanted_pirate": {
+      "suit": [82, 66, 56],
+      "suit_lo": [46, 33, 28],
+      "suit_hi": [122, 92, 72],
+      "collar": [23, 15, 12],
+      "trim": [224, 98, 42],
+      "gold": [214, 170, 52],
+      "pad": [54, 43, 36]
+    },
+    "wanted_colony": {
+      "suit": [88, 84, 62],
+      "suit_lo": [50, 48, 36],
+      "suit_hi": [128, 122, 90],
+      "collar": [24, 22, 16],
+      "trim": [146, 204, 84],
+      "gold": [214, 170, 52],
+      "pad": [60, 58, 44]
+    }
   },
   "looks": {
-    "captain": {
-      "skin": [196, 150, 118], "skin_lo": [150, 108, 84],
-      "hair": [168, 170, 172], "hair_lo": [134, 136, 138],
-      "brow": [120, 120, 122], "eyes": [30, 26, 26], "mouth": [96, 56, 48]
-    },
-    "deckhand": {
-      "skin": [236, 196, 166], "skin_lo": [196, 150, 124],
-      "hair": [170, 74, 40], "hair_lo": [136, 59, 32],
-      "brow": [130, 52, 30], "eyes": [34, 52, 60], "mouth": [120, 62, 54]
-    },
-    "human": {
-      "skin": [150, 104, 76], "skin_lo": [112, 74, 54],
-      "hair": [36, 30, 28], "hair_lo": [29, 24, 22],
-      "brow": [28, 22, 20], "eyes": [24, 20, 20], "mouth": [120, 62, 54],
-      "scar": [214, 160, 140]
-    },
-    "turgan": {
-      "skin": [124, 146, 112], "skin_lo": [88, 108, 80],
-      "brow": [70, 86, 62], "eyes": [246, 186, 60], "mouth": [52, 60, 46],
-      "tusk": [236, 226, 196], "nostril": [57, 70, 52]
-    }
+    "captain": {"family": "crew", "skin": [196, 150, 118], "skin_lo": [150, 108, 84], "hair": [168, 170, 172], "hair_lo": [134, 136, 138], "brow": [120, 120, 122], "eyes": [30, 26, 26], "mouth": [96, 56, 48]},
+    "deckhand": {"family": "crew", "skin": [236, 196, 166], "skin_lo": [196, 150, 124], "hair": [170, 74, 40], "hair_lo": [136, 59, 32], "brow": [130, 52, 30], "eyes": [34, 52, 60], "mouth": [120, 62, 54]},
+    "human": {"family": "crew", "skin": [150, 104, 76], "skin_lo": [112, 74, 54], "hair": [36, 30, 28], "hair_lo": [29, 24, 22], "brow": [28, 22, 20], "eyes": [24, 20, 20], "mouth": [120, 62, 54], "scar": [214, 160, 140]},
+    "turgan": {"family": "crew", "skin": [124, 146, 112], "skin_lo": [88, 108, 80], "brow": [70, 86, 62], "eyes": [246, 186, 60], "mouth": [52, 60, 46], "tusk": [236, 226, 196], "nostril": [57, 70, 52]},
+    "foe_thug_0": {"family": "thug"},
+    "foe_thug_1": {"family": "thug"},
+    "foe_thug_2": {"family": "thug", "skin": [150, 104, 76], "skin_lo": [112, 74, 54], "hair": [36, 30, 28], "hair_lo": [29, 24, 22], "brow": [28, 22, 20], "eyes": [24, 20, 20], "mouth": [120, 62, 54], "scar": [214, 160, 140]},
+    "foe_thug_3": {"family": "thug", "skin": [196, 150, 118], "skin_lo": [150, 108, 84], "hair": [36, 30, 28], "hair_lo": [29, 24, 22], "brow": [28, 22, 20], "eyes": [24, 20, 20], "mouth": [120, 62, 54]},
+    "foe_guard_0": {"family": "guard"},
+    "foe_guard_1": {"family": "guard"},
+    "foe_guard_2": {"family": "guard", "skin": [236, 196, 166], "skin_lo": [196, 150, 124], "hair": [96, 70, 52], "hair_lo": [77, 56, 42], "brow": [96, 70, 52], "eyes": [34, 52, 60], "mouth": [120, 62, 54]},
+    "foe_brute_0": {"family": "brute", "skin": [124, 146, 112], "skin_lo": [88, 108, 80], "mouth": [52, 60, 46]},
+    "foe_brute_1": {"family": "brute", "skin": [124, 146, 112], "skin_lo": [88, 108, 80], "mouth": [52, 60, 46], "scar": [214, 160, 140], "nostril": [57, 70, 52]},
+    "foe_brute_2": {"family": "brute", "skin": [124, 146, 112], "skin_lo": [88, 108, 80], "mouth": [52, 60, 46], "nostril": [57, 70, 52]},
+    "wanted_0": {"family": "wanted_corp", "skin": [236, 196, 166], "skin_lo": [196, 150, 124], "hair": [168, 170, 172], "hair_lo": [134, 136, 138], "brow": [120, 120, 122], "eyes": [30, 26, 26], "mouth": [120, 62, 54]},
+    "wanted_1": {"family": "wanted_pirate", "skin": [150, 104, 76], "skin_lo": [112, 74, 54], "hair": [224, 98, 42], "hair_lo": [146, 64, 27], "brow": [28, 22, 20], "eyes": [24, 20, 20], "mouth": [120, 62, 54], "scar": [214, 160, 140], "patch": [10, 11, 14]},
+    "wanted_2": {"family": "wanted_colony", "skin": [124, 146, 112], "skin_lo": [88, 108, 80], "brow": [70, 86, 62], "eyes": [246, 186, 60], "mouth": [52, 60, 46], "tusk": [236, 226, 196], "nostril": [57, 70, 52]}
   }
 }
