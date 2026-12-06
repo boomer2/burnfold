@@ -386,7 +386,7 @@ static func paint(plan: Dictionary, tw: int, o: Vector2i, size: Vector2i, is_ene
 			machines.append(rv)
 	machines.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return Iso.depth(ShipLayout.rect(a).position) < Iso.depth(ShipLayout.rect(b).position))
 	for room: Dictionary in machines:
-		_draw_dressing(cv, room, cells, doors, tw, o, h, pal, is_enemy)
+		IsoFurniture.furnish(cv, room, cells, doors, plan, tw, o, pal, is_enemy)
 	for room2: Dictionary in machines:
 		_draw_machine(cv, room2, tw, o, h, is_enemy)
 	overlay.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -721,106 +721,12 @@ static func _draw_module(cv: _Canvas, m: Dictionary, tw: int, o: Vector2i, h: Di
 ## Art-SH-5: dense, non-interactive equipment along each room's back walls (the room's machine keeps
 ## its back corner; door cells stay clear). Kinds follow the room's zone; picks are hashed per cell
 ## so a board always looks the same. Visual only: picking and the sim ignore it.
-static func _draw_dressing(cv: _Canvas, room: Dictionary, cells: Dictionary, doors: Dictionary, tw: int, o: Vector2i, h: Dictionary, pal: Dictionary, is_enemy: bool) -> void:
-	if tw < 14:
-		return
-	var rc: Rect2i = ShipLayout.rect(room)
-	var sys: String = str(room.get("system", ""))
-	var zone: String = zone_of(sys)
-	var rid: String = str(room.get("id", ""))
-	var spots: Array[Dictionary] = []
-	for y: int in range(rc.position.y, rc.end.y):
-		for x: int in range(rc.position.x, rc.end.x):
-			var c: Vector2i = Vector2i(x, y)
-			var rel: Vector2i = c - rc.position
-			if rel.x <= 1 and rel.y <= 1:
-				continue  # the machine's corner
-			if _near_door(c, doors):
-				continue
-			var back_y: bool = rel.y == 0 and str((cells.get(c + Vector2i(0, -1), {}) as Dictionary).get("id", "")) != rid
-			var back_x: bool = rel.x == 0 and str((cells.get(c + Vector2i(-1, 0), {}) as Dictionary).get("id", "")) != rid
-			if not back_y and not back_x:
-				continue
-			var hs: int = _hash(x, y, 41 if is_enemy else 37)
-			if hs % 10 < 2:
-				continue
-			spots.append({"c": c, "along_x": back_y, "hs": hs})
-	spots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return Iso.depth(a["c"]) < Iso.depth(b["c"]))
-	for sp: Dictionary in spots:
-		_prop(cv, sp["c"], bool(sp["along_x"]), int(sp["hs"]), zone, sys, tw, o, h, pal, is_enemy)
-
-
 static func _near_door(c: Vector2i, doors: Dictionary) -> bool:
 	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var nb: Vector2i = c + d
 		if doors.has("%d,%d:%d,%d" % [c.x, c.y, nb.x, nb.y]):
 			return true
 	return false
-
-
-static func _prop(cv: _Canvas, c: Vector2i, along_x: bool, hs: int, zone: String, sys: String, tw: int, o: Vector2i, _h: Dictionary, pal: Dictionary, is_enemy: bool) -> void:
-	var p: Vector2 = Vector2(c)
-	var mh: float = machine_h(tw)
-	var steel: Color = pal["steel"]
-	var dark: Color = steel.darkened(0.4)
-	var scr: Color = pal["screen"]
-	# Footprint hugging the back wall: a strip along x (wall at y-) or along y (wall at x-).
-	var fp: Rect2 = Rect2(p + Vector2(0.12, 0.08), Vector2(0.76, 0.34)) if along_x else Rect2(p + Vector2(0.08, 0.12), Vector2(0.34, 0.76))
-	var pick: int = (hs / 10) % 3
-	match zone:
-		"command":
-			# Console desk with a lit screen bank and keys.
-			_box(cv, fp, 0.0, mh * 0.45, tw, o, steel.lightened(0.1), steel, dark)
-			var sr: Rect2 = Rect2(fp.position, Vector2(fp.size.x, 0.1)) if along_x else Rect2(fp.position, Vector2(0.1, fp.size.y))
-			_box(cv, sr, mh * 0.45, mh * 0.95, tw, o, dark, scr.darkened(0.15), scr.darkened(0.35))
-			_dot(cv, fp.get_center(), mh * 0.47, tw, o, scr.lightened(0.4))
-		"weapons":
-			if pick == 0:
-				_ammo_crate(cv, fp, mh, tw, o)
-			else:
-				# Ammo rack: low cabinet with amber feed lights.
-				_box(cv, fp, 0.0, mh * 0.7, tw, o, steel.lightened(0.05), steel.darkened(0.1), dark)
-				_dot(cv, fp.position + fp.size * Vector2(0.3, 1.0), mh * 0.45, tw, o, DOOR_LAMP)
-				_dot(cv, fp.position + fp.size * Vector2(0.7, 1.0), mh * 0.45, tw, o, DOOR_LAMP)
-		"engineering":
-			if pick == 0 or sys == "reactor":
-				# Coolant tank with an amber band.
-				var tank_c: Color = Color8(46, 104, 116) if not is_enemy else Color8(104, 70, 84)
-				_vcyl(cv, fp.get_center(), 0.2, 0.0, mh * 0.95, tw, o, tank_c, tank_c.lightened(0.3))
-				_vcyl(cv, fp.get_center(), 0.205, mh * 0.5, mh * 0.6, tw, o, Color8(255, 170, 60), Color8(255, 170, 60))
-			else:
-				# Pipe cabinet with status LEDs.
-				_box(cv, fp, 0.0, mh * 0.85, tw, o, steel, steel.darkened(0.15), dark)
-				for k: int in 3:
-					var t: float = 0.25 + 0.25 * float(k)
-					var q: Vector2 = Vector2(fp.position.x + fp.size.x * t, fp.end.y) if along_x else Vector2(fp.end.x, fp.position.y + fp.size.y * t)
-					_dot(cv, q, mh * 0.6, tw, o, Color8(120, 230, 140) if k != 1 else DOOR_LAMP)
-		_:
-			if sys == "brig" or sys == "escape_pod" or pick == 0:
-				# Bunk: frame, coloured blanket, white pillow at the wall end.
-				var blanket: Array[Color] = [Color8(70, 110, 190), Color8(190, 84, 70), Color8(110, 160, 90), Color8(200, 160, 70)]
-				var bc: Color = blanket[hs % blanket.size()]
-				var bed: Rect2 = Rect2(fp.position, Vector2(fp.size.x, minf(0.5, 1.0 - (fp.position.y - p.y)))) if along_x else Rect2(fp.position, Vector2(minf(0.5, 1.0 - (fp.position.x - p.x)), fp.size.y))
-				_box(cv, bed, 0.0, mh * 0.3, tw, o, steel, steel.darkened(0.2), dark)
-				_box(cv, bed.grow(-0.04), mh * 0.3, mh * 0.42, tw, o, bc, bc.darkened(0.25), bc.darkened(0.45))
-				var pil: Rect2 = Rect2(bed.position + Vector2(0.04, 0.04), Vector2(0.18, bed.size.y - 0.08)) if along_x else Rect2(bed.position + Vector2(0.04, 0.04), Vector2(bed.size.x - 0.08, 0.18))
-				_box(cv, pil, mh * 0.42, mh * 0.5, tw, o, Color8(226, 236, 244), Color8(170, 186, 204), Color8(116, 132, 156))
-			elif pick == 1:
-				# Tall locker with a light.
-				var lk: Rect2 = Rect2(fp.position, Vector2(0.34, fp.size.y)) if along_x else Rect2(fp.position, Vector2(fp.size.x, 0.34))
-				_box(cv, lk, 0.0, mh * 1.05, tw, o, steel.lightened(0.15), steel, dark)
-				_dot(cv, lk.end, mh * 0.8, tw, o, scr)
-			else:
-				# Planter: a crate of greens.
-				_box(cv, fp.grow(-0.08), 0.0, mh * 0.3, tw, o, Color8(162, 108, 62), Color8(122, 80, 48), Color8(90, 58, 38))
-				_vcyl(cv, fp.get_center(), 0.16, mh * 0.3, mh * 0.6, tw, o, Color8(66, 140, 84), Color8(120, 200, 120))
-
-
-static func _ammo_crate(cv: _Canvas, fp: Rect2, mh: float, tw: int, o: Vector2i) -> void:
-	var hi: Color = Color8(212, 154, 90)
-	_box(cv, fp, 0.0, mh * 0.45, tw, o, hi, Color8(162, 108, 62), Color8(108, 70, 46))
-	var half: Rect2 = Rect2(fp.position, fp.size * Vector2(0.5, 1.0)) if fp.size.x > fp.size.y else Rect2(fp.position, fp.size * Vector2(1.0, 0.5))
-	_box(cv, half.grow(-0.03), mh * 0.45, mh * 0.8, tw, o, hi.lightened(0.05), Color8(162, 108, 62), Color8(108, 70, 46))
 
 
 ## Art-SH-7: a bright ring + core on the engine's outward face, with a soft halo.

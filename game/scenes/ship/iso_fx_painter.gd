@@ -316,3 +316,207 @@ static func tracer_pixels(from: Vector2, head: Vector2, tw: int, alpha: float = 
 static func draw_tracer(ci: CanvasItem, from: Vector2, head: Vector2, tw: int, alpha: float = 1.0) -> void:
 	for px: Dictionary in tracer_pixels(from, head, tw, alpha):
 		ci.draw_rect(Rect2(Vector2(px["p"] as Vector2i), Vector2.ONE), px["c"] as Color)
+
+
+# ----------------------------------------------------------- weapon kinds ----
+## SH-FURN: the three weapon looks (hard SF, no shields). Everything below returns flat pixels
+## [{p: Vector2i, c: Color}] from (positions, tile width, age): a pure function, hash-dithered
+## fades, no RNG and no game state, so the effects can never touch the sim or its golden hash.
+##  * kinetic: a pair of tracer slugs (one short echo behind the lead) + impact sparks flying off.
+##  * laser: a thin beam with a hot core, a red-orange fringe and a heat glow at both ends.
+##  * missile: a small body with a flame tail and a smoke trail of puffs that fade by dither,
+##    then an explosion and a smoke column at the target.
+## Feedback marks: a floating "-N" over a hit, a grey "x" over a miss.
+
+const LASER_CORE: Color = Color8(255, 244, 232)
+const LASER_FRINGE: Color = Color8(255, 150, 70)
+const LASER_OUTER: Color = Color8(214, 70, 44)
+const MISS_GREY: Color = Color8(190, 196, 206)
+const GLYPHS: Dictionary = {
+	"0": [7, 5, 5, 5, 7], "1": [2, 6, 2, 2, 7], "2": [7, 1, 7, 4, 7], "3": [7, 1, 7, 1, 7], "4": [5, 5, 7, 1, 1],
+	"5": [7, 4, 7, 1, 7], "6": [7, 4, 7, 5, 7], "7": [7, 1, 1, 1, 1], "8": [7, 5, 7, 5, 7], "9": [7, 5, 7, 1, 7],
+	"-": [0, 0, 7, 0, 0], "x": [5, 5, 2, 5, 5],
+}
+
+
+## "kinetic" | "laser" | "missile" for a weapon id (data/weapons.json ids and types).
+static func kind_of(weapon: String) -> String:
+	var w: String = weapon.to_lower()
+	if w.begins_with("torp") or w.contains("missile") or w.contains("rocket"):
+		return "missile"
+	if w.contains("laser") or w.contains("beam"):
+		return "laser"
+	return "kinetic"
+
+
+static func _px(out: Array[Dictionary], x: float, y: float, c: Color) -> void:
+	out.append({"p": Vector2i(floori(x + 0.5), floori(y + 0.5)), "c": c})
+
+
+## Two tracer slugs: the lead (as `tracer_pixels`) and a shorter echo trailing it.
+static func kinetic_pixels(from: Vector2, head: Vector2, tw: int, alpha: float = 1.0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = tracer_pixels(from, head, tw * 2, alpha)
+	var d: float = from.distance_to(head)
+	if d > float(tw) * 1.8:
+		var dir: Vector2 = (head - from).normalized()
+		var echo_head: Vector2 = head - dir * (float(tw) * 1.6)
+		for px: Dictionary in tracer_pixels(from, echo_head, tw, alpha * 0.6):
+			out.append(px)
+	return out
+
+
+## A beam from `from` to `head`: white core, orange fringe either side, red outer dither, with a
+## flicker by `t`. Heat glow discs sit on both ends.
+static func laser_pixels(from: Vector2, head: Vector2, tw: int, t: float, alpha: float = 1.0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if from.distance_to(head) < 1.0:
+		return out
+	var dir: Vector2 = (head - from).normalized()
+	var side: Vector2i = Vector2i(0, 1) if absf(dir.x) > absf(dir.y) else Vector2i(1, 0)
+	var pts: Array[Vector2i] = line_points(from, head)
+	var flick: int = int(t * 40.0) % 2
+	for i: int in pts.size():
+		var p: Vector2i = pts[i]
+		if alpha < 0.5 and (p.x + p.y) % 2 != 0:
+			continue
+		if (p.x + p.y + i + flick) % 3 == 0:
+			out.append({"p": p + side * 2, "c": LASER_OUTER})
+			out.append({"p": p - side * 2, "c": LASER_OUTER})
+		out.append({"p": p + side, "c": LASER_FRINGE})
+		out.append({"p": p - side, "c": LASER_FRINGE})
+		out.append({"p": p, "c": LASER_CORE})
+	out.append_array(heat_glow_pixels(from, tw, 0.0, 0.5 * alpha))
+	return out
+
+
+## Heat glow: dithered discs, white-hot core shrinking to a red rim, `t` seconds old (0..0.5).
+## `k` scales the strength (1 = full).
+static func heat_glow_pixels(at: Vector2, tw: int, t: float, k: float = 1.0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var life: float = clampf(t / 0.5, 0.0, 1.0)
+	var r: float = maxf(3.0, float(tw) * (0.22 + 0.2 * k)) * (1.0 - 0.45 * life)
+	var ri: int = ceili(r)
+	for y: int in range(-ri, ri + 1):
+		for x: int in range(-ri, ri + 1):
+			var e: float = sqrt(float(x * x) + float(y * y) * 4.0) / r
+			if e > 1.0:
+				continue
+			var heat_v: float = (1.0 - e) * (1.0 - 0.7 * life)
+			if heat_v < 0.1:
+				continue
+			if e > 0.55 and (x + y) % 2 != 0:
+				continue
+			out.append({"p": Vector2i(floori(at.x) + x, floori(at.y) + y), "c": heat(heat_v + 0.1)})
+	return out
+
+
+## A missile: body + flame at `head`, smoke puffs behind it back toward `from` (older = bigger,
+## greyer, sparser). `t` seeds the flicker.
+static func missile_pixels(from: Vector2, head: Vector2, tw: int, t: float, alpha: float = 1.0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var d: float = from.distance_to(head)
+	if d < 1.0:
+		return out
+	var dir: Vector2 = (head - from).normalized()
+	var step: float = maxf(4.0, float(tw) * 0.24)
+	var n: int = mini(int(d / step), 12)
+	for i: int in range(n, 0, -1):
+		var q: Vector2 = head - dir * (float(i) * step + 4.0)
+		var age: float = float(i) / float(maxi(1, n))
+		if hash01(int(q.x), int(q.y), i) < age * 0.3 + (1.0 - alpha):
+			continue
+		var big: int = maxi(3, tw / 8) + int(age * 2.0)
+		var col: Color = SMOKE_LT if age < 0.55 else SMOKE
+		for dy: int in big:
+			for dx: int in big:
+				if big > 1 and (dx + dy) % 2 == 1 and age > 0.7:
+					continue
+				out.append({"p": Vector2i(floori(q.x) + dx - big / 2, floori(q.y) + dy - big / 2 - int(age * 2.0)), "c": col})
+	# Flame tail then the body.
+	var fl: int = int(t * 30.0) % 2
+	_px(out, head.x - dir.x * 4.0, head.y - dir.y * 4.0, ORANGE if fl == 0 else RED)
+	_px(out, head.x - dir.x * 3.0, head.y - dir.y * 3.0, YELLOW)
+	_px(out, head.x - dir.x * 2.0, head.y - dir.y * 2.0, YELLOW if fl == 0 else ORANGE)
+	_px(out, head.x - dir.x, head.y - dir.y, SMOKE_LT)
+	_px(out, head.x, head.y, WHITE)
+	_px(out, head.x + dir.x, head.y + dir.y, WHITE)
+	var side: Vector2 = Vector2(-dir.y, dir.x)
+	_px(out, head.x - dir.x + side.x, head.y - dir.y + side.y, SMOKE_LT)
+	_px(out, head.x - dir.x - side.x, head.y - dir.y - side.y, SMOKE_LT)
+	_px(out, head.x + side.x, head.y + side.y, WHITE)
+	_px(out, head.x - side.x, head.y - side.y, WHITE)
+	_px(out, head.x - dir.x * 5.0, head.y - dir.y * 5.0, RED)
+	return out
+
+
+## Impact sparks flying off a kinetic hit, ballistic with a little gravity (screen px).
+static func debris_pixels(at: Vector2, tw: int, t: float, seed_v: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var life: float = clampf(t / 0.4, 0.0, 1.0)
+	if life >= 1.0:
+		return out
+	for i: int in 8:
+		var ang: float = hash01(seed_v, i, 3) * TAU
+		var spd: float = (0.55 + hash01(seed_v, i, 5) * 0.9) * float(tw) * 0.9
+		var x: float = at.x + cos(ang) * spd * t
+		var y: float = at.y + sin(ang) * spd * 0.55 * t + 26.0 * t * t - 5.0 * t
+		var col: Color = YELLOW if life < 0.4 else (ORANGE if life < 0.7 else RED)
+		if life > 0.8 and i % 2 == 0:
+			continue
+		_px(out, x, y, col)
+		if life < 0.3:
+			_px(out, x - cos(ang) * 1.5, y - sin(ang) * 0.8, WHITE)
+	return out
+
+
+## A smoke column rising from `at`: puffs drift up and grow while they fade by dither (0..1.0 s).
+static func smoke_pixels(at: Vector2, tw: int, t: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var life: float = clampf(t / 1.0, 0.0, 1.0)
+	if life >= 1.0:
+		return out
+	for i: int in 6:
+		var u: float = clampf(life * 1.4 - float(i) * 0.1, 0.0, 1.0)
+		if u <= 0.0 or u >= 1.0:
+			continue
+		var drift: float = (hash01(int(at.x), i, 9) - 0.5) * float(tw) * 0.4
+		var cx: float = at.x + drift * u
+		var cy: float = at.y - u * float(tw) * 0.9 - float(i)
+		var rad: float = 1.0 + u * float(tw) * 0.16
+		var ri: int = ceili(rad)
+		for y: int in range(-ri, ri + 1):
+			for x: int in range(-ri, ri + 1):
+				if x * x + y * y * 2 > int(rad * rad):
+					continue
+				if (x + y + i) % 2 != 0 and u > 0.35:
+					continue
+				if u > 0.7 and (x + y) % 4 != 0:
+					continue
+				out.append({"p": Vector2i(floori(cx) + x, floori(cy) + y), "c": SMOKE_LT if u < 0.5 else SMOKE})
+	return out
+
+
+## Glyph text ("-3", "x") as pixels with the top-left at `at`, with a 1px ink drop shadow first.
+static func glyph_pixels(text: String, at: Vector2i, col: Color, sc: int = 2) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var lit: Array[Vector2i] = []
+	var x0: int = 0
+	for ch: String in text:
+		var rows: Array = GLYPHS.get(ch, GLYPHS["x"])
+		for ry: int in 5:
+			for rx: int in 3:
+				if (int(rows[ry]) >> (2 - rx)) & 1 == 1:
+					for sy: int in sc:
+						for sx: int in sc:
+							lit.append(at + Vector2i((x0 + rx) * sc + sx, ry * sc + sy))
+		x0 += 4
+	for p: Vector2i in lit:
+		out.append({"p": p + Vector2i(1, 1), "c": INK})
+	for p2: Vector2i in lit:
+		out.append({"p": p2, "c": col})
+	return out
+
+
+static func paint(ci: CanvasItem, pixels: Array[Dictionary]) -> void:
+	for px: Dictionary in pixels:
+		ci.draw_rect(Rect2(Vector2(px["p"] as Vector2i), Vector2.ONE), px["c"] as Color)

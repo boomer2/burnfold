@@ -800,6 +800,12 @@ func _draw_target_iso() -> void:
 			else:
 				_text(Vector2(tx0, gy), tr("UI_SHIP_GUN_IDLE"), CqbHudStyle.TEXT_DIM, x + gun_w - tx0)
 			k += 1
+		# SH-FURN: a ship with fewer than two guns fills the free rows with its hull (digits + bar).
+		if k < 2:
+			var hy: float = r.position.y + 18.0 + 17.0 * float(k)
+			var hull_txt: String = "%d/%d" % [combat.enemy.hull, combat.enemy.hull_max]
+			_text(Vector2(x, hy), hull_txt, CqbHudStyle.TEXT, 44.0)
+			IsoHudStyle.draw_bar(self, Rect2(x + 48.0, hy + 4.0, gun_w - 52.0, 6.0), float(combat.enemy.hull) / float(maxi(1, combat.enemy.hull_max)), _hp_color(combat.enemy.hull, combat.enemy.hull_max), 10)
 	# Separator groove, then the enemy crew.
 	var sx: float = r.position.x + TARGET_GUNS_W
 	draw_rect(Rect2(sx, r.position.y + 4.0, 1.0, r.size.y - 8.0), Color(IsoHudStyle.NEUTRAL, 0.4))
@@ -821,7 +827,7 @@ func _draw_target_iso() -> void:
 
 
 ## Width of the target strip's gun block; the enemy crew cells share the rest.
-const TARGET_GUNS_W: float = 196.0
+const TARGET_GUNS_W: float = 176.0
 
 
 func target_crew_cell_w() -> float:

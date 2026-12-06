@@ -70,6 +70,9 @@ func _ready() -> void:
 		if combat.enemy_heat != null:
 			combat.enemy_heat.radiators_deployed = out
 		refresh()
+	# SH-FURN screenshot-only: --fx-demo=flight|impact freezes a mid-volley frame (all three weapon kinds).
+	if _map != null and _arg("--fx-demo=") != "":
+		_map.demo_fx = _arg("--fx-demo=")
 	# ISO-2 screenshot-only: light fires / open breaches, e.g. --hazards=player:life:fire,enemy:reactor:breach
 	if combat != null and _arg("--hazards=") != "":
 		for spec: String in _arg("--hazards=").split(","):

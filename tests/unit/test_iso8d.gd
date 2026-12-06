@@ -63,12 +63,13 @@ func test_firing_flashes_then_flies_then_lands() -> void:
 	for i: int in 20:
 		fx.observe(combat, _pos, 0.05)
 	assert_false(fx.slugs.has(mine[0]))
-	var landed: Array = fx.fx.map(func(e: Dictionary) -> String: return str(e["kind"]))
+	# SH-FURN: the floating "-N" / "x" mark outlives the impact or miss effect itself.
+	var landed: Array = fx.fx.map(func(e: Dictionary) -> String: return str(e["kind"])).filter(func(k: String) -> bool: return k != "mark")
 	assert_true(fx.events.has("hit") or fx.events.has("miss") or fx.events.has("explosion"), "landing cue: %s" % str(fx.events))
 	if combat.enemy.hull < hull0:
-		assert_true(landed.has("impact") or fx.fx.is_empty(), str(landed))
+		assert_true(landed.has("impact") or landed.is_empty(), str(landed))
 	else:
-		assert_true(landed.has("miss") or fx.fx.is_empty(), str(landed))
+		assert_true(landed.has("miss") or landed.is_empty(), str(landed))
 
 
 func test_arrival_kind_follows_the_hull() -> void:
