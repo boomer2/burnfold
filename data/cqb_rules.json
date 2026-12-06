@@ -326,8 +326,8 @@
     "balance_gap_limit_permille": 100
   },
   "part_hp": {
-    "enabled": false,
-    "note": "R1-R14 (docs/rules/CQB_PART_HP_IMPLANTS.md). Phase 1: no aimed shot (R6), no lasting injuries (R13); part HP is battle-only.",
+    "enabled": true,
+    "note": "R1-R14 (docs/rules/CQB_PART_HP_IMPLANTS.md). Phase 1: no aimed shot (R6), no lasting injuries (R13); part HP is battle-only. On by default since 2026-12-06 (Stefan chose B); ratios kept after a 1200-battle bot sim (docs/rules/CQB_PART_HP_IMPLANTS.md).",
     "share_pct": {
       "head": 40,
       "torso": 100,

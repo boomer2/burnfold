@@ -109,11 +109,13 @@ func _ready() -> void:
 			var opts: Dictionary = {"contract": contract}
 			if _has_arg("--cqb-part-hp"):
 				opts["part_hp"] = true   # R1 dev flag: per-part HP and implants on for this battle
+			elif _has_arg("--cqb-no-part-hp"):
+				opts["part_hp"] = false   # before/after shots: the M1 state readout
 			if _has_arg("--cqb-preview") or _arg("--cqb-preview=") != "":
 				# ISO-5 art previews: a three-man squad in the airlock, two hostiles behind cover.
 				opts["enemies"] = PREVIEW_ENEMIES
 				var psq: Array = PREVIEW_SQUAD.duplicate(true)
-				if opts.has("part_hp"):   # R18 preview: the captain wears two implants
+				if bool(opts.get("part_hp", true)):   # R18 preview: the captain wears two implants
 					psq[0]["implants"] = {"head": "retinal_ir_overlay", "arms": "servo_tendon_sleeve"}
 				start_battle(data.registry, MAP_ID, seed_value, psq, opts)
 				if _arg("--cqb-preview=") == "cutaway":

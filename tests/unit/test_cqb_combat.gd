@@ -19,7 +19,7 @@ func before_all() -> void:
 func _battle(member: Dictionary = {}) -> CqbBattle:
 	var m: Dictionary = {"id": "cap", "species": "human", "weapon": "pistol", "captain": true}
 	m.merge(member, true)
-	var b: CqbBattle = CqbBattle.create(reg, MAP, 11, [m])
+	var b: CqbBattle = CqbBattle.create(reg, MAP, 11, [m], {"part_hp": false})   # M1 rules; part HP has its own tests
 	assert_not_null(b)
 	return b
 

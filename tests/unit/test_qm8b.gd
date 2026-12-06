@@ -33,6 +33,7 @@ func _hud(s: Control) -> CqbThinHud:
 func test_part_rows_follow_injuries() -> void:
 	var s: Control = _screen()
 	var u: CqbUnit = s.battle.unit("cap")
+	u.part_hp = {}   # the state readout is the flag-off view; flag-on numbers are tested in test_cqb_part_hp.gd
 	for part: String in CqbThinHud.PART_ORDER:
 		var row: Dictionary = CqbThinHud.part_row(u, part)
 		assert_eq(row["state_key"], "CQB_HUD_PART_OK", part)
