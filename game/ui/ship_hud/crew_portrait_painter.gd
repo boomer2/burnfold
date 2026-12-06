@@ -67,7 +67,7 @@ static func look_for(m: Dictionary, index: int) -> String:
 ## (IsoCrewPainter.WORK_SUIT_BASE); -1 keeps the white hardsuit (CQB HUD).
 static func portrait(look: String, is_enemy: bool, variant: int = 0, dead: bool = false, suit: int = -1) -> Image:
 	var key: String = "%s|%s|%d|%s" % [look, is_enemy, variant, dead]
-	if suit >= 0 and not is_enemy:
+	if suit >= 0:
 		key += "|suit%d" % suit
 	if _cache.has(key):
 		return _cache[key]
@@ -80,7 +80,9 @@ static func portrait(look: String, is_enemy: bool, variant: int = 0, dead: bool 
 	var mask: Array[bool] = []
 	mask.resize(SIZE * SIZE)
 	mask.fill(false)
-	if is_enemy:
+	if is_enemy and suit >= 0:
+		_paint_enemy_crew(img, mask, look, suit)
+	elif is_enemy:
 		_paint_enemy(img, mask, variant, look == "turgan")
 	else:
 		_paint_player(img, mask, look, variant, suit)
@@ -287,6 +289,20 @@ static func _paint_face(img: Image, mask: Array[bool], lk: Dictionary, cx: float
 			_px(img, mask, exr + 1, ey - 2, Color8(214, 160, 140))
 			_px(img, mask, exr + 2, ey + 1, Color8(214, 160, 140))
 			_px(img, mask, exr + 2, ey + 2, Color8(214, 160, 140))
+
+
+## SH-LAYOUT2: ship-screen enemy crew: the same bare-headed bust as the player's, in the enemy
+## ship's work-suit colour (IsoCrewPainter.ENEMY_SUIT_BASE) with a hazard-amber shoulder band and
+## no chest number. The closed-helmet bust (`_paint_enemy`) stays for the CQB HUD.
+static func _paint_enemy_crew(img: Image, mask: Array[bool], look: String, suit: int) -> void:
+	var lk: Dictionary = LOOKS.get(look, LOOKS["human"])
+	var sb: Color = IsoCrewPainter.ENEMY_SUIT_BASE[posmod(suit, IsoCrewPainter.ENEMY_SUIT_BASE.size())]
+	_paint_shoulders(img, mask, sb, sb.darkened(0.3), sb.lightened(0.25), IsoCrewPainter.ENEMY_BAND)
+	for y: int in range(16, 21):
+		for x: int in range(4, 20):
+			if _ell(x, y, 12.0, 18.6, 7.0, 2.2) <= 1.0:
+				_px(img, mask, x, y, Color8(44, 40, 36) if y >= 18 else Color8(70, 62, 56))
+	_paint_bare_head(img, mask, lk, str(lk["feature"]) == "turgan")
 
 
 static func _paint_enemy(img: Image, mask: Array[bool], variant: int, turgan: bool = false) -> void:

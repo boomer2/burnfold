@@ -94,13 +94,14 @@ func test_board_uses_iso_crew_at_board_tile_width() -> void:
 	var screen: Control = _screen()
 	var map: ShipMapView = screen._map
 	map._process(0.0)
+	var cell: int = int(map.view_metrics(screen.combat.player, map.area_for(false))["cell"])
 	var n: int = 0
 	for k: Variant in map._crew_nodes.keys():
 		var node: Node = map._crew_nodes[k]
 		assert_true(node is IsoCrewSprite, "%s is an iso crew sprite" % k)
 		var spr: IsoCrewSprite = node as IsoCrewSprite
 		assert_eq(spr.scale, Vector2.ONE, "no fractional scaling")
-		assert_eq(spr.tw, 16 if str(k).begins_with("enemy") else 32)
+		assert_eq(spr.tw, cell, "crew sprite uses the shared board tile width")
 		assert_not_null(spr.texture)
 		n += 1
 	assert_gt(n, 1)
