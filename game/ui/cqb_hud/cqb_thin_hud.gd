@@ -4,7 +4,8 @@ extends CqbIsoHud
 ## with a 1px green line sit in the four corners and the board fills the rest of the 640x360 screen:
 ##   top-left      turn, side, AP pips / selected unit, weapon, ammo; next / end buttons under it
 ##   top-right     map, contract, ship time, alarm pips; the action list under it
-##   bottom-left   log (lines coloured by kind), then the selected unit: portrait, HP, stance
+##   bottom-left   log (lines coloured by kind), then the selected unit: 32x32 ASF portrait
+##                 (24x24 code-painted fallback when the file is missing), HP, stance
 ##                 chips, a small body silhouette and three kit slots (weapon, crew traits, then
 ##                 empty implant slots: there is no implant data yet); hover a slot for its name
 ##   bottom        part readout: HEAD / TORSO / L.ARM / R.ARM / L.LEG / R.LEG, each coloured by
@@ -156,6 +157,11 @@ static func part_row(u: CqbUnit, part: String) -> Dictionary:
 func part_cell(i: int) -> Rect2:
 	var cw: float = floorf((PART_R.size.x - 8.0) * 0.5)
 	return Rect2(PART_R.position.x + 4.0 + float(i % 2) * (cw + 1.0), PART_R.position.y + 3.0 + float(i / 2) * 17.0, cw, 16.0)
+
+
+func portrait_rect() -> Rect2:
+	# 32x32 well: flush with the stance chips on the right and the kit slots below.
+	return Rect2(UNIT_R.position + Vector2(4, 3), Vector2(AsfPortrait.SIZE, AsfPortrait.SIZE))
 
 
 func slot_rect(i: int) -> Rect2:
@@ -485,9 +491,10 @@ func _draw_unit(b: CqbBattle) -> void:
 		return
 	var o: Vector2 = UNIT_R.position
 	var idx: int = maxi(0, crew().find(u))
-	draw_rect(Rect2(o + Vector2(4, 4), Vector2(28, 28)), CqbHudStyle.INK)
-	draw_texture(_texture(portrait_for(u, idx)), o + Vector2(5, 5))
-	draw_rect(Rect2(o + Vector2(4, 4), Vector2(28, 28)), GREEN_DIM, false)
+	var box: Rect2 = portrait_rect()
+	draw_rect(box, CqbHudStyle.INK)
+	blit_portrait(AsfPortrait.for_unit(u, idx), box)
+	draw_rect(box, GREEN_DIM, false)
 	IsoHudStyle.draw_tag(self, o + Vector2(2, 2), idx + 1, IsoHudStyle.tag_color(idx), u.dead)
 	# HP: label, segmented thin bar, numbers.
 	var hp_col: Color = GREEN
