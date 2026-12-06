@@ -341,3 +341,61 @@ CQB_IMPLANT_ANKLE_EXO_BRACE_NAME,Ankle exo-brace,발목 외골격,足首外骨�
 CQB_IMPLANT_ANKLE_EXO_BRACE_DESC,Ignores one disabled leg. Sprint aim -5.,다리 하나 불능 무시. 질주 명중 -5.,片脚の不全を無視。疾走時命中-5。,忽略一条腿失能。冲刺命中-5。
 CQB_IMPLANT_PAIN_GATE_SHUNT_NAME,Pain-gate shunt,통증 차단 션트,痛覚遮断シャント,痛觉阻断分流器
 CQB_IMPLANT_PAIN_GATE_SHUNT_DESC,Downed: +1 turn before death. AP -1 after.,쓰러짐: 사망까지 +1턴. 이후 AP -1.,ダウン: 死亡まで+1ターン。後でAP-1。,倒地: 死亡前+1回合。之后AP-1。
+UI_DEBUG_BOUNTY,Bounty board,현상금 게시판,賞金掲示板,悬赏公告板
+UI_BOUNTY_TITLE,Bounty Board,현상금 게시판,賞金掲示板,悬赏公告板
+UI_BOUNTY_STOP,Stop {count} · {name},정박 {count} · {name},寄港 {count} · {name},停靠 {count} · {name}
+UI_BOUNTY_CREDITS,Credits: {amount} cr,보유금: {amount} cr,所持金: {amount} cr,资金: {amount} cr
+UI_BOUNTY_AKA,aka {name},일명 {name},通称 {name},绰号 {name}
+UI_BOUNTY_LAST_SEEN,Last seen: {name},마지막 목격: {name},最終目撃: {name},最后现身: {name}
+UI_BOUNTY_THREAT,Threat {value},위협 {value}등급,脅威 {value}級,威胁 {value}级
+UI_BOUNTY_REWARD,Up to {amount} cr,최대 {amount} cr,最大 {amount} cr,最高 {amount} cr
+UI_BOUNTY_ACCEPTED,ACCEPTED,수락함,受諾済,已接受
+UI_BOUNTY_EMPTY,No contracts posted here.,이 정박지엔 의뢰가 없어요.,この寄港地に依頼はありません。,此处没有悬赏合同。
+UI_BOUNTY_HINT_BOARD,Up/Down: select  Enter: details  Esc: back,위/아래: 선택  Enter: 상세  Esc: 뒤로,上/下: 選択  Enter: 詳細  Esc: 戻る,上/下: 选择  Enter: 详情  Esc: 返回
+UI_BOUNTY_HINT_DETAIL,A: accept  D: decline  Esc: back,A: 수락  D: 거절  Esc: 뒤로,A: 受諾  D: 辞退  Esc: 戻る,A: 接受  D: 拒绝  Esc: 返回
+UI_BOUNTY_ACCEPT,Accept,수락,受諾,接受
+UI_BOUNTY_DECLINE,Decline,거절,辞退,拒绝
+UI_BOUNTY_START_HUNT,Start hunt,사냥 시작,狩り開始,开始追捕
+UI_BOUNTY_BACK,Back,뒤로,戻る,返回
+UI_BOUNTY_BUSY,Finish your current contract first.,진행 중인 의뢰를 먼저 끝내세요.,先に受諾中の契約を完了してください。,请先完成当前合同。
+UI_BOUNTY_CRIMES,Crimes,죄목,罪状,罪名
+UI_BOUNTY_ISSUER,Issued by {name},의뢰인: {name},依頼主: {name},委托方: {name}
+UI_BOUNTY_PAY_CAPTURE,Captured: {amount} cr,생포: {amount} cr,確保: {amount} cr,活捉: {amount} cr
+UI_BOUNTY_PAY_KILL,Killed: {amount} cr,사살: {amount} cr,殺害: {amount} cr,击毙: {amount} cr
+UI_BOUNTY_PAID,Contract paid: {amount} cr,의뢰 보수 지급: {amount} cr,契約報酬: {amount} cr,合同报酬: {amount} cr
+UI_BOUNTY_UNPAID,Contract failed: no pay,의뢰 실패: 보수 없음,契約失敗: 報酬なし,合同失败: 无报酬
+UI_BOUNTY_BREACH,Terms broken: no pay,계약 위반: 보수 없음,契約違反: 報酬なし,违反条款: 无报酬
+UI_BOUNTY_TARGET_LINE,Target: {name},목표: {name},標的: {name},目标: {name}
+UI_BOUNTY_TO_BOARD,Bounty board,현상금 게시판,賞金掲示板,悬赏公告板
+UI_BOUNTY_SYS_ALPHA_CENTAURI,Alpha Centauri,알파 센타우리,アルファ・ケンタウリ,半人马座α
+UI_BOUNTY_SYS_BARNARDS_STAR,Barnard's Star,바너드별,バーナード星,巴纳德星
+UI_BOUNTY_SYS_WOLF_359,Wolf 359,울프 359,ウォルフ359,狼359
+UI_BOUNTY_SYS_SIRIUS,Sirius,시리우스,シリウス,天狼星
+UI_BOUNTY_SYS_TAU_CETI,Tau Ceti,타우 세티,くじら座タウ星,鲸鱼座τ
+UI_BOUNTY_SYS_EPSILON_ERIDANI,Epsilon Eridani,엡실론 에리다니,エリダヌス座ε星,波江座ε
+UI_BOUNTY_SYS_ROSS_128,Ross 128,로스 128,ロス128,罗斯128
+UI_BOUNTY_SYS_PROCYON,Procyon,프로키온,プロキオン,南河三
+UI_BOUNTY_T_IDRIS_NAME,Idris Vane,이드리스 베인,イドリス・ヴェイン,伊德里斯·韦恩
+UI_BOUNTY_T_IDRIS_ALIAS,The Quiet Ledger,조용한 장부,静かなる帳簿,无声账本
+UI_BOUNTY_T_IDRIS_C1,Skimmed 40M cr from a pension fund,연금 기금 4천만 cr 횡령,年金基金から4000万crを横領,侵吞4000万cr养老基金
+UI_BOUNTY_T_IDRIS_C2,Sold dock schedules to raiders,약탈단에 부두 일정 판매,襲撃者に港の運航表を売却,向劫掠者出售码头班表
+UI_BOUNTY_T_ODALYS_NAME,Odalys Reyes,오달리스 레예스,オダリス・レイエス,奥达莉丝·雷耶斯
+UI_BOUNTY_T_ODALYS_ALIAS,Glass Hand,유리손,ガラスの手,玻璃之手
+UI_BOUNTY_T_ODALYS_C1,Sabotaged two corporate reactors,기업 반응로 2기 파괴,企業の原子炉2基を破壊,破坏两座企业反应堆
+UI_BOUNTY_T_ODALYS_C2,Fled with sealed patent archives,봉인된 특허 문서 탈취 도주,封印特許文書を持ち逃げ,携封存专利档案潜逃
+UI_BOUNTY_T_MARA_NAME,Mara Voss,마라 보스,マーラ・ヴォス,玛拉·沃斯
+UI_BOUNTY_T_MARA_ALIAS,Redmane,붉은갈기,赤い鬣,红鬃
+UI_BOUNTY_T_MARA_C1,Hijacked 11 freighters,화물선 11척 강탈,貨物船11隻を強奪,劫持11艘货船
+UI_BOUNTY_T_MARA_C2,Held a hab ring for ransom,거주 고리를 인질로 몸값 요구,居住リングを人質に身代金要求,劫持居住环索要赎金
+UI_BOUNTY_T_TOBIAS_NAME,Tobias Kane,토비아스 케인,トビアス・ケイン,托拜厄斯·凯恩
+UI_BOUNTY_T_TOBIAS_ALIAS,Gallows Jack,교수대 잭,絞首台ジャック,绞架杰克
+UI_BOUNTY_T_TOBIAS_C1,Spaced a boarding party of 6,승선조 6명을 우주로 추방,乗り込んだ6人を宇宙へ放逐,将6名登船者抛入太空
+UI_BOUNTY_T_TOBIAS_C2,Smuggled indentured crews,계약 노예 선원 밀수,年季奉公の船員を密輸,走私契约劳工船员
+UI_BOUNTY_T_TORRUG_NAME,Torrug Vhal,토루그 발,トルルグ・ヴァル,托鲁格·瓦尔
+UI_BOUNTY_T_TORRUG_ALIAS,Old Anvil,낡은 모루,古い金床,老铁砧
+UI_BOUNTY_T_TORRUG_C1,Ran the docks by force,무력으로 부두 장악,武力で港を支配,以武力把持码头
+UI_BOUNTY_T_TORRUG_C2,"Broke a cordon, 4 dead","봉쇄선 돌파, 4명 사망",封鎖線突破、4人死亡,"冲破封锁线, 4人死亡"
+UI_BOUNTY_T_BRAKKA_NAME,Brakka Ohn,브라카 온,ブラッカ・オーン,布拉卡·欧恩
+UI_BOUNTY_T_BRAKKA_ALIAS,The Tithe,십일조,十分の一税,什一税
+UI_BOUNTY_T_BRAKKA_C1,Taxed every ship in the lane,항로의 모든 배에 세금 징수,航路の全船から税を徴収,向航道上所有船只收税
+UI_BOUNTY_T_BRAKKA_C2,Burned a relay station,중계소 방화,中継局を焼き払った,烧毁一座中继站

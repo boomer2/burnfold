@@ -12,10 +12,25 @@ const CONTRACTS: Array[String] = ["dead_or_alive", "capture_only"]
 static var seed_value: int = 5
 static var contract: String = "dead_or_alive"
 static var last: Dictionary = {}
+## The accepted bounty contract (BountyBoard) this match belongs to, {} for a plain trial match.
+## It decides which wanted face the target wears and what the target is called. Visual only.
+static var bounty: Dictionary = {}
 
 
 static func default_squad() -> Array:
 	return [{"id": "cap", "species": "human", "weapon": "stun_pistol", "captain": true}]
+
+
+## Starts the hunt for an accepted contract: its terms and encounter seed drive the next match.
+static func begin_bounty(c: Dictionary) -> void:
+	bounty = c.duplicate(true)
+	contract = str(c["terms"])
+	seed_value = int(c["encounter_seed"])
+	last = {}
+
+
+static func bounty_face() -> String:
+	return str(bounty.get("face", ""))
 
 
 static func cycle_contract() -> String:
