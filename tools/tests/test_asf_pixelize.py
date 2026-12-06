@@ -4,16 +4,24 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from PIL import Image
+try:
+    from PIL import Image
+except ImportError:  # CI validate-data has no Pillow; skip these tests there.
+    Image = None
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-import asf_pixelize  # noqa: E402
-from asf_captain_source import paint_captain  # noqa: E402
+if Image is not None:
+    import asf_pixelize  # noqa: E402
+    from asf_captain_source import paint_captain  # noqa: E402
+    PAL = asf_pixelize.load_palette(ROOT / "art" / "portraits" / "palette.json", look="captain")
+else:
+    asf_pixelize = None
+    paint_captain = None
+    PAL = None
 
-PAL = asf_pixelize.load_palette(ROOT / "art" / "portraits" / "palette.json", look="captain")
 
-
+@unittest.skipUnless(Image is not None, "Pillow is required for the ASF pipeline tests")
 class MajorityAndLock(unittest.TestCase):
     def test_majority_of_a_solid_cell(self):
         src = Image.new("RGB", (16, 16), (10, 20, 30))
@@ -40,6 +48,7 @@ class MajorityAndLock(unittest.TestCase):
         self.assertEqual(locked.getpixel((0, 0)), PAL["colors"]["skin"])
 
 
+@unittest.skipUnless(Image is not None, "Pillow is required for the ASF pipeline tests")
 class Outline(unittest.TestCase):
     def test_outline_is_closed_and_one_pixel_thick(self):
         bg, ink, fg = PAL["bg"], PAL["ink"], PAL["colors"]["suit"]
@@ -93,6 +102,7 @@ class Outline(unittest.TestCase):
         self.assertEqual(closed.getpixel(hole), ink)
 
 
+@unittest.skipUnless(Image is not None, "Pillow is required for the ASF pipeline tests")
 class CaptainPipeline(unittest.TestCase):
     def test_captain_pipeline_is_32_on_swatch_and_has_face_parts(self):
         stages = asf_pixelize.pixelize(paint_captain(), 32, PAL)
