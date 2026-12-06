@@ -237,7 +237,7 @@ func _sync_units() -> void:
 		var slot: int = crew_n
 		if u.side != CqbUnit.Side.ENEMY:
 			crew_n += 1
-		if u.dead:
+		if u.dead and not u.turret:
 			continue
 		live[u.id] = true
 		var spr: QmCrewSprite = _units.get(u.id, null) as QmCrewSprite
@@ -247,7 +247,13 @@ func _sync_units() -> void:
 			spr.go_to(cell_center(u.cell))
 		spr.visible = QmLight.unit_shown(u.side == CqbUnit.Side.ENEMY, seen, visible_now, u.cell)
 		if u.turret and spr.has_node("stack_turret"):
-			(spr.get_node("stack_turret") as QmStackProp).set_frame(u.facing)
+			# T6/T7: a wreck stays at the cell (visual only; dead turrets do not occupy or block sight).
+			var gun: QmStackProp = spr.get_node("stack_turret") as QmStackProp
+			gun.art_id = "turret_wreck" if u.dead else "turret"
+			gun.set_frame(u.facing)
+			gun.queue_redraw()
+		if u.dead:
+			continue
 		spr.pose = pose_for(u)
 		if u.side != CqbUnit.Side.ENEMY:
 			spr.tag = crew_n
@@ -412,6 +418,15 @@ func play_action(unit_id: String, action: Dictionary, res: Dictionary, prev_path
 				record_combat(unit_id, action, res)
 				if not (res.get("dead_units", []) as Array).is_empty() or not (res.get("downed_units", []) as Array).is_empty():
 					feel.punch()
+				var puffed: Dictionary = {}
+				for did: Variant in res.get("dead_units", []):
+					var id: String = str(did)
+					if puffed.has(id):
+						continue
+					puffed[id] = true
+					var du: CqbUnit = battle.unit(id)
+					if du != null and du.turret:
+						_effects.append(wreck_puff(du.cell))
 		CqbAction.RELOAD:
 			_work_left[unit_id] = RELOAD_SEC
 			spr.pose = "kneel"
@@ -934,6 +949,32 @@ func _draw_top(ci: CanvasItem) -> void:
 	for e: Dictionary in _effects:
 		if str(e["kind"]) == "tracer":
 			CqbIsoBoard.draw_shot_fx(ci, e)
+		elif str(e["kind"]) == "puff":
+			_draw_puff(ci, e)
+
+
+## A short burst of fire and soot at `e.at`, fading over WRECK_PUFF_SEC.
+func _draw_puff(ci: CanvasItem, e: Dictionary) -> void:
+	var dur: float = maxf(0.01, float(e.get("dur", WRECK_PUFF_SEC)))
+	var ph: float = clampf(1.0 - float(e["t"]) / dur, 0.0, 1.0)
+	var at: Vector2 = (e["at"] as Vector2).round()
+	var r: int = 2 + int(ph * 4.0)
+	var fire: Color = Color8(255, 176, 84) if ph < 0.35 else Color8(214, 84, 52)
+	var soot: Color = Color8(44, 42, 40)
+	if ph < 0.55:
+		for dy: int in range(-r, r + 1):
+			for dx: int in range(-r, r + 1):
+				if dx * dx + dy * dy > r * r:
+					continue
+				if (dx + dy + int(ph * 8.0)) % 2 != 0 and ph > 0.25:
+					continue
+				ci.draw_rect(Rect2(at + Vector2(dx, dy - int(ph * 3.0)), Vector2.ONE), fire)
+	for i: int in 5:
+		var a: float = float(i) * TAU / 5.0 + ph * 0.8
+		var d: float = 2.0 + ph * 6.0
+		var p: Vector2 = at + Vector2(roundf(cos(a) * d), roundf(sin(a) * d * 0.7 - ph * 5.0))
+		if ph < 0.85 or i % 2 == 0:
+			ci.draw_rect(Rect2(p, Vector2(2, 2)), soot)
 
 
 ## Where the bounty diamond sits: centred over the figure's head.
@@ -980,6 +1021,14 @@ func _draw_line_of_fire(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(b - Vector2(2, 2), Vector2(5, 5)), col, false, 1.0)
 	if bool(lof["cover"]):
 		_shield(ci, b + Vector2(-9, -8), false)
+
+
+## T6: a short fire-and-smoke puff when a turret is destroyed. Visual only (0.45s).
+const WRECK_PUFF_SEC: float = 0.45
+
+
+func wreck_puff(at: Vector2i) -> Dictionary:
+	return {"kind": "puff", "t": WRECK_PUFF_SEC, "dur": WRECK_PUFF_SEC, "at": chest(at)}
 
 
 func shot_fx(from_cell: Vector2i, to_cell: Vector2i, hit: bool, seed: int = 0) -> Dictionary:

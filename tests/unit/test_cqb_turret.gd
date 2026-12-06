@@ -231,3 +231,47 @@ func test_bot_sim_battles_with_a_turret_finish() -> void:
 		var r: Dictionary = sim.play(3 + i % 2, i % 2, CqbSim.battle_seed(3, i))
 		assert_true(CqbSim.OUTCOMES.has(str(r["outcome"])), "battle %d: %s" % [i, r["outcome"]])
 	rules["turrets"]["enabled"] = false
+
+
+func test_a_destroyed_turret_leaves_a_wreck_that_does_not_block() -> void:
+	var s: Control = load("res://game/scenes/cqb/cqb_screen.tscn").instantiate()
+	add_child_autofree(s)
+	s.start_battle(reg, MAP, 5, SQUAD, {"contract": "dead_or_alive", "turrets": true,
+			"enemies": [{"enemy": "turret_sentry", "cell": [8, 2], "facing": 4}]})
+	var t: CqbUnit = s.battle.unit("turret_sentry_0")
+	var cap: CqbUnit = s.battle.unit("cap")
+	assert_true(s.battle.occupied_cells().has(t.cell), "a live turret still occupies its cell")
+	var los_before: bool = s.battle.has_los(cap.cell, Vector2i(11, 2))
+	var res: Dictionary = {"dead_units": [] as Array[String]}
+	s.battle._kill(t, res)
+	assert_true(t.dead)
+	assert_false(s.battle.occupied_cells().has(t.cell), "the wreck does not occupy the cell")
+	assert_eq(s.battle.has_los(cap.cell, Vector2i(11, 2)), los_before, "sight is unchanged")
+	var board: CqbTopBoard = (s.get_node("%MapView") as CqbMapView).top_board()
+	board.sync(board.seen, board.visible_now, board.cursor, board.path, board.selected_id)
+	var spr: QmCrewSprite = board.unit_sprite(t.id)
+	assert_not_null(spr, "the wreck stays on the board")
+	var gun: QmStackProp = spr.get_node("stack_turret") as QmStackProp
+	assert_eq(gun.art_id, "turret_wreck")
+	assert_eq(gun.frame, 4, "it keeps the facing it died with")
+	assert_false(StackArt.sheet("turret_wreck").is_empty())
+
+
+func test_killing_a_turret_plays_a_short_puff() -> void:
+	var s: Control = load("res://game/scenes/cqb/cqb_screen.tscn").instantiate()
+	add_child_autofree(s)
+	s.start_battle(reg, MAP, 5, SQUAD, {"contract": "dead_or_alive", "turrets": true,
+			"enemies": [{"enemy": "turret_sentry", "cell": [8, 2], "facing": 0}]})
+	var t: CqbUnit = s.battle.unit("turret_sentry_0")
+	var board: CqbTopBoard = (s.get_node("%MapView") as CqbMapView).top_board()
+	var before: int = board.effects().size()
+	var res: Dictionary = {"ok": true, "hit": true, "dead_units": [t.id] as Array[String]}
+	s.battle._kill(t, res)
+	board.play_action("cap", {"kind": CqbAction.SHOOT, "unit": "cap", "target": t.id}, res, [] as Array[Vector2i])
+	var puffs: int = 0
+	for e: Dictionary in board.effects():
+		if str(e.get("kind", "")) == "puff":
+			puffs += 1
+	assert_eq(puffs, 1)
+	assert_gt(board.effects().size(), before)
+	assert_eq(AsfPortrait.look_for(t, 0), "foe_turret_0")
