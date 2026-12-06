@@ -86,7 +86,7 @@ func show_result(data: Dictionary) -> void:
 			_pay.text = Localization.format(tr("UI_BOUNTY_PAID"), {"amount": int(paid.get("payout", 0))})
 		else:
 			_pay.text = tr("UI_BOUNTY_UNPAID")
-	_back.text = tr("UI_BOUNTY_TO_BOARD") if not paid.is_empty() else tr("CQB_RESULT_BACK")
+	_back.text = tr("UI_STATION_TITLE") if not paid.is_empty() else tr("CQB_RESULT_BACK")
 
 
 ## B9: the first time the result of a board hunt is shown, the accepted contract is settled and paid.
@@ -119,7 +119,7 @@ func replay_new_seed() -> void:
 
 func back_to_boot() -> void:
 	if is_inside_tree():
-		get_tree().change_scene_to_file(BountyScreen.SCENE if report.has("bounty") else CqbPlay.BOOT)
+		get_tree().change_scene_to_file(StationScreen.SCENE if report.has("bounty") else CqbPlay.BOOT)
 
 
 func _take_screenshot(path: String, scale: int, whole_window: bool) -> void:

@@ -127,7 +127,7 @@ func start_hunt() -> void:
 
 func leave() -> void:
 	if is_inside_tree():
-		get_tree().change_scene_to_file(CqbPlay.BOOT)
+		get_tree().change_scene_to_file(StationScreen.SCENE)
 
 
 ## --- Input ---

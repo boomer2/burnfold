@@ -399,3 +399,32 @@ UI_BOUNTY_T_BRAKKA_NAME,Brakka Ohn,브라카 온,ブラッカ・オーン,布拉
 UI_BOUNTY_T_BRAKKA_ALIAS,The Tithe,십일조,十分の一税,什一税
 UI_BOUNTY_T_BRAKKA_C1,Taxed every ship in the lane,항로의 모든 배에 세금 징수,航路の全船から税を徴収,向航道上所有船只收税
 UI_BOUNTY_T_BRAKKA_C2,Burned a relay station,중계소 방화,中継局を焼き払った,烧毁一座中继站
+UI_DEBUG_STATION,Station,정거장,ステーション,空间站
+UI_STATION_TITLE,Station,정거장,ステーション,空间站
+UI_STATION_SYSTEM,System: {name},항성계: {name},星系: {name},星系: {name}
+UI_STATION_NOTORIETY,Notoriety: {value},악명: {value},悪名: {value},恶名: {value}
+UI_STATION_LICENSE,License: {value},면허: {value}등급,免許: {value}級,执照: {value}级
+UI_STATION_ACTIVE,Active contract,진행 중인 의뢰,受諾中の依頼,进行中的合同
+UI_STATION_NO_CONTRACT,No active contract.,진행 중인 의뢰가 없어요.,受諾中の依頼はありません。,没有进行中的合同。
+UI_STATION_BOARD,Bounty Board,현상금 게시판,賞金掲示板,悬赏公告板
+UI_STATION_DEPART,Depart,출항,出港,出港
+UI_STATION_DEPART_HUNT,Hunt: {name},추적: {name},追跡: {name},追捕: {name}
+UI_STATION_DEPART_SKIP,Next stop,다음 정박지,次の寄港地,下一站
+UI_STATION_SAVE,Save,저장,セーブ,存档
+UI_STATION_LOAD,Load,불러오기,ロード,读档
+UI_STATION_SHIPYARD,Shipyard,조선소,造船所,船坞
+UI_STATION_MEDBAY,Medbay,의무실,医務室,医疗舱
+UI_STATION_SOON,Soon,준비 중,準備中,敬请期待
+UI_STATION_SAVED,Saved to slot {slot}.,슬롯 {slot}에 저장했어요.,スロット{slot}に保存しました。,已存入存档位{slot}。
+UI_STATION_LOADED,Loaded slot {slot}.,슬롯 {slot}을 불러왔어요.,スロット{slot}を読み込みました。,已读取存档位{slot}。
+UI_STATION_LOAD_FAILED,No save in slot {slot}.,슬롯 {slot}에 저장이 없어요.,スロット{slot}にセーブがありません。,存档位{slot}没有存档。
+UI_STATION_SAVE_BLOCKED,Cannot save now.,지금은 저장할 수 없어요.,今は保存できません。,现在无法存档。
+UI_STATION_HINT,Up/Down: select  Enter: open  Esc: boot,위/아래: 선택  Enter: 열기  Esc: 시작 화면,上/下: 選択  Enter: 開く  Esc: 起動画面,上/下: 选择  Enter: 打开  Esc: 启动画面
+UI_STATION_NAME_ALPHA_CENTAURI,Toliman Dock,톨리만 부두,トリマン・ドック,托利曼船坞
+UI_STATION_NAME_BARNARDS_STAR,Cold Harbor,콜드 하버,コールドハーバー,寒港
+UI_STATION_NAME_WOLF_359,Wolf's Rest,늑대의 쉼터,ウルフズ・レスト,狼之憩
+UI_STATION_NAME_SIRIUS,Dog Star Exchange,도그스타 거래소,ドッグスター取引所,天狼交易站
+UI_STATION_NAME_TAU_CETI,Ceti Gate,세티 관문,セティ・ゲート,鲸鱼座之门
+UI_STATION_NAME_EPSILON_ERIDANI,Eridan Spur,에리단 돌출부,エリダン・スパー,波江支港
+UI_STATION_NAME_ROSS_128,Ross Quiet Deck,로스 조용한 갑판,ロス静寂デッキ,罗斯静甲板
+UI_STATION_NAME_PROCYON,Procyon Yards,프로키온 조선소,プロキオン造船所,南河三船坞

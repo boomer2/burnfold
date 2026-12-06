@@ -8,7 +8,10 @@ extends RefCounted
 ## v2 (R21, 2026-12-06): payload.crew[] members carry "implants" {head, torso, arms, legs} (implant id or "")
 ## and "implants_off" (slots switched off by rejection, R19). v1 saves migrate built in (migrate_v1_to_v2).
 ## Part HP is battle-only and lasting injuries are deferred, so neither is saved.
-const SAVE_VERSION: int = 2
+## v3 (2026-12-06, station + bounty saves): payload.bounty (BountyCareer.to_dict) holds the wallet, notoriety, the
+## accepted contract, the current stop's board and the completed contracts. Saves without it start a fresh bounty
+## career for the saved seed (migrate_v2_to_v3 only bumps the version).
+const SAVE_VERSION: int = 3
 const IMPLANT_SLOTS: Array[String] = ["head", "torso", "arms", "legs"]
 const ERR_BLOCKED_COMBAT: String = "UI_SAVE_BLOCKED_COMBAT"  # localization key (strings.csv)
 # Internal error codes (UI strings for these come with the save/load screen, not M0):
@@ -90,7 +93,9 @@ func migrate(data: Dictionary) -> Dictionary:
 		push_error("SaveService: save_version %d is newer than this build (%d)" % [version, SAVE_VERSION])
 		return {"ok": false, "error_key": ERR_TOO_NEW, "data": {}}
 	if version == 1 and not migration_hook.is_valid():
-		return {"ok": true, "error_key": "", "data": migrate_v1_to_v2(data.duplicate(true))}
+		return {"ok": true, "error_key": "", "data": migrate_v2_to_v3(migrate_v1_to_v2(data.duplicate(true)))}
+	if version == 2 and not migration_hook.is_valid():
+		return {"ok": true, "error_key": "", "data": migrate_v2_to_v3(data.duplicate(true))}
 	if not migration_hook.is_valid():
 		push_error("SaveService: save_version %d needs migration but no hook is set" % version)
 		return {"ok": false, "error_key": ERR_NO_MIGRATION, "data": {}}
@@ -99,6 +104,12 @@ func migrate(data: Dictionary) -> Dictionary:
 		push_error("SaveService: migration from save_version %d failed" % version)
 		return {"ok": false, "error_key": ERR_MIGRATION_FAILED, "data": {}}
 	return {"ok": true, "error_key": "", "data": migrated}
+
+
+## Built-in v2 -> v3 step: nothing to convert (payload.bounty is optional), so only the version moves.
+static func migrate_v2_to_v3(data: Dictionary) -> Dictionary:
+	data["save_version"] = 3
+	return data
 
 
 ## Built-in v1 -> v2 step (R21): every payload.crew member gets empty implants and implants_off.
