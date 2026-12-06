@@ -220,6 +220,17 @@ func _texture(img: Image) -> Texture2D:
 	return _tex[key]
 
 
+## Draw `img` centred in `box` when it fits, or scaled (nearest, via the texture) when it is larger.
+## Used so a 32x32 ASF bust can sit in the ISO-6 24px well and the thin HUD 32px well.
+func blit_portrait(img: Image, box: Rect2) -> void:
+	var tex: Texture2D = _texture(img)
+	var s: Vector2 = Vector2(img.get_width(), img.get_height())
+	if s.x <= box.size.x and s.y <= box.size.y:
+		draw_texture(tex, (box.position + (box.size - s) * 0.5).floor())
+	else:
+		draw_texture_rect(tex, box, false)
+
+
 func _frame(r: Rect2, accent: Color, opts: Dictionary = {}) -> void:
 	var img: Image = IsoHudStyle.frame_image(Vector2i(int(r.size.x), int(r.size.y)), accent, opts)
 	draw_texture(_texture(img), r.position)
@@ -430,7 +441,7 @@ func _draw_card(b: CqbBattle) -> void:
 	IsoHudStyle.draw_tag(self, o + Vector2(6, 4), idx + 1, IsoHudStyle.tag_color(idx), u.dead)
 	# Portrait in an ink frame.
 	draw_rect(Rect2(o + Vector2(5, 19), Vector2(26, 26)), IsoHudStyle.INK)
-	draw_texture(_texture(portrait_for(u, maxi(0, idx))), o + Vector2(6, 20))
+	blit_portrait(AsfPortrait.for_unit(u, maxi(0, idx)), Rect2(o + Vector2(6, 20), Vector2(24, 24)))
 	draw_rect(Rect2(o + Vector2(5, 19), Vector2(26, 26)), IsoHudStyle.BEVEL_HI, false)
 	var w: Dictionary = b.weapon_def(u)
 	_text(o + Vector2(38, 18), tr(str(w.get("name_key", ""))), CqbHudStyle.TEXT_DIM)
@@ -518,7 +529,7 @@ func _draw_roster(b: CqbBattle) -> void:
 		elif hot:
 			draw_rect(r, IsoHudStyle.BEVEL_HI, false)
 		draw_rect(Rect2(r.position + Vector2(3, 3), Vector2(26, 26)), IsoHudStyle.INK)
-		draw_texture(_texture(portrait_for(u, i)), r.position + Vector2(4, 4))
+		blit_portrait(AsfPortrait.for_unit(u, i), Rect2(r.position + Vector2(4, 4), Vector2(24, 24)))
 		IsoHudStyle.draw_tag(self, r.position + Vector2(2, 2), i + 1, IsoHudStyle.tag_color(i), u.dead)
 		var nm: String = screen.unit_name(u)
 		_text(r.position + Vector2(32, 2), nm, IsoHudStyle.tag_color(i) if not u.dead else CqbHudStyle.TEXT_DIM, r.size.x - 34.0)
@@ -554,7 +565,7 @@ func _draw_tooltip(b: CqbBattle) -> void:
 	var o: Vector2 = tr_.position
 	if t != null:
 		draw_rect(Rect2(o + Vector2(5, 19), Vector2(26, 26)), IsoHudStyle.INK)
-		draw_texture(_texture(portrait_for(t, 0)), o + Vector2(6, 20))
+		blit_portrait(AsfPortrait.for_unit(t, 0), Rect2(o + Vector2(6, 20), Vector2(24, 24)))
 		_text(o + Vector2(36, 17), screen.unit_name(t), CqbHudStyle.TEXT_DIM, tr_.size.x - 40.0)
 	_text(o + Vector2(36, 31), Localization.format(tr("CQB_HIT_PCT"), {"pct": pct}), col)
 	_text(o + Vector2(36, 31), Localization.format(tr("CQB_HUD_AP_COST"), {"ap": int(shot.get("ap_cost", 0))}), CqbHudStyle.TEXT_DIM, tr_.size.x - 42.0, HORIZONTAL_ALIGNMENT_RIGHT)
