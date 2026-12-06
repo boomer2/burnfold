@@ -21,7 +21,7 @@ func _battle() -> CqbBattle:
 	var b: CqbBattle = CqbBattle.create(reg, MAP, 9, [
 			{"id": "cap", "species": "human", "weapon": "pistol", "captain": true},
 			{"id": "doc", "species": "human", "weapon": "carbine"},
-			{"id": "grut", "species": "turgan", "weapon": "shotgun"}])
+			{"id": "grut", "species": "turgan", "weapon": "shotgun"}], {"part_hp": false})   # M1 rules; part HP: test_cqb_part_hp.gd
 	assert_not_null(b)
 	b.unit("doc").cell = Vector2i(2, 3)   # next to the captain at (2, 2)
 	return b

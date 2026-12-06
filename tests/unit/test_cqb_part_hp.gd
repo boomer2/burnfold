@@ -42,14 +42,26 @@ func _has_fracture(u: CqbUnit, part: String) -> bool:
 
 # --- R1 flag -------------------------------------------------------------------------------------
 
-func test_flag_is_off_in_data_and_off_battles_have_no_part_hp() -> void:
-	assert_false(bool(rules["part_hp"]["enabled"]), "R1: default off")
-	var b: CqbBattle = CqbBattle.create(reg, MAP, 9, [{"id": "cap", "species": "human", "weapon": "pistol", "captain": true}])
+func test_flag_is_on_in_data_and_off_override_keeps_m1_rules() -> void:
+	assert_true(bool(rules["part_hp"]["enabled"]), "R1: on by default (Stefan chose B, 2026-12-06)")
+	var dflt: CqbBattle = CqbBattle.create(reg, MAP, 9, [{"id": "cap", "species": "human", "weapon": "pistol", "captain": true}])
+	assert_true(dflt.part_hp_on, "no setup override: the data flag decides")
+	assert_eq(dflt.unit("cap").part_max["right_arm"], 5)
+	var b: CqbBattle = CqbBattle.create(reg, MAP, 9, [{"id": "cap", "species": "human", "weapon": "pistol", "captain": true}],
+			{"part_hp": false})
 	assert_false(b.part_hp_on)
 	assert_true(b.unit("cap").part_hp.is_empty())
 	assert_false(b.unit("cap").to_dict().has("part_hp"), "state_dict unchanged with the flag off")
 	_hit(b, "cap", "left_arm", 3)
 	assert_eq(b.unit("cap").hp, 7, "M1 rule: full damage to the HP pool")
+
+
+func test_frozen_golden_data_has_no_part_hp_block() -> void:
+	# The sim golden runs on tests/fixtures/sim_golden/data, which predates part_hp: absent block = off,
+	# so flipping the default in data/ keeps summary_hash a05b7729...
+	var frozen: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/sim_golden/data/cqb_rules.json"))
+	assert_false(frozen.has("part_hp"))
+	assert_false(CqbPartHp.enabled(frozen, {}))
 
 
 # --- R2-R4 part HP --------------------------------------------------------------------------------
@@ -274,3 +286,16 @@ func test_flag_on_bot_sim_sanity() -> void:
 	assert_eq(int(a["matches"]), 16)
 	var r: Dictionary = sim.play(2, 1, 99)
 	assert_true(CqbSim.OUTCOMES.has(str(r["outcome"])), str(r))
+
+
+func test_turgan_ignore_only_covers_the_bleed_roll() -> void:
+	var b: CqbBattle = CqbBattle.create(reg, MAP, 9, [
+			{"id": "cap", "species": "human", "weapon": "pistol", "captain": true},
+			{"id": "grut", "species": "turgan", "weapon": "shotgun"}], {"part_hp": true})
+	var res: Dictionary = _hit(b, "grut", "torso", 7)   # 7 x 15% = 100%: always rolls an injury
+	assert_true(res["injury_ignored"], "first bleed ignored")
+	assert_eq(b.unit("grut").injuries.size(), 0)
+	b.unit("grut").hp = 10   # keep him up: a second big hit would down him through the pool
+	res = _hit(b, "grut", "left_arm", 6)   # part HP 5 -> 0: fracture comes from part HP, not the roll (R7)
+	assert_false(res["injury_ignored"])
+	assert_true(_has_fracture(b.unit("grut"), "left_arm"))

@@ -45,16 +45,16 @@ func test_bot_plays_the_screen_flow_and_opens_the_result() -> void:
 	assert_true(result.get_node("%NewSeedButton").visible)
 
 
-func test_seed_6_is_captain_dead() -> void:
-	var s: Control = _screen(6)
+func test_seed_1_is_captain_dead() -> void:   # was seed 6 before part HP became the default
+	var s: Control = _screen(1)
 	assert_eq(s.play_bot_match()["outcome"], "captain_dead")
 	var result: Control = s.present_result()
 	assert_string_contains(result.get_node("%OutcomeLabel").text, tr("CQB_GAME_OVER"))
 	assert_string_contains(result.get_node("%OutcomeLabel").text, tr("CQB_OUTCOME_CAPTAIN_DEAD"))
 
 
-func test_seed_162_is_target_escaped() -> void:
-	var s: Control = _screen(162)
+func test_seed_18_is_target_escaped() -> void:   # was seed 162 before part HP became the default
+	var s: Control = _screen(18)
 	assert_eq(s.play_bot_match()["outcome"], "escaped")
 	assert_eq(s.present_result().get_node("%OutcomeLabel").text, tr("CQB_OUTCOME_ESCAPED"))
 
