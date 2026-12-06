@@ -3,7 +3,7 @@
     "schema": "cqb_rules",
     "schema_version": 2,
     "tuning": "TBD except fields marked confirmed",
-    "note": "v2 (M1-01): stance AP table (GDD ch.9, confirmed v1.2.9), 8-way movement, accuracy, body parts, 2 injury types, capture. Breach/decompression stay unused until M3."
+    "note": "v2 (M1-01): stance AP table (GDD ch.9, confirmed v1.2.9), 8-way movement, accuracy, body parts, 2 injury types, capture. Breach/decompression stay unused until M3. part_hp + implants (R1-R22, approved 2026-12-06): optional blocks, part_hp.enabled false keeps M1 rules."
   },
   "time": {
     "ship_seconds_per_cqb_turn": 2.0,
@@ -324,5 +324,135 @@
       "give_up_turn": 20
     },
     "balance_gap_limit_permille": 100
+  },
+  "part_hp": {
+    "enabled": false,
+    "note": "R1-R14 (docs/rules/CQB_PART_HP_IMPLANTS.md). Phase 1: no aimed shot (R6), no lasting injuries (R13); part HP is battle-only.",
+    "share_pct": {
+      "head": 40,
+      "torso": 100,
+      "left_arm": 50,
+      "right_arm": 50,
+      "left_leg": 60,
+      "right_leg": 60
+    },
+    "pool_pct": {
+      "head": 100,
+      "torso": 100,
+      "left_arm": 50,
+      "right_arm": 50,
+      "left_leg": 50,
+      "right_leg": 50
+    },
+    "wounded_pct": 50,
+    "wounded_bleed_chance_mult": 2,
+    "first_aid_heal": 3,
+    "crawl_cells_per_ap": 1
+  },
+  "implants": {
+    "note": "R15-R20. Effects work only with part_hp.enabled. price_cr = price_cr_per_strain x strain. No looting implants from bodies (Q6).",
+    "slots": [
+      "head",
+      "torso",
+      "arms",
+      "legs"
+    ],
+    "strain_cap": {
+      "default": 4,
+      "turgan": 5,
+      "silik": 3
+    },
+    "price_cr_per_strain": 200,
+    "install_cost_cr": 100,
+    "remove_cost_cr": 100,
+    "upkeep_cr_per_strain": 25,
+    "crate_loot_pct": 5,
+    "items": [
+      {
+        "id": "retinal_ir_overlay",
+        "name_key": "CQB_IMPLANT_RETINAL_IR_OVERLAY_NAME",
+        "desc_key": "CQB_IMPLANT_RETINAL_IR_OVERLAY_DESC",
+        "slot": "head",
+        "strain": 1,
+        "effects": {
+          "vision_cells": 1,
+          "glare_accuracy_pct": -5
+        }
+      },
+      {
+        "id": "cranial_ceramic_cap",
+        "name_key": "CQB_IMPLANT_CRANIAL_CERAMIC_CAP_NAME",
+        "desc_key": "CQB_IMPLANT_CRANIAL_CERAMIC_CAP_DESC",
+        "slot": "head",
+        "strain": 1,
+        "effects": {
+          "part_hp_bonus": {
+            "head": 2
+          },
+          "accuracy_pct": -3,
+          "drawback_species_exempt": [
+            "turgan"
+          ]
+        }
+      },
+      {
+        "id": "hemostatic_mesh",
+        "name_key": "CQB_IMPLANT_HEMOSTATIC_MESH_NAME",
+        "desc_key": "CQB_IMPLANT_HEMOSTATIC_MESH_DESC",
+        "slot": "torso",
+        "strain": 1,
+        "effects": {
+          "bleed_per_turn": -1
+        }
+      },
+      {
+        "id": "ceramic_rib_lattice",
+        "name_key": "CQB_IMPLANT_CERAMIC_RIB_LATTICE_NAME",
+        "desc_key": "CQB_IMPLANT_CERAMIC_RIB_LATTICE_DESC",
+        "slot": "torso",
+        "strain": 2,
+        "effects": {
+          "part_hp_bonus": {
+            "torso": 3
+          },
+          "high_g_strain_pct": 10
+        }
+      },
+      {
+        "id": "servo_tendon_sleeve",
+        "name_key": "CQB_IMPLANT_SERVO_TENDON_SLEEVE_NAME",
+        "desc_key": "CQB_IMPLANT_SERVO_TENDON_SLEEVE_DESC",
+        "slot": "arms",
+        "strain": 2,
+        "effects": {
+          "accuracy_pct": 5,
+          "two_handed_one_arm": true,
+          "detect_pct": 10
+        }
+      },
+      {
+        "id": "ankle_exo_brace",
+        "name_key": "CQB_IMPLANT_ANKLE_EXO_BRACE_NAME",
+        "desc_key": "CQB_IMPLANT_ANKLE_EXO_BRACE_DESC",
+        "slot": "legs",
+        "strain": 2,
+        "effects": {
+          "ignore_one_leg": true,
+          "sprint_accuracy_pct": -5
+        }
+      },
+      {
+        "id": "pain_gate_shunt",
+        "name_key": "CQB_IMPLANT_PAIN_GATE_SHUNT_NAME",
+        "desc_key": "CQB_IMPLANT_PAIN_GATE_SHUNT_DESC",
+        "slot": "head",
+        "strain": 2,
+        "effects": {
+          "downed_turns": 1,
+          "after_battle_max_ap": -1
+        },
+        "candidate": true
+      }
+    ]
   }
 }

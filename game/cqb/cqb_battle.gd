@@ -26,6 +26,8 @@ var contract: String = "dead_or_alive"   # contracts.json id; capture_only turns
 var flags: Dictionary = {"direct_arrest": false}
 var first_aid_kits: int = 0          # shared by the player's squad (data downed.first_aid_kits_per_squad)
 var blackout: bool = false          # power out: vision drops to vision.blackout_range_cells (M3 links it to the ship)
+## R1: per-part HP and implant effects (cqb_rules.part_hp.enabled, setup "part_hp" overrides). Off = M1 rules.
+var part_hp_on: bool = false
 
 const OUTCOMES: Array[String] = ["captured", "killed", "escaped", "wiped", "extracted", "captain_dead"]
 const CONTRACTS: Array[String] = ["capture_only", "dead_or_alive", "kill_only"]
@@ -85,6 +87,7 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 	if grid == null:
 		return "map '%s' did not load" % setup["map"]
 	rng = SeededRng.new(int(setup["seed"]))
+	part_hp_on = CqbPartHp.enabled(rules, setup)
 	contract = str(setup.get("contract", "dead_or_alive"))
 	if not CONTRACTS.has(contract):
 		return "unknown contract '%s'" % contract
@@ -121,6 +124,9 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 		var mods: Dictionary = reg.species(u.species).get("modifiers", {})
 		u.max_hp = int(rules["unit"]["base_hp"]) + int(mods.get("max_hp", 0))
 		u.cell = player_spawns[i]
+		var err_i: String = _setup_implants(u, m.get("implants", {}), m.get("implants_off", []))
+		if err_i != "":
+			return "squad[%d]: %s" % [i, err_i]
 		var err: String = _add_unit(u, mods)
 		if err != "":
 			return "squad[%d]: %s" % [i, err]
@@ -149,6 +155,12 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 		u.cell = e["cell"]
 		u.ai_profile = str(def["ai_profile"])
 		u.patrol = (e["patrol"] as Array[Vector2i]).duplicate()
+		var eload: Dictionary = {}
+		for iid: Variant in def.get("implants", []):   # R20: optional, empty in phase 1 data
+			eload[str(CqbImplants.implant_def(rules, str(iid)).get("slot", ""))] = str(iid)
+		var err_ei: String = _setup_implants(u, eload, [])
+		if err_ei != "":
+			return "enemy '%s': %s" % [etype, err_ei]
 		var err: String = _add_unit(u, reg.species(u.species).get("modifiers", {}))
 		if err != "":
 			return err
@@ -200,8 +212,37 @@ func _add_unit(u: CqbUnit, mods: Dictionary) -> String:
 	u.stance = str(rules["stances"]["default"])
 	u.move_cells_per_ap_delta = int(mods.get("move_cells_per_ap_delta", 0))
 	u.injury_ignores_left = int(mods.get("first_part_injury_ignored_per_battle", 0))
+	if part_hp_on:
+		var ph: Dictionary = rules["part_hp"]
+		u.implant_fx = CqbImplants.effects(rules, u.implants, u.species)
+		var bonus: Dictionary = u.implant_fx["part_hp_bonus"]
+		for p: String in CqbPartHp.PARTS:
+			u.part_max[p] = CqbPartHp.part_max(ph, u.max_hp, p, int(bonus.get(p, 0)))
+		u.part_hp = u.part_max.duplicate()
 	units.append(u)
 	_by_id[u.id] = u
+	return ""
+
+
+## R15/R16: checks and stores a unit's implant loadout (slot -> id). Slots in `off` were rejected (R19 upkeep)
+## and stay empty this battle. Without implant data (frozen fixtures) an empty loadout is fine.
+func _setup_implants(u: CqbUnit, loadout: Variant, off: Variant) -> String:
+	if not loadout is Dictionary:
+		return "implants must be a dictionary"
+	if (loadout as Dictionary).is_empty():
+		return ""
+	if not rules.has("implants"):
+		return "no implant data"
+	var lo: Dictionary = CqbImplants.empty_loadout(rules)
+	for s: Variant in loadout:
+		lo[str(s)] = str(loadout[s])
+	var why: String = CqbImplants.check_loadout(rules, u.species, lo)
+	if why != "":
+		return "implants: " + why
+	for s2: Variant in (off as Array if off is Array else []):
+		if lo.has(str(s2)):
+			lo[str(s2)] = ""
+	u.implants = lo
 	return ""
 
 
@@ -245,6 +286,8 @@ func turn_ap(u: CqbUnit) -> int:
 
 ## Cells one AP buys: stance cells_per_ap + species delta (Turgan -1) + leg fractures (-1 each), never below 1.
 func cells_per_ap(u: CqbUnit) -> int:
+	if part_hp_on and bool(injury_effects(u).get("crawl", false)):
+		return int(rules["part_hp"]["crawl_cells_per_ap"])   # R10: both legs disabled
 	return maxi(1, int(stance_def(u.stance)["cells_per_ap"]) + u.move_cells_per_ap_delta
 			+ int(injury_effects(u)["cells_per_ap"]))
 
@@ -505,6 +548,8 @@ func preview_shot(shooter_id: String, target_id: String) -> Dictionary:
 	var w: Dictionary = weapon_def(u)
 	var d: int = CqbVision.distance(u.cell, t.cell)
 	var cover: bool = CqbCombat.in_low_cover(grid, u.cell, t.cell)
+	if cover and part_hp_on and bool(injury_effects(t).get("crawl", false)):
+		cover = false   # R10: a crawling target gets no cover
 	var hc: Dictionary = CqbCombat.hit_chance(w, d, cover, int(stance_def(u.stance)["accuracy_pct"]),
 			u.accuracy_trait_pct, injury_accuracy_pct(u), rules["accuracy"])
 	res.merge(hc, true)
@@ -520,6 +565,8 @@ func preview_shot(shooter_id: String, target_id: String) -> Dictionary:
 
 ## First reason a shot cannot be taken, or "".
 func _shot_blocker(u: CqbUnit, t: CqbUnit, w: Dictionary, d: int) -> String:
+	if part_hp_on and bool(injury_effects(u).get("no_shoot", false)):
+		return CqbAction.R_ARM_INJURED   # R9: both arms disabled, no one-hand exception (Q4)
 	if bool(w["two_handed"]) and bool(injury_effects(u)["no_two_handed"]):
 		return CqbAction.R_ARM_INJURED
 	if u.ammo <= 0:
@@ -575,6 +622,9 @@ func _apply_hit(t: CqbUnit, res: Dictionary) -> void:
 	if t.downed:
 		_kill(t, res)
 		return
+	if part_hp_on:
+		_apply_part_hit(t, res)
+		return
 	t.hp = maxi(0, t.hp - dmg)
 	if t.hp == 0:
 		_on_zero_hp(t, res)
@@ -587,6 +637,43 @@ func _apply_hit(t: CqbUnit, res: Dictionary) -> void:
 		res["injury_ignored"] = true
 		return
 	var inj: Dictionary = {"part": str(res["part"]), "type": kind, "stabilized": false}
+	t.injuries.append(inj)
+	res["injury"] = inj.duplicate()
+
+
+## R3, R7, R8, R11: part HP and pool damage, a disabled limb fractures, otherwise one bleed roll
+## (chance x wounded_bleed_chance_mult when the part is wounded or worse). Fractures only come from part HP.
+func _apply_part_hit(t: CqbUnit, res: Dictionary) -> void:
+	var ph: Dictionary = rules["part_hp"]
+	var dmg: int = int(res["damage"])
+	var part: String = str(res["part"])
+	var before: int = int(t.part_hp.get(part, 0))
+	var left: int = maxi(0, before - dmg)
+	t.part_hp[part] = left
+	res["part_hp"] = left
+	res["part_max"] = int(t.part_max.get(part, 0))
+	t.hp = maxi(0, t.hp - CqbPartHp.pool_loss(ph, part, dmg))
+	if left == 0 and CqbPartHp.VITAL.has(part):
+		t.hp = 0
+	if t.hp == 0:
+		_on_zero_hp(t, res)
+		return
+	if left == 0 and before > 0:
+		var frac: Dictionary = {"part": part, "type": "fracture", "stabilized": false}
+		t.injuries.append(frac)
+		res["injury"] = frac.duplicate()
+		res["disabled"] = true
+		return
+	var chance: int = CqbInjuries.chance_pct(rules["injuries"], dmg)
+	if CqbPartHp.state(ph, left, int(t.part_max.get(part, 1))) != "ok":
+		chance = mini(100, chance * int(ph["wounded_bleed_chance_mult"]))
+	if rng.int_range(CqbInjuries.STREAM, 1, 100) > chance:
+		return
+	if t.injury_ignores_left > 0:
+		t.injury_ignores_left -= 1
+		res["injury_ignored"] = true
+		return
+	var inj: Dictionary = {"part": part, "type": "bleed", "stabilized": false}
 	t.injuries.append(inj)
 	res["injury"] = inj.duplicate()
 
@@ -803,7 +890,40 @@ func result_dict() -> Dictionary:
 ## --- Injuries, downed state, first aid (M1-06) ---
 
 func injury_effects(u: CqbUnit) -> Dictionary:
-	return CqbInjuries.effects(u.injuries, rules["body_parts"], rules["injuries"])
+	if not part_hp_on:
+		return CqbInjuries.effects(u.injuries, rules["body_parts"], rules["injuries"])
+	return _part_effects(u)
+
+
+## R9, R10, R17, R18: injury effects with part HP on. Adds no_shoot (both arms disabled) and crawl (both legs),
+## then the implant effects (vision, accuracy incl. glare and sprint drawbacks, bleed reduction).
+func _part_effects(u: CqbUnit) -> Dictionary:
+	var fx: Dictionary = u.implant_fx
+	var injs: Array = u.injuries
+	var legs: int = CqbPartHp.disabled_count(u.part_hp, CqbPartHp.LEGS)
+	var arms: int = CqbPartHp.disabled_count(u.part_hp, CqbPartHp.ARMS)
+	if bool(fx.get("ignore_one_leg", false)) and legs == 1:
+		var bad: String = CqbPartHp.LEGS[0] if int(u.part_hp.get(CqbPartHp.LEGS[0], 1)) <= 0 else CqbPartHp.LEGS[1]
+		injs = injs.filter(func(i: Dictionary) -> bool: return not (str(i["part"]) == bad and str(i["type"]) == "fracture"))
+	var out: Dictionary = CqbInjuries.effects(injs, rules["body_parts"], rules["injuries"])
+	out["no_shoot"] = arms >= 2
+	out["crawl"] = legs >= 2
+	if out["crawl"]:
+		out["no_sprint"] = true
+	if bool(fx.get("two_handed_one_arm", false)) and arms == 1:
+		out["no_two_handed"] = false
+	if fx.is_empty():
+		return out
+	out["vision_cells"] = int(out["vision_cells"]) + int(fx["vision_cells"])
+	var acc: int = int(fx["accuracy_pct"])
+	if not blackout:
+		acc += int(fx["glare_accuracy_pct"])
+	if u.stance == "sprint":
+		acc += int(fx["sprint_accuracy_pct"])
+	out["accuracy_pct"] = int(out["accuracy_pct"]) + acc
+	if int(out["bleed_per_turn"]) > 0:
+		out["bleed_per_turn"] = maxi(0, int(out["bleed_per_turn"]) + int(fx["bleed_per_turn"]))
+	return out
 
 
 ## Sprint needs both legs whole.
@@ -824,6 +944,8 @@ func _on_zero_hp(u: CqbUnit, res: Dictionary) -> void:
 		u.downed = true
 		u.downed_turn = turn
 		u.downed_turns_left = int(rules["downed"]["turns_before_death"])
+		if part_hp_on and not u.implant_fx.is_empty():
+			u.downed_turns_left += int(u.implant_fx["downed_turns"])   # R18 pain_gate_shunt
 		u.ap = 0
 		_drop_escort(u)
 		if res.has("downed_units"):
@@ -856,7 +978,8 @@ func _do_first_aid(u: CqbUnit, target_id: String) -> Dictionary:
 		return _refuse(CqbAction.R_NOT_ADJACENT)
 	if not bool(stance_def(u.stance)["allows_interact"]):
 		return _refuse(CqbAction.R_STANCE_FORBIDS)
-	if not t.downed and not CqbInjuries.has_untreated(t.injuries):
+	var heal_part: String = CqbPartHp.heal_target(t.part_hp, t.part_max) if part_hp_on else ""
+	if not t.downed and not CqbInjuries.has_untreated(t.injuries) and heal_part == "":
 		return _refuse(CqbAction.R_NOTHING_TO_TREAT)
 	if u.side != CqbUnit.Side.PLAYER or first_aid_kits <= 0:
 		return _refuse(CqbAction.R_NO_KITS)
@@ -874,7 +997,20 @@ func _do_first_aid(u: CqbUnit, target_id: String) -> Dictionary:
 		t.downed_turn = -1
 		t.downed_turns_left = 0
 		t.hp = int(rules["downed"]["revive_hp"])
-	return {"ok": true, "reason": "", "ap_spent": cost, "revived": revived}
+		if part_hp_on:
+			for vp: String in CqbPartHp.VITAL:
+				t.part_hp[vp] = maxi(1, int(t.part_hp.get(vp, 0)))
+	var res: Dictionary = {"ok": true, "reason": "", "ap_spent": cost, "revived": revived}
+	if part_hp_on and not revived and heal_part != "":
+		# R12: heal the worst hurt (not disabled) part; unit HP follows by the part's pool_pct.
+		var ph: Dictionary = rules["part_hp"]
+		var before: int = int(t.part_hp[heal_part])
+		t.part_hp[heal_part] = mini(int(t.part_max[heal_part]), before + int(ph["first_aid_heal"]))
+		var healed: int = int(t.part_hp[heal_part]) - before
+		t.hp = mini(t.max_hp, t.hp + CqbPartHp.pool_loss(ph, heal_part, healed))
+		res["healed_part"] = heal_part
+		res["healed"] = healed
+	return res
 
 
 func _do_reload(u: CqbUnit) -> Dictionary:
@@ -925,7 +1061,10 @@ func can_detect(watcher_id: String, target_id: String) -> bool:
 	var t: CqbUnit = unit(target_id)
 	if w == null or t == null or w.dead or t.dead:
 		return false
-	var r: int = CqbVision.detect_range(vision_range(w), int(stance_def(t.stance)["detect_mult_pct"]))
+	var mult: int = int(stance_def(t.stance)["detect_mult_pct"])
+	if part_hp_on and not t.implant_fx.is_empty():
+		mult += int(t.implant_fx["detect_pct"])   # R18 servo_tendon_sleeve: servo whine
+	var r: int = CqbVision.detect_range(vision_range(w), mult)
 	return CqbVision.can_see(grid, w.cell, t.cell, r)
 
 
