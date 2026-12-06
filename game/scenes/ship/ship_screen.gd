@@ -3,6 +3,7 @@ extends Control
 ##   --seed=N  --locale=ko  --screenshot=/abs/path.png  --screenshot-scale=N --screenshot-window
 ##   --cursor=room --aim=room   view-only room cursors for shots
 ##   --demo-battle  --screenshot-ticks=N   mid-battle snapshot (visual only; sim numbers unchanged for play)
+##   --tip-at=x,y   force a HUD tooltip at a screen point (screenshots)
 ##   --radiators=on|off   view-only shots (fins out/in)
 ##   --crew=ID   ISO-4b: crew member picked in the roster (view only)
 
@@ -23,6 +24,8 @@ var live: bool = true
 var auto_transition: bool = true
 var last_apply: Dictionary = {}
 var log_lines: Array[String] = []
+## SH-UI3: visual playback rate (1, 2 or 3). Sim ticks are the same; only wall-clock speed changes.
+var playback_speed: int = 1
 
 var _accum: float = 0.0
 var _stick_cool: float = 0.0
@@ -94,6 +97,11 @@ func _ready() -> void:
 	if combat != null and _arg("--crew=") != "":
 		select_crew(_arg("--crew="))
 	var shot: String = _arg("--screenshot=")
+	if _ship_hud != null and _arg("--tip-at=") != "":
+		var parts: PackedStringArray = _arg("--tip-at=").split(",")
+		if parts.size() == 2:
+			_ship_hud.debug_hover = Vector2(parts[0].to_float(), parts[1].to_float())
+			_ship_hud.queue_redraw()
 	if DevScript.attach(self):  # SR-10 dev tools: --dump-state / --script=; paused, no auto-transition
 		live = false
 		auto_transition = false
@@ -176,7 +184,7 @@ func _process(delta: float) -> void:
 	if not live or combat == null or combat.paused or combat.is_resolved():
 		return
 	_accum += delta
-	var step_s: float = 1.0 / float(maxi(1, combat.tick_hz))
+	var step_s: float = 1.0 / float(maxi(1, combat.tick_hz) * clampi(playback_speed, 1, 3))
 	var stepped: bool = false
 	while _accum >= step_s and not combat.paused and not combat.is_resolved():
 		_accum -= step_s
@@ -414,7 +422,25 @@ func _neighbor(ship: ShipState, room_id: String, dir: Vector2i) -> String:
 	return ""
 
 
+func set_playback_speed(mult: int) -> bool:
+	playback_speed = clampi(mult, 1, 3)
+	refresh()
+	return true
+
+
 func _click(pos: Vector2) -> bool:
+	if _ship_hud != null:
+		var sp: String = _ship_hud.speed_at(pos)
+		if sp == "pause":
+			return _toggle_pause()
+		if sp == "1" or sp == "2" or sp == "3":
+			return set_playback_speed(sp.to_int())
+		var room: String = _ship_hud.alert_at(pos)
+		if room != "":
+			player_cursor = room
+			focus_enemy = false
+			refresh()
+			return true
 	if _ship_hud != null:
 		var cid: String = _ship_hud.crew_at(pos)
 		if cid != "":
@@ -502,6 +528,7 @@ func refresh() -> void:
 		_ship_hud.focus_enemy = focus_enemy
 		_ship_hud.selected_crew = selected_crew
 		_ship_hud.log_lines = PackedStringArray(log_lines)
+		_ship_hud.playback_speed = clampi(playback_speed, 1, 3)
 		_ship_hud.queue_redraw()
 
 
@@ -653,7 +680,8 @@ func dev_state() -> Dictionary:
 			"enemy" if focus_enemy else "player", selected_crew],
 		"tick": combat.ticks, "seed": combat.seed, "paused": combat.paused, "outcome": combat.outcome,
 		"selected_room": player_cursor, "aim_room": aim_cursor, "focus_enemy": focus_enemy,
-		"selected_crew": selected_crew, "hud": hud, "log": log_lines.duplicate(),
+		"selected_crew": selected_crew, "playback_speed": playback_speed,
+		"hud": hud, "log": log_lines.duplicate(),
 		"last_apply": last_apply.duplicate(true), "state": combat.state_dict(),
 	}
 
@@ -663,6 +691,10 @@ func dev_command(cmd: String, args: PackedStringArray) -> String:
 	if combat == null:
 		return "no combat running"
 	match cmd:
+		"speed":
+			if args.size() < 1:
+				return "usage: speed 1|2|3"
+			return "" if set_playback_speed(args[0].to_int()) else "bad speed"
 		"select_room":
 			if args.size() < 1:
 				return "usage: select_room <id> [enemy]"

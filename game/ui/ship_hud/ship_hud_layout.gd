@@ -17,17 +17,23 @@ const HINT := Rect2(4, 336, 632, 20)
 ## column holds the enemy inset, the target read-out and a short log, and one bottom strip holds
 ## the compact crew cards and the power/weapon strip.
 const ISO_TOP := Rect2(0, 0, 640, 16)
-const ISO_PLAYER := Rect2(0, 16, 474, 284)
+const ISO_PLAYER := Rect2(0, 16, 474, 276)
 const ISO_ENEMY := Rect2(476, 16, 164, 116)
 const ISO_TARGET := Rect2(476, 134, 164, 88)
 const ISO_TAG := Vector2(64, 14)
-const ISO_LOG := Rect2(476, 224, 164, 76)
-## SH-UI2: bottom strip, left to right: crew cards, weapon cards, compact system chips.
-const ISO_ROSTER := Rect2(0, 302, 268, 58)
-const ISO_WEAPONS := Rect2(270, 302, 226, 58)
-const ISO_SYS := Rect2(498, 302, 142, 58)
-const CHIP_ROWS := 4
+const ISO_LOG := Rect2(476, 224, 164, 68)
+## SH-UI3: slightly taller bottom strip so weapon cards can take a 2x icon + 8px charge bar.
+## Left to right: crew cards, weapon cards, compact system chips (two rows).
+const ISO_ROSTER := Rect2(0, 294, 268, 66)
+const ISO_WEAPONS := Rect2(270, 294, 226, 66)
+const ISO_SYS := Rect2(498, 294, 142, 66)
+const CHIP_ROWS := 2
 const ROSTER_CARDS := 3
+## Clickable pause + 1x/2x/3x cluster on the right of the 16px top bar (visual playback only).
+const SPEED_PAUSE_W := 16.0
+const SPEED_BTN_W := 20.0
+const SPEED_GAP := 2.0
+const SPEED_CLUSTER_W := 82.0
 
 
 static func sys_rect(iso: bool = false) -> Rect2:
@@ -58,6 +64,31 @@ static func roster_card(i: int) -> Rect2:
 static func weapon_card(i: int, n: int) -> Rect2:
 	var cw: float = minf(74.0, floorf((ISO_WEAPONS.size.x - 2.0) / float(maxi(1, n))))
 	return Rect2(ISO_WEAPONS.position.x + 2.0 + cw * float(i), ISO_WEAPONS.position.y + 2.0, cw - 2.0, ISO_WEAPONS.size.y - 4.0)
+
+
+
+## Pause + 1x/2x/3x buttons, right-aligned in the iso top bar.
+static func speed_cluster() -> Rect2:
+	return Rect2(float(VIEW.x) - 3.0 - SPEED_CLUSTER_W, ISO_TOP.position.y + 2.0, SPEED_CLUSTER_W, ISO_TOP.size.y - 4.0)
+
+
+## `which` is "pause", "1", "2" or "3".
+static func speed_button(which: String) -> Rect2:
+	var r: Rect2 = speed_cluster()
+	if which == "pause":
+		return Rect2(r.position.x, r.position.y, SPEED_PAUSE_W, r.size.y)
+	var n: int = which.to_int()
+	if n < 1 or n > 3:
+		return Rect2()
+	var x: float = r.position.x + SPEED_PAUSE_W + SPEED_GAP + (SPEED_BTN_W + SPEED_GAP) * float(n - 1)
+	return Rect2(x, r.position.y, SPEED_BTN_W, r.size.y)
+
+
+static func speed_at(pos: Vector2) -> String:
+	for id: String in ["pause", "1", "2", "3"]:
+		if speed_button(id).has_point(pos):
+			return id
+	return ""
 
 
 ## System chip `i` of `n`: CHIP_ROWS rows, columns fill left to right as needed.

@@ -12,6 +12,11 @@ var font: Font
 var iso_layout: bool = false
 ## ISO-4b: the crew member picked in the roster (empty = none).
 var selected_crew: String = ""
+## SH-UI3: visual playback multiplier (1, 2 or 3). Does not change sim rules.
+var playback_speed: int = 1
+## SH-UI3 screenshot hook: if set, tooltips use this instead of the mouse.
+var debug_hover: Vector2 = Vector2(-1, -1)
+var _hover_pos: Vector2 = Vector2(-1, -1)
 
 var _tex: Dictionary = {}
 ## SH-UI2: text that had to be cut during the last draw (elided or clipped). Tests keep it at 0
@@ -32,6 +37,17 @@ const CARD_SEL: Color = Color(0.08, 0.2, 0.24, 0.8)
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	texture_filter = TEXTURE_FILTER_NEAREST
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	if not iso_layout:
+		return
+	var pos: Vector2 = debug_hover if debug_hover.x >= 0.0 else get_local_mouse_position()
+	if pos != _hover_pos:
+		_hover_pos = pos
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -56,14 +72,12 @@ func _draw() -> void:
 func _draw_top_iso() -> void:
 	var r: Rect2 = ShipHudLayout.ISO_TOP
 	_plate(r, IsoHudStyle.NEUTRAL, false)
+	_draw_speed_cluster()
 	if combat == null:
 		return
 	var y: float = r.position.y + 1.0
-	var pause_w: float = _width(tr("UI_PAUSE")) + 8.0
-	if combat.paused:
-		draw_rect(Rect2(3.0, r.position.y + 2.0, pause_w, r.size.y - 4.0), Color(CqbHudStyle.AMBER, 0.22))
-		_text(Vector2(7.0, y), tr("UI_PAUSE"), CqbHudStyle.AMBER, pause_w - 2.0)
-	var x: float = 3.0 + pause_w + 8.0
+	var x: float = 3.0
+	var limit: float = ShipHudLayout.speed_cluster().position.x - 6.0
 	var ph: int = combat.player.hull if combat.player != null else 0
 	var pmax: int = combat.player.hull_max if combat.player != null else 0
 	var eh: int = combat.enemy.hull if combat.enemy != null else 0
@@ -94,10 +108,47 @@ func _draw_top_iso() -> void:
 	]
 	for f: Dictionary in fields:
 		var w: float = _width("%s %s" % [str(f["l"]), str(f["worst"])])
+		if x + w > limit:
+			# Should not happen (tests keep the cluster and worst-case fields in 640). Skip
+			# rather than cut a number.
+			break
 		_label_value(Vector2(x, y), str(f["l"]), str(f["v"]), f["col"] as Color, w)
 		x += w + 6.0
-		draw_rect(Rect2(x - 3.0, r.position.y + 4.0, 1.0, r.size.y - 8.0), Color(IsoHudStyle.NEUTRAL, 0.45))
-		x += 4.0
+		if x + 1.0 < limit:
+			draw_rect(Rect2(x - 3.0, r.position.y + 4.0, 1.0, r.size.y - 8.0), Color(IsoHudStyle.NEUTRAL, 0.45))
+			x += 4.0
+
+
+func _draw_speed_cluster() -> void:
+	var paused: bool = combat != null and combat.paused
+	for id: String in ["pause", "1", "2", "3"]:
+		var br: Rect2 = ShipHudLayout.speed_button(id)
+		var on: bool = (id == "pause" and paused) or (id != "pause" and playback_speed == id.to_int())
+		var col: Color = CqbHudStyle.AMBER if (id == "pause" and paused) else (CqbHudStyle.CYAN if on else CqbHudStyle.TEXT)
+		draw_rect(br, Color(col, 0.22) if on else Color(CARD.r, CARD.g, CARD.b, 0.55))
+		if on:
+			draw_rect(br, Color(col, 0.85), false)
+		if id == "pause":
+			var c: Vector2 = br.get_center()
+			if paused:
+				_icon_pause(c - Vector2(4.0, 4.0), col)
+			else:
+				_icon_play(c - Vector2(3.0, 4.0), col)
+		else:
+			var lab: String = "%s×" % id
+			var tw: float = _width(lab)
+			_text(Vector2(br.position.x + floorf((br.size.x - tw) * 0.5), br.position.y - 1.0), lab, col, br.size.x)
+
+
+func _icon_pause(at: Vector2, col: Color) -> void:
+	draw_rect(Rect2(at.x, at.y, 2.0, 8.0), col)
+	draw_rect(Rect2(at.x + 4.0, at.y, 2.0, 8.0), col)
+
+
+func _icon_play(at: Vector2, col: Color) -> void:
+	for i: int in 7:
+		var inset: int = i if i < 4 else 6 - i
+		draw_rect(Rect2(at.x, at.y + float(i), 2.0 + float(inset), 1.0), col)
 
 
 func _draw_top(framed: bool = false) -> void:
@@ -221,8 +272,11 @@ func _slot_rects(slots: Array[Dictionary]) -> Array[Rect2]:
 	return out
 
 
-## Room for a slot's short name (the pips sit at the right edge of the card / chip).
+## Room for a slot's short name. Weapon cards keep name + pips on the top row; chips put
+## pips/power on the second row so the name can use the full chip width.
 static func slot_name_room(sr: Rect2, slot: Dictionary) -> float:
+	if not bool(slot.get("card", false)):
+		return sr.size.x - 8.0
 	var pips: float = float(int(slot.get("power_cap", 0))) * 8.0
 	var marker: float = 8.0 if (bool(slot.get("repairing", false)) or bool(slot.get("open", false))) else 0.0
 	return sr.size.x - 6.0 - pips - marker
@@ -529,11 +583,14 @@ func _draw_weapon_card(cr: Rect2, slot: Dictionary) -> void:
 	_text(Vector2(cr.position.x + 3.0, cr.position.y), str(slot.get("short", "")), _slot_name_color(slot), cr.size.x - 6.0 - pip_w)
 	if cap > 0:
 		CqbHudStyle.draw_pips(self, Vector2(cr.end.x - 3.0 - pip_w + 2.0, cr.position.y + 4.0), cap, pwr, 0, CqbHudStyle.CRT if not offline else CqbHudStyle.RED)
-	# Icon + state.
+	# SH-UI3: 2x nearest icon on a dark well, state beside it when it fits (else the bar colour + tooltip).
 	var icon: Image = ShipWeaponIcons.image(str(slot.get("kind", "generic")))
+	var iw: float = float(ShipWeaponIcons.W * 2)
+	var ih: float = float(ShipWeaponIcons.H * 2)
 	var ix: float = cr.position.x + 3.0
-	var iy: float = cr.position.y + 14.0
-	draw_texture(_texture(icon), Vector2(ix, iy))
+	var iy: float = cr.position.y + 13.0
+	draw_rect(Rect2(ix - 1.0, iy - 1.0, iw + 2.0, ih + 2.0), Color(0.0, 0.0, 0.0, 0.45))
+	draw_texture_rect(_texture(icon), Rect2(ix, iy, iw, ih), false)
 	var charge: float = float(slot.get("charge", 0.0))
 	var state: String
 	var scol: Color
@@ -549,17 +606,22 @@ func _draw_weapon_card(cr: Rect2, slot: Dictionary) -> void:
 	else:
 		state = tr("UI_SHIP_WPN_READY")
 		scol = CqbHudStyle.CRT
-	_text(Vector2(cr.position.x + 22.0, cr.position.y + 13.0), state, scol, cr.size.x - 22.0)
-	# Charge bar (weapons) or power level (PDC).
-	var bar: Rect2 = Rect2(cr.position.x + 3.0, cr.position.y + 29.0, cr.size.x - 6.0, 6.0)
+	var sx: float = ix + iw + 3.0
+	var sw: float = cr.end.x - 3.0 - sx
+	if sw >= 8.0 and _width(state) <= sw:
+		_text(Vector2(sx, iy + 5.0), state, scol, sw)
+	# Taller charge / power bar with quarter ticks (weapons) or power segments (PDC).
+	var bar: Rect2 = Rect2(cr.position.x + 3.0, cr.position.y + 39.0, cr.size.x - 6.0, 8.0)
 	if weapon:
 		var ccol: Color = CHARGE if charge < 1.0 else CqbHudStyle.CRT
-		IsoHudStyle.draw_bar(self, bar, charge, ccol, 4)
+		if offline or (cap > 0 and pwr <= 0):
+			ccol = scol
+		IsoHudStyle.draw_bar(self, bar, charge if not offline and pwr > 0 else 0.0, ccol, 4)
 	elif cap > 0:
 		IsoHudStyle.draw_bar(self, bar, float(pwr) / float(cap), CqbHudStyle.CRT if not offline else CqbHudStyle.RED, cap)
-	# Target row.
+	# Target row, full width so "No lock" / CJK fits.
 	if weapon:
-		var ty: float = cr.position.y + 38.0
+		var ty: float = cr.position.y + 49.0
 		if armed:
 			var tsys: String = str(combat.enemy.rooms[tgt].get("system", ""))
 			var acol: Color = Color(1.0, 0.5, 0.12)
@@ -576,26 +638,39 @@ func _draw_weapon_card(cr: Rect2, slot: Dictionary) -> void:
 
 func _draw_chip(cr: Rect2, slot: Dictionary) -> void:
 	var selected: bool = str(slot.get("id", "")) == player_cursor
-	if selected:
-		draw_rect(cr, Color(CqbHudStyle.CYAN, 0.18))
-		draw_rect(cr, CqbHudStyle.CYAN, false)
 	var cap: int = int(slot.get("power_cap", 0))
 	var pwr: int = int(slot.get("power", 0))
 	var offline: bool = bool(slot.get("offline", false))
 	var open: bool = bool(slot.get("open", false))
+	var damaged: bool = int(slot.get("damaged", 0)) > 0
+	var fill: Color = Color(0, 0, 0, 0)
+	if selected:
+		fill = Color(CqbHudStyle.CYAN, 0.18)
+	elif offline:
+		fill = Color(CqbHudStyle.RED, 0.16)
+	elif damaged:
+		fill = Color(CqbHudStyle.AMBER, 0.14)
+	elif cap > 0 and pwr <= 0:
+		fill = Color(CqbHudStyle.TEXT_DIM, 0.12)
+	if fill.a > 0.0:
+		draw_rect(cr, fill)
+	var accent: Color = CqbHudStyle.CYAN if selected else (CqbHudStyle.RED if offline else (CqbHudStyle.AMBER if damaged or (cap > 0 and pwr <= 0) else CqbHudStyle.CRT))
+	draw_rect(Rect2(cr.position.x, cr.position.y, 2.0, cr.size.y), accent)
+	if selected:
+		draw_rect(cr, CqbHudStyle.CYAN, false)
 	var ncol: Color = CqbHudStyle.AMBER if open and not offline else _slot_name_color(slot)
-	_text(Vector2(cr.position.x + 3.0, cr.position.y - 1.0), str(slot.get("short", "")), ncol, slot_name_room(cr, slot))
-	var pip_w: float = float(cap) * 8.0
+	_text(Vector2(cr.position.x + 4.0, cr.position.y - 1.0), str(slot.get("short", "")), ncol, slot_name_room(cr, slot))
+	# Second row: readable "used/cap" and a short bar (replaces a crowded pip row on a narrow chip).
 	if cap > 0:
-		CqbHudStyle.draw_pips(self, Vector2(cr.end.x - 2.0 - pip_w + 2.0, cr.position.y + 3.0), cap, pwr, 0, CqbHudStyle.CRT if not offline else CqbHudStyle.RED)
-	var mx: float = cr.end.x - 4.0 - pip_w - 6.0
+		var pcol: Color = CqbHudStyle.RED if offline else (CqbHudStyle.CRT if pwr > 0 else CqbHudStyle.AMBER)
+		_text(Vector2(cr.position.x + 4.0, cr.position.y + 12.0), "%d/%d" % [pwr, cap], pcol, cr.size.x - 14.0)
+		IsoHudStyle.draw_bar(self, Rect2(cr.position.x + 4.0, cr.end.y - 5.0, cr.size.x - 8.0, 3.0), float(pwr) / float(cap), pcol, 0)
 	if open:
-		# Deployed radiators: a small amber up-arrow.
-		draw_rect(Rect2(mx + 2.0, cr.position.y + 3.0, 1.0, 1.0), CqbHudStyle.AMBER)
-		draw_rect(Rect2(mx + 1.0, cr.position.y + 4.0, 3.0, 1.0), CqbHudStyle.AMBER)
-		draw_rect(Rect2(mx, cr.position.y + 5.0, 5.0, 1.0), CqbHudStyle.AMBER)
+		draw_rect(Rect2(cr.end.x - 8.0, cr.position.y + 15.0, 1.0, 1.0), CqbHudStyle.AMBER)
+		draw_rect(Rect2(cr.end.x - 9.0, cr.position.y + 16.0, 3.0, 1.0), CqbHudStyle.AMBER)
+		draw_rect(Rect2(cr.end.x - 10.0, cr.position.y + 17.0, 5.0, 1.0), CqbHudStyle.AMBER)
 	if bool(slot.get("repairing", false)):
-		_wrench(Vector2(mx, cr.position.y + 2.0))
+		_wrench(Vector2(cr.end.x - 10.0, cr.position.y + 14.0))
 
 
 ## 7x5 right arrow (a font glyph would cost 12px).
@@ -620,6 +695,8 @@ func _draw_iso() -> void:
 	_draw_roster()
 	_draw_weapons_and_chips()
 	_draw_log_iso()
+	_draw_alerts()
+	_draw_tooltip()
 
 
 func _texture(img: Image) -> Texture2D:
@@ -921,3 +998,239 @@ func wrap_text(s: String, width: float) -> PackedStringArray:
 	if not cur.is_empty():
 		out.append(cur.strip_edges(false, true))
 	return out
+
+# ------------------------------------------------------------------ SH-UI3 ----
+
+func speed_at(pos: Vector2) -> String:
+	if not iso_layout:
+		return ""
+	return ShipHudLayout.speed_at(pos)
+
+
+## Active fire / breach alerts on the player ship, in room-id order (fire first).
+func alert_items() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if combat == null or combat.player == null or combat.player_hazards == null:
+		return out
+	var hz: ShipHazards = combat.player_hazards
+	var ids: Array[String] = []
+	for rid: String in combat.player.rooms.keys():
+		ids.append(rid)
+	ids.sort()
+	for rid: String in ids:
+		if hz.is_on_fire(rid):
+			var sys: String = str(combat.player.rooms[rid].get("system", ""))
+			out.append({
+				"kind": "fire", "room": rid,
+				"label": tr("UI_SHIP_ALERT_FIRE").format({"room": _short_system(sys, rid)}),
+			})
+	for rid: String in ids:
+		if hz.is_breached(rid):
+			var sys2: String = str(combat.player.rooms[rid].get("system", ""))
+			out.append({
+				"kind": "breach", "room": rid,
+				"label": tr("UI_SHIP_ALERT_BREACH").format({"room": _short_system(sys2, rid)}),
+			})
+	if out.size() > 4:
+		out = out.slice(0, 4)
+	return out
+
+
+func alert_rect() -> Rect2:
+	var items: Array[Dictionary] = alert_items()
+	if items.is_empty() or not iso_layout:
+		return Rect2()
+	var h: float = 16.0 + 13.0 * float(items.size()) + 3.0
+	var y: float = ShipHudLayout.ISO_ROSTER.position.y - 2.0 - h
+	return Rect2(4.0, maxf(ShipHudLayout.ISO_TOP.end.y + 2.0, y), 168.0, h)
+
+
+func alert_at(pos: Vector2) -> String:
+	var r: Rect2 = alert_rect()
+	if r == Rect2() or not r.has_point(pos):
+		return ""
+	var items: Array[Dictionary] = alert_items()
+	var y: float = r.position.y + 16.0
+	for it: Dictionary in items:
+		if Rect2(r.position.x, y, r.size.x, 13.0).has_point(pos):
+			return str(it.get("room", ""))
+		y += 13.0
+	return ""
+
+
+func _draw_alerts() -> void:
+	var items: Array[Dictionary] = alert_items()
+	if items.is_empty():
+		return
+	var r: Rect2 = alert_rect()
+	_plate(r, CqbHudStyle.AMBER, true, Color(0.08, 0.03, 0.03, 0.78))
+	_text(Vector2(r.position.x + 5.0, r.position.y + 1.0), tr("UI_SHIP_ALERTS").format({"count": items.size()}), CqbHudStyle.AMBER, r.size.x - 10.0)
+	var y: float = r.position.y + 16.0
+	for it: Dictionary in items:
+		var kind: String = str(it.get("kind", ""))
+		if kind == "fire":
+			_glyph_fire(Vector2(r.position.x + 5.0, y + 2.0))
+		else:
+			_glyph_breach(Vector2(r.position.x + 5.0, y + 2.0))
+		var col: Color = CqbHudStyle.AMBER if kind == "fire" else Color8(160, 200, 230)
+		_text(Vector2(r.position.x + 15.0, y), str(it.get("label", "")), col, r.size.x - 20.0)
+		y += 13.0
+
+
+func _glyph_fire(at: Vector2) -> void:
+	# Original 5x7 flame: amber body, pale tip. Not traced from any game.
+	var a: Color = CqbHudStyle.AMBER
+	var h: Color = Color8(255, 230, 160)
+	draw_rect(Rect2(at + Vector2(2, 0), Vector2(1, 1)), h)
+	draw_rect(Rect2(at + Vector2(1, 1), Vector2(3, 1)), a)
+	draw_rect(Rect2(at + Vector2(0, 2), Vector2(5, 3)), a)
+	draw_rect(Rect2(at + Vector2(2, 2), Vector2(1, 2)), h)
+	draw_rect(Rect2(at + Vector2(1, 5), Vector2(3, 1)), a)
+
+
+func _glyph_breach(at: Vector2) -> void:
+	# Original 5x7 hull crack / hole.
+	var c: Color = Color8(160, 200, 230)
+	draw_rect(Rect2(at + Vector2(2, 0), Vector2(1, 7)), c)
+	draw_rect(Rect2(at + Vector2(0, 2), Vector2(2, 1)), c)
+	draw_rect(Rect2(at + Vector2(3, 4), Vector2(2, 1)), c)
+	draw_rect(Rect2(at + Vector2(1, 3), Vector2(1, 1)), c)
+	draw_rect(Rect2(at + Vector2(3, 3), Vector2(1, 1)), c)
+
+
+func hover_tip(pos: Vector2) -> Dictionary:
+	if not iso_layout or combat == null:
+		return {}
+	var sp: String = speed_at(pos)
+	if sp != "":
+		var br: Rect2 = ShipHudLayout.speed_button(sp)
+		if sp == "pause":
+			var line: String = tr("UI_SHIP_RESUME") if combat.paused else tr("UI_PAUSE")
+			return {"rect": br, "lines": PackedStringArray([line])}
+		return {"rect": br, "lines": PackedStringArray(["%s×" % sp])}
+	var ar: String = alert_at(pos)
+	if ar != "":
+		for it: Dictionary in alert_items():
+			if str(it.get("room", "")) == ar:
+				var sys: String = str(combat.player.rooms[ar].get("system", "")) if combat.player.rooms.has(ar) else ""
+				return {"rect": alert_rect(), "lines": PackedStringArray([str(it.get("label", "")), _full_system_name(sys, ar)])}
+	if iso_layout:
+		var slots: Array[Dictionary] = system_slots()
+		var rects: Array[Rect2] = _slot_rects(slots)
+		for i: int in slots.size():
+			if rects[i].has_point(pos):
+				return {"rect": rects[i], "lines": _slot_tip_lines(slots[i])}
+		var cid: String = crew_at(pos)
+		if cid != "":
+			var crew: Array[Dictionary] = _crew_members()
+			for j: int in mini(ShipHudLayout.ROSTER_CARDS, crew.size()):
+				if str(crew[j].get("id", "")) == cid:
+					var m: Dictionary = crew[j]
+					var lines: PackedStringArray = PackedStringArray([crew_name(m, j)])
+					var task: String = _task_verb(m)
+					var where: String = _task_where(m, combat.player)
+					if not task.is_empty():
+						lines.append(task if where.is_empty() else "%s · %s" % [task, where])
+					return {"rect": ShipHudLayout.roster_card(j), "lines": lines}
+	return {}
+
+
+func _slot_tip_lines(slot: Dictionary) -> PackedStringArray:
+	var lines: PackedStringArray = PackedStringArray()
+	var sys: String = str(slot.get("system", ""))
+	var rid: String = str(slot.get("id", ""))
+	lines.append(_full_system_name(sys, rid))
+	var cap: int = int(slot.get("power_cap", 0))
+	var pwr: int = int(slot.get("power", 0))
+	if cap > 0:
+		lines.append("%s %d/%d" % [tr("UI_SHIP_POWER"), pwr, cap])
+	if bool(slot.get("offline", false)):
+		lines.append(tr("UI_SHIP_WPN_OFFLINE"))
+	elif cap > 0 and pwr <= 0 and bool(slot.get("card", false)):
+		lines.append(tr("UI_SHIP_WPN_UNPOWERED"))
+	if int(slot.get("damaged", 0)) > 0:
+		lines.append(tr("UI_SHIP_REPAIR"))
+	if bool(slot.get("open", false)):
+		lines.append("%s %s" % [tr("SYS_RADIATORS_NAME"), tr("UI_SHIP_RADIATORS_OPEN")])
+	if bool(slot.get("weapon", false)):
+		var charge: float = float(slot.get("charge", 0.0))
+		if charge >= 1.0 and pwr > 0 and not bool(slot.get("offline", false)):
+			lines.append(tr("UI_SHIP_WPN_READY"))
+		elif pwr > 0 and not bool(slot.get("offline", false)):
+			lines.append(tr("UI_SHIP_TIP_CHARGE").format({"pct": int(floor(charge * 100.0))}))
+		var tgt: String = str(slot.get("target", ""))
+		if tgt != "" and combat.enemy != null and combat.enemy.rooms.has(tgt):
+			var tsys: String = str(combat.enemy.rooms[tgt].get("system", ""))
+			lines.append("%s %s" % [tr("UI_SHIP_TARGET"), _full_system_name(tsys, tgt)])
+		else:
+			lines.append(tr("UI_SHIP_GUN_IDLE"))
+	return lines
+
+
+func _full_system_name(sys: String, rid: String) -> String:
+	var key: String = "SYS_%s_NAME" % sys.to_upper()
+	var t: String = tr(key)
+	if t == key:
+		return _short_system(sys, rid)
+	if sys == "railgun_mount":
+		if rid.ends_with("_a"):
+			return t + " A"
+		if rid.ends_with("_b"):
+			return t + " B"
+	return t
+
+
+func _draw_tooltip() -> void:
+	var pos: Vector2 = debug_hover if debug_hover.x >= 0.0 else _hover_pos
+	if pos.x < 0.0:
+		return
+	var tip: Dictionary = hover_tip(pos)
+	if tip.is_empty():
+		return
+	var lines: PackedStringArray = tip["lines"]
+	if lines.is_empty():
+		return
+	var tw: float = 0.0
+	for line: String in lines:
+		tw = maxf(tw, _width(line))
+	var size: Vector2 = Vector2(ceilf(tw) + 10.0, 6.0 + 12.0 * float(lines.size()))
+	var box: Rect2 = _tooltip_rect(tip["rect"] as Rect2, size)
+	draw_rect(box, Color(0.05, 0.07, 0.1, 0.92))
+	draw_rect(box, Color(CqbHudStyle.CYAN, 0.7), false)
+	var f: Font = font if font != null else CqbHudStyle.font(self)
+	var y: float = box.position.y + 2.0
+	for line2: String in lines:
+		# Draw un-elided (the box is sized to the text) so this never increments cut_count.
+		draw_string(f, Vector2(box.position.x + 5.0, y + 10.0), line2, HORIZONTAL_ALIGNMENT_LEFT, -1, CqbHudStyle.FONT_SIZE, CqbHudStyle.TEXT)
+		y += 12.0
+
+
+## Place a tooltip next to `anchor` without covering it when possible, clamped to 640×360.
+func _tooltip_rect(anchor: Rect2, size: Vector2) -> Rect2:
+	var gap: float = 3.0
+	var view: Rect2 = Rect2(2, 2, 636, 356)
+	var raw: Array[Rect2] = [
+		Rect2(anchor.position.x, anchor.position.y - gap - size.y, size.x, size.y),
+		Rect2(anchor.position.x, anchor.end.y + gap, size.x, size.y),
+		Rect2(anchor.end.x + gap, anchor.position.y, size.x, size.y),
+		Rect2(anchor.position.x - gap - size.x, anchor.position.y, size.x, size.y),
+	]
+	var best: Rect2 = raw[0]
+	var best_score: float = -1.0e9
+	for c: Rect2 in raw:
+		var r: Rect2 = Rect2(
+			clampf(c.position.x, view.position.x, view.end.x - size.x),
+			clampf(c.position.y, view.position.y, view.end.y - size.y),
+			size.x, size.y)
+		var score: float = 0.0
+		if view.encloses(c):
+			score += 400.0
+		if not r.intersects(anchor):
+			score += 800.0
+		else:
+			score -= r.intersection(anchor).get_area()
+		# Prefer above, then below, then sides (stable order).
+		if score > best_score:
+			best_score = score
+			best = r
+	return best

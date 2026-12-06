@@ -316,3 +316,8 @@ UI_SHIP_WPN_UNPOWERED,No power,무전력,電力なし,无电力
 UI_SHIP_WPN_OFFLINE,Offline,정지,停止,离线
 UI_CREW_TASK_EXTINGUISH_SHORT,Douse,진화,消火,灭火
 UI_CREW_TASK_SEAL_SHORT,Seal,봉쇄,封鎖,封堵
+UI_SHIP_ALERTS,Alerts {count},경보 {count},警報 {count},警报 {count}
+UI_SHIP_ALERT_FIRE,Fire · {room},화재 · {room},火災 · {room},起火 · {room}
+UI_SHIP_ALERT_BREACH,Breach · {room},파공 · {room},破孔 · {room},破口 · {room}
+UI_SHIP_RESUME,Resume,재생,再開,继续
+UI_SHIP_TIP_CHARGE,Charge {pct}%,충전 {pct}%,チャージ {pct}%,充能 {pct}%
