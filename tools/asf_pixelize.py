@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Agent Sprite Forge v0.7-style pixelize pipeline for Burnfold portraits.
 
-1. Read a large source image (or generate the captain bust).
+1. Read a large source image (or paint a crew look with tools/asf_crew_source.py).
 2. Read each grid cell back to its majority colour (ties: colour nearest the cell mean).
 3. Lock every pixel to the nearest colour in art/portraits/palette.json.
 4. Close a 1px ink outline around the subject by rule.
@@ -9,8 +9,9 @@
 The large source is original Burnfold art, never traced from another game.
 
 Usage:
-  python3 tools/asf_pixelize.py SOURCE.png -o art/portraits/crew_captain.png
-  python3 tools/asf_pixelize.py --captain -o art/portraits/crew_captain.png --stages stages.png
+  python3 tools/asf_pixelize.py SOURCE.png --look captain -o art/portraits/crew_captain.png
+  python3 tools/asf_pixelize.py --paint deckhand -o art/portraits/crew_deckhand.png --stages stages.png
+  python3 tools/asf_pixelize.py --all-crew --outdir art/portraits --sheet sheet.png
 """
 from __future__ import annotations
 
@@ -28,23 +29,20 @@ DEFAULT_SIZE = 32
 
 
 def load_palette(path: Path, look: str | None = None) -> dict:
+    """Palette for a look: shared + looks[look] (schema 2). Without a look: shared only."""
     doc = json.loads(path.read_text(encoding="utf-8"))
-    colors = {name: tuple(int(c) for c in rgb) for name, rgb in doc["colors"].items()}
+    colors = {name: tuple(int(c) for c in rgb) for name, rgb in doc["shared"].items()}
     if look:
-        names = (doc.get("looks") or {}).get(look)
-        if not names:
+        extra = (doc.get("looks") or {}).get(look)
+        if not extra:
             raise SystemExit(f"palette has no look '{look}'")
-        missing = [n for n in names if n not in colors]
-        if missing:
-            raise SystemExit(f"look '{look}' references unknown colours: {missing}")
-        colors = {n: colors[n] for n in names}
+        colors.update({name: tuple(int(c) for c in rgb) for name, rgb in extra.items()})
     bg_name = str(doc.get("background", "crt"))
     ink_name = str(doc.get("outline", "ink"))
     if bg_name not in colors or ink_name not in colors:
-        raise SystemExit("background/outline colours must be in the active swatch")
-    bg = colors[bg_name]
-    ink = colors[ink_name]
-    return {"doc": doc, "colors": colors, "bg": bg, "ink": ink, "list": list(colors.values()), "look": look}
+        raise SystemExit("background/outline colours must be in the shared swatch")
+    return {"doc": doc, "colors": colors, "bg": colors[bg_name], "ink": colors[ink_name],
+            "list": list(colors.values()), "look": look}
 
 
 def _rgb(px) -> tuple[int, int, int]:
@@ -269,30 +267,75 @@ def run(src: Image.Image, output: Path, size: int, pal: dict, stages_path: Path 
     return stages
 
 
+def write_sheet(rows: list[tuple[str, Image.Image, Image.Image]], path: Path, big: int = 256) -> Image.Image:
+    """Contact sheet: per look, the large source on top and the final 32px bust (nearest) below."""
+    pad, head, foot = 12, 30, 22
+    n = len(rows)
+    canvas = Image.new("RGB", (pad + n * (big + pad), head + 2 * (big + foot) + pad), (12, 14, 18))
+    draw = ImageDraw.Draw(canvas)
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 15)
+        small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 12)
+    except OSError:
+        font = small = ImageFont.load_default()
+    draw.text((pad, 7), "Burnfold crew portraits (ASF v0.7 method): large source above, 32x32 final below (8x)", font=font, fill=(214, 244, 222))
+    for i, (look, src, final) in enumerate(rows):
+        x = pad + i * (big + pad)
+        canvas.paste(src.resize((big, big), Image.Resampling.BILINEAR), (x, head))
+        canvas.paste(final.resize((big, big), Image.Resampling.NEAREST), (x, head + big + foot))
+        for y in (head, head + big + foot):
+            draw.rectangle([x, y, x + big - 1, y + big - 1], outline=(92, 222, 128))
+        draw.text((x, head + big + 4), f"{look}: source", font=small, fill=(112, 172, 132))
+        draw.text((x, head + 2 * big + foot + 4), f"{look}: crew_{look}.png", font=small, fill=(112, 172, 132))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(path)
+    return canvas
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("source", nargs="?", help="Large source PNG (omit when using --captain)")
-    p.add_argument("-o", "--output", type=Path, required=True, help="Final size×size PNG")
+    p.add_argument("source", nargs="?", help="Large source PNG (omit with --paint / --all-crew)")
+    p.add_argument("-o", "--output", type=Path, help="Final size x size PNG")
     p.add_argument("--size", type=int, default=DEFAULT_SIZE, help="Target square size (default 32)")
     p.add_argument("--palette", type=Path, default=DEFAULT_PALETTE)
+    p.add_argument("--look", help="Lock to this look's swatch (shared + looks[look])")
     p.add_argument("--stages", type=Path, help="Optional four-panel stages strip")
-    p.add_argument("--captain", action="store_true", help="Paint the original captain bust as the large source")
-    p.add_argument("--look", help="Lock to this look's swatch in the palette (default: captain with --captain)")
+    p.add_argument("--paint", metavar="LOOK", help="Paint this crew look as the large source (implies --look)")
     p.add_argument("--source-out", type=Path, help="Also write the large source PNG")
+    p.add_argument("--all-crew", action="store_true", help="Paint and pixelize every crew look into --outdir")
+    p.add_argument("--outdir", type=Path, default=ROOT / "art" / "portraits")
+    p.add_argument("--sheet", type=Path, help="With --all-crew: write a contact sheet")
     args = p.parse_args(argv)
 
     if args.size < 8:
         p.error("--size must be at least 8")
-    look = args.look or ("captain" if args.captain else None)
-    pal = load_palette(args.palette, look=look)
-    if args.captain:
-        from asf_captain_source import paint_captain
+    if args.all_crew:
+        from asf_crew_source import LOOKS, paint_look, swatch
 
-        src = paint_captain()
+        doc = json.loads(args.palette.read_text(encoding="utf-8"))
+        rows = []
+        for look in LOOKS:
+            pal = load_palette(args.palette, look=look)
+            src = paint_look(look, swatch(doc, look))
+            stages = run(src, args.outdir / f"crew_{look}.png", args.size, pal, None)
+            rows.append((look, src, stages["outline"]))
+            print(f"wrote {args.outdir / f'crew_{look}.png'}")
+        if args.sheet is not None:
+            write_sheet(rows, args.sheet)
+            print(f"wrote {args.sheet}")
+        return 0
+    if args.output is None:
+        p.error("-o/--output is required")
+    look = args.paint or args.look
+    pal = load_palette(args.palette, look=look)
+    if args.paint:
+        from asf_crew_source import paint_look, swatch
+
+        src = paint_look(args.paint, swatch(json.loads(args.palette.read_text(encoding="utf-8")), args.paint))
     elif args.source:
         src = Image.open(args.source)
     else:
-        p.error("pass a source image or --captain")
+        p.error("pass a source image, --paint LOOK or --all-crew")
         return 2
     if args.source_out is not None:
         args.source_out.parent.mkdir(parents=True, exist_ok=True)
