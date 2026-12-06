@@ -4,6 +4,7 @@
     {"id": "pistol", "name_key": "CQB_WPN_PISTOL_NAME", "class": "pistol", "accuracy_pct": 70, "optimal_range": 4, "max_range": 10, "damage": 3, "ap_cost": 1, "mag": 8, "nonlethal": false, "two_handed": false, "mvp": true},
     {"id": "carbine", "name_key": "CQB_WPN_CARBINE_NAME", "class": "carbine", "accuracy_pct": 75, "optimal_range": 6, "max_range": 14, "damage": 4, "ap_cost": 2, "mag": 20, "nonlethal": false, "two_handed": true, "mvp": true},
     {"id": "shotgun", "name_key": "CQB_WPN_SHOTGUN_NAME", "class": "shotgun", "accuracy_pct": 80, "optimal_range": 2, "max_range": 5, "damage": 6, "ap_cost": 2, "mag": 4, "nonlethal": false, "two_handed": true, "mvp": true},
-    {"id": "stun_pistol", "name_key": "CQB_WPN_STUN_PISTOL_NAME", "class": "stun", "accuracy_pct": 70, "optimal_range": 3, "max_range": 6, "damage": 3, "ap_cost": 1, "mag": 4, "nonlethal": true, "two_handed": false, "mvp": true}
+    {"id": "stun_pistol", "name_key": "CQB_WPN_STUN_PISTOL_NAME", "class": "stun", "accuracy_pct": 70, "optimal_range": 3, "max_range": 6, "damage": 3, "ap_cost": 1, "mag": 4, "nonlethal": true, "two_handed": false, "mvp": true},
+    {"id": "sentry_gun", "name_key": "CQB_WPN_SENTRY_NAME", "class": "turret", "accuracy_pct": 60, "optimal_range": 6, "max_range": 9, "damage": 2, "ap_cost": 1, "mag": 12, "nonlethal": false, "two_handed": false, "mvp": false}
   ]
 }

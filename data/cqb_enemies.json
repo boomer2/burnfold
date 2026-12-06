@@ -3,7 +3,7 @@
     "schema": "cqb_enemy",
     "schema_version": 1,
     "tuning": "TBD",
-    "note": "CQB enemy archetypes (M1-01). species -> crew_species.id, weapon -> cqb_weapons.id. A-07: optional visual `sheet` is an art/units manifest id (sim ignores it)."
+    "note": "CQB enemy archetypes (M1-01). species -> crew_species.id, weapon -> cqb_weapons.id. A-07: optional visual `sheet` is an art/units manifest id (sim ignores it). T1: `kind: turret` marks a stationary gun emplacement (docs/rules/CQB_TURRETS.md); it is not in the generated threat pool (mvp false)."
   },
   "items": [
     {
@@ -53,6 +53,19 @@
       "ai_profile": "target",
       "is_target": true,
       "mvp": true
+    },
+    {
+      "id": "turret_sentry",
+      "sheet": "turret_sentry",
+      "name_key": "CQB_ENEMY_TURRET_NAME",
+      "species": "human",
+      "weapon": "sentry_gun",
+      "max_hp": 14,
+      "threat_cost": 25,
+      "ai_profile": "turret",
+      "is_target": false,
+      "kind": "turret",
+      "mvp": false
     }
   ]
 }

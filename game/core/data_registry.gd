@@ -67,8 +67,8 @@ const ENUMS: Dictionary = {
 	"crew_species": {"speech": ["common", "common_no_humor", "common_with_interjections", "interjection_only", "pictograph_only"]},
 	"crew_traits": {"polarity": ["flavor", "mixed", "negative", "positive"]},
 	"factions": {"kind": ["government", "guild", "syndicate"]},
-	"cqb_weapons": {"class": ["carbine", "pistol", "shotgun", "stun"]},
-	"cqb_enemies": {"ai_profile": ["aggressive", "cautious", "target"]},
+	"cqb_weapons": {"class": ["carbine", "pistol", "shotgun", "stun", "turret"]},
+	"cqb_enemies": {"ai_profile": ["aggressive", "cautious", "target", "turret"]},
 }
 const KEY_FIELDS: Array[String] = ["name_key", "desc_key"]
 const MAX_ALIEN_SPAWN_PCT: int = 25  # GDD v0.8: aliens at most 20-25% of characters

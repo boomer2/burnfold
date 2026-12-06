@@ -28,6 +28,7 @@ var first_aid_kits: int = 0          # shared by the player's squad (data downed
 var blackout: bool = false          # power out: vision drops to vision.blackout_range_cells (M3 links it to the ship)
 ## R1: per-part HP and implant effects (cqb_rules.part_hp.enabled, setup "part_hp" overrides). Off = M1 rules.
 var part_hp_on: bool = false
+var turrets_on: bool = false      # T2: CqbTurret.enabled(rules, setup)
 
 const OUTCOMES: Array[String] = ["captured", "killed", "escaped", "wiped", "extracted", "captain_dead"]
 const CONTRACTS: Array[String] = ["capture_only", "dead_or_alive", "kill_only"]
@@ -88,6 +89,7 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 		return "map '%s' did not load" % setup["map"]
 	rng = SeededRng.new(int(setup["seed"]))
 	part_hp_on = CqbPartHp.enabled(rules, setup)
+	turrets_on = CqbTurret.enabled(rules, setup)
 	contract = str(setup.get("contract", "dead_or_alive"))
 	if not CONTRACTS.has(contract):
 		return "unknown contract '%s'" % contract
@@ -138,6 +140,8 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 			return err_e
 		foes = _override_spawns(setup["enemies"])
 	for e: Dictionary in foes:
+		if str(e.get("requires", "")) == "turrets" and not turrets_on:
+			continue   # T2: a turret spawn waits for the switch
 		var etype: String = str(e["enemy"])
 		var def: Dictionary = reg.cqb_enemy(etype)
 		if def.is_empty():
@@ -155,6 +159,10 @@ func _setup(reg: DataRegistry, setup_value: Dictionary) -> String:
 		u.cell = e["cell"]
 		u.ai_profile = str(def["ai_profile"])
 		u.patrol = (e["patrol"] as Array[Vector2i]).duplicate()
+		if str(def.get("kind", "")) == "turret":   # T1: stationary, always on watch
+			u.turret = true
+			u.alerted = true
+			u.facing = posmod(int(e.get("facing", CqbTurret.DEFAULT_FACING)), CqbTurret.DIRS)
 		var eload: Dictionary = {}
 		for iid: Variant in def.get("implants", []):   # R20: optional, empty in phase 1 data
 			eload[str(CqbImplants.implant_def(rules, str(iid)).get("slot", ""))] = str(iid)
@@ -198,7 +206,8 @@ func _override_spawns(list: Array) -> Array:
 		var patrol: Array[Vector2i] = []
 		for pc: Variant in e.get("patrol", []):
 			patrol.append(CqbAction.cell(pc))
-		out.append({"enemy": str(e.get("enemy", "")), "cell": CqbAction.cell(e["cell"]), "patrol": patrol})
+		out.append({"enemy": str(e.get("enemy", "")), "cell": CqbAction.cell(e["cell"]), "patrol": patrol,
+				"facing": int(e.get("facing", CqbTurret.DEFAULT_FACING)), "requires": str(e.get("requires", ""))})
 	return out
 
 
@@ -272,6 +281,8 @@ func stance_def(stance_id: String) -> Dictionary:
 
 ## AP a unit gets at the start of this turn in its current stance, with solo focus and field command.
 func turn_ap(u: CqbUnit) -> int:
+	if u.turret:
+		return int(rules["turrets"]["ap_per_turn"])   # T3
 	var ap: int = maxi(1, int(stance_def(u.stance)["ap_per_turn"]) + int(injury_effects(u)["max_ap"]))
 	if u.side != CqbUnit.Side.PLAYER:
 		return ap
@@ -357,9 +368,20 @@ func _apply(a: Dictionary) -> Dictionary:
 	if not u.can_act():
 		return _refuse(CqbAction.R_CANNOT_ACT)
 	match kind:
+		CqbAction.FACE:
+			if not u.turret:
+				return _refuse(CqbAction.R_NOT_A_TURRET)
+			if not _is_cell(a.get("cell")):
+				return _refuse(CqbAction.R_UNKNOWN_KIND)
+			u.facing = CqbTurret.facing_toward(u.cell, CqbAction.cell(a["cell"]))
+			return {"ok": true, "reason": "", "ap_spent": 0}
 		CqbAction.STANCE:
+			if u.turret:
+				return _refuse(CqbAction.R_IMMOBILE)
 			return _do_stance(u, str(a.get("stance", "")))
 		CqbAction.MOVE:
+			if u.turret:
+				return _refuse(CqbAction.R_IMMOBILE)
 			if not _is_cell(a.get("to")):
 				return _refuse(CqbAction.R_UNKNOWN_KIND)
 			return _do_move(u, CqbAction.cell(a["to"]))
@@ -590,6 +612,8 @@ func _do_shoot(u: CqbUnit, target_id: String) -> Dictionary:
 	u.ap -= cost
 	u.ammo -= 1
 	u.acted_this_turn = true
+	if u.turret:
+		u.facing = CqbTurret.facing_toward(u.cell, t.cell)
 	var r: Dictionary = CqbCombat.roll_hit(rng, int(p["pct"]))
 	var res: Dictionary = {"ok": true, "reason": "", "ap_spent": cost, "pct": p["pct"], "roll": r["roll"],
 			"hit": r["hit"], "part": "", "damage": 0, "nonlethal": bool(w["nonlethal"]), "dead_units": [] as Array[String]}
@@ -612,6 +636,12 @@ func _apply_hit(t: CqbUnit, res: Dictionary) -> void:
 	res["injury_ignored"] = false
 	res["downed_units"] = [] as Array[String]
 	res["knocked_out"] = false
+	if t.turret:
+		# T5: one hull pool, no injuries, no stun; stun rounds overload its electronics for full damage.
+		t.hp = maxi(0, t.hp - dmg)
+		if t.hp == 0:
+			_kill(t, res)
+		return
 	if res["nonlethal"]:
 		t.stun += dmg
 		if not t.knocked_out and CqbCapture.knocked_out(t.hp, t.stun, t.max_hp, rules["capture"]):

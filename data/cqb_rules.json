@@ -3,7 +3,7 @@
     "schema": "cqb_rules",
     "schema_version": 2,
     "tuning": "TBD except fields marked confirmed",
-    "note": "v2 (M1-01): stance AP table (GDD ch.9, confirmed v1.2.9), 8-way movement, accuracy, body parts, 2 injury types, capture. Breach/decompression stay unused until M3. part_hp + implants (R1-R22, approved 2026-12-06): optional blocks, part_hp.enabled false keeps M1 rules."
+    "note": "v2 (M1-01): stance AP table (GDD ch.9, confirmed v1.2.9), 8-way movement, accuracy, body parts, 2 injury types, capture. Breach/decompression stay unused until M3. part_hp + implants (R1-T2, approved 2026-12-06): optional blocks, part_hp.enabled false keeps M1 rules."
   },
   "time": {
     "ship_seconds_per_cqb_turn": 2.0,
@@ -454,5 +454,12 @@
         "candidate": true
       }
     ]
+  },
+  "turrets": {
+    "enabled": false,
+    "note": "T1-T7 (docs/rules/CQB_TURRETS.md). Off by default: with it off no turret spawns, so the golden summary_hash is unchanged. Battle setup \"turrets\": true overrides it.",
+    "ap_per_turn": 2,
+    "min_squad_size": 3,
+    "per_battle": 1
   }
 }

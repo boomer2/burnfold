@@ -80,6 +80,15 @@
       "trim": [146, 204, 84],
       "gold": [214, 170, 52],
       "pad": [60, 58, 44]
+    },
+    "turret": {
+      "base": [86, 96, 114],
+      "pivot": [118, 130, 152],
+      "house": [140, 152, 172],
+      "house_lo": [96, 106, 126],
+      "barrel": [44, 50, 62],
+      "trim": [214, 170, 52],
+      "eye": [110, 222, 232]
     }
   },
   "looks": {
@@ -99,6 +108,7 @@
     "foe_brute_2": {"family": "brute", "skin": [124, 146, 112], "skin_lo": [88, 108, 80], "mouth": [52, 60, 46], "nostril": [57, 70, 52]},
     "wanted_0": {"family": "wanted_corp", "skin": [236, 196, 166], "skin_lo": [196, 150, 124], "hair": [168, 170, 172], "hair_lo": [134, 136, 138], "brow": [120, 120, 122], "eyes": [30, 26, 26], "mouth": [120, 62, 54]},
     "wanted_1": {"family": "wanted_pirate", "skin": [150, 104, 76], "skin_lo": [112, 74, 54], "hair": [224, 98, 42], "hair_lo": [146, 64, 27], "brow": [28, 22, 20], "eyes": [24, 20, 20], "mouth": [120, 62, 54], "scar": [214, 160, 140], "patch": [10, 11, 14]},
-    "wanted_2": {"family": "wanted_colony", "skin": [124, 146, 112], "skin_lo": [88, 108, 80], "brow": [70, 86, 62], "eyes": [246, 186, 60], "mouth": [52, 60, 46], "tusk": [236, 226, 196], "nostril": [57, 70, 52]}
+    "wanted_2": {"family": "wanted_colony", "skin": [124, 146, 112], "skin_lo": [88, 108, 80], "brow": [70, 86, 62], "eyes": [246, 186, 60], "mouth": [52, 60, 46], "tusk": [236, 226, 196], "nostril": [57, 70, 52]},
+    "foe_turret_0": {"family": "turret"}
   }
 }

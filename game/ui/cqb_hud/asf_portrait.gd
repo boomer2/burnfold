@@ -24,6 +24,8 @@ const THUG_N: int = 4
 const GUARD_N: int = 3
 const BRUTE_N: int = 3
 const WANTED_N: int = 3
+## T1: the turret emplacement has one bust, foe_turret_0.png (tools/asf_turret_source.py).
+const TURRET_LOOK: String = "foe_turret_0"
 
 static var _cache: Dictionary = {}
 
@@ -47,6 +49,7 @@ static func all_looks() -> Array[String]:
 		out.append("foe_brute_%d" % i)
 	for i: int in WANTED_N:
 		out.append("wanted_%d" % i)
+	out.append(TURRET_LOOK)
 	return out
 
 
@@ -55,6 +58,8 @@ static func look_for(u: CqbUnit, index: int, salt: int = 0) -> String:
 	if u.side == CqbUnit.Side.ENEMY:
 		if u.target:
 			return "wanted_%d" % posmod(salt, WANTED_N)
+		if u.turret:
+			return TURRET_LOOK
 		var by_id: int = absi(u.id.hash())
 		if u.enemy_type == "station_guard":
 			return "foe_guard_%d" % (by_id % GUARD_N)

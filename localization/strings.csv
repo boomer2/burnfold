@@ -89,10 +89,12 @@ CQB_STANCE_STEALTH,Stealth,은밀,隠密,潜行
 CQB_STANCE_NORMAL,Normal,보통,通常,常规
 CQB_STANCE_SPRINT,Sprint,질주,疾走,疾跑
 CQB_WPN_PISTOL_NAME,Pistol,권총,拳銃,手枪
+CQB_WPN_SENTRY_NAME,Sentry gun,센트리 건,セントリーガン,哨戒机炮
 CQB_WPN_CARBINE_NAME,Carbine,카빈,カービン,卡宾枪
 CQB_WPN_SHOTGUN_NAME,Shotgun,산탄총,ショットガン,霰弹枪
 CQB_WPN_STUN_PISTOL_NAME,Stun pistol,스턴 권총,スタンピストル,电击手枪
 CQB_ENEMY_THUG_NAME,Syndicate thug,신디케이트 깡패,シンジケートのチンピラ,帮派打手
+CQB_ENEMY_TURRET_NAME,Sentry turret,센트리 포탑,セントリータレット,哨戒炮塔
 CQB_ENEMY_GUARD_NAME,Station guard,정거장 경비,ステーション警備員,空间站守卫
 CQB_ENEMY_TURGAN_BRUISER_NAME,Turgan bruiser,투르간 주먹패,トゥルガンの荒くれ,图尔干壮汉
 CQB_ENEMY_TARGET_C_NAME,Bounty target (C),현상금 목표(C급),賞金首(C級),悬赏目标(C级)
