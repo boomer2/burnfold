@@ -265,7 +265,7 @@ func test_hud_part_row_numbers() -> void:
 
 
 func test_save_v2_migrates_v1() -> void:
-	assert_eq(SaveService.SAVE_VERSION, 2)
+	assert_eq(SaveService.SAVE_VERSION, 3)
 	var svc: SaveService = SaveService.new()
 	var v1: Dictionary = {"save_version": 1, "payload": {"crew": [{"id": "cap"}, {"id": "doc", "implants": {"head": "retinal_ir_overlay"}}]}}
 	var res: Dictionary = svc.migrate(v1)
@@ -274,7 +274,7 @@ func test_save_v2_migrates_v1() -> void:
 	assert_eq(crew[0]["implants"], {"head": "", "torso": "", "arms": "", "legs": ""})
 	assert_eq(crew[1]["implants"]["head"], "retinal_ir_overlay")
 	assert_eq(crew[0]["implants_off"], [])
-	assert_eq(int(res["data"]["save_version"]), 2)
+	assert_eq(int(res["data"]["save_version"]), 3)
 
 
 func test_flag_on_bot_sim_sanity() -> void:

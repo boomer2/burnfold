@@ -42,7 +42,7 @@ class BountyBoardData(unittest.TestCase):
 
     def test_every_key_has_all_four_languages(self):
         keys = string_keys()
-        used = [s["name_key"] for s in DATA["systems"]]
+        used = [s["name_key"] for s in DATA["systems"]] + [s["station_key"] for s in DATA["systems"]]
         for t in DATA["targets"]:
             used += [t["name_key"], t["alias_key"]] + t["crimes"]
         for k in used:
@@ -55,6 +55,22 @@ class BountyBoardData(unittest.TestCase):
         for n in range(1, 15):
             self.assertIn(f"**B{n}**", text, f"B{n}")
         self.assertIn("a05b7729bd3e8872357f279a8c9173b04b9ad3d533792fba8ed3d12b7c6f613d", text)
+
+
+class StationRules(unittest.TestCase):
+    def test_rules_file_lists_every_rule_and_the_hash(self):
+        text = (ROOT / "docs" / "rules" / "STATION.md").read_text(encoding="utf-8")
+        for n in range(1, 6):
+            self.assertIn(f"**S{n}**", text, f"S{n}")
+        self.assertIn("a05b7729bd3e8872357f279a8c9173b04b9ad3d533792fba8ed3d12b7c6f613d", text)
+
+    def test_station_strings_have_four_languages(self):
+        keys = string_keys()
+        station = [k for k in keys if k.startswith("UI_STATION_") or k == "UI_DEBUG_STATION"]
+        self.assertGreaterEqual(len(station), 28)
+        for k in station:
+            for lang in ("en", "ko", "ja", "zh_Hans"):
+                self.assertTrue(keys[k][lang].strip(), f"{k} [{lang}]")
 
 
 if __name__ == "__main__":

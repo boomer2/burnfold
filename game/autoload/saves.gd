@@ -23,6 +23,27 @@ func load_slot(slot: int) -> Dictionary:
 	return res
 
 
+## Saves the Rng/clock plus the bounty career (wallet, notoriety, accepted contract, board, history).
+func save_career(slot: int) -> Dictionary:
+	var payload: Dictionary = {}
+	if BountyCareer.current != null:
+		payload["bounty"] = BountyCareer.current.to_dict()
+	return save_slot(slot, payload)
+
+
+## Loads a slot and restores BountyCareer.current from payload.bounty (a save without it leaves a fresh career).
+func load_career(slot: int, reg: DataRegistry) -> Dictionary:
+	var res: Dictionary = load_slot(slot)
+	if not res["ok"]:
+		return res
+	var b: Variant = (res["data"].get("payload", {}) as Dictionary).get("bounty")
+	if b is Dictionary and not (b as Dictionary).is_empty():
+		BountyCareer.current = BountyCareer.from_dict(reg, b as Dictionary)
+	else:
+		BountyCareer.current = BountyCareer.new(reg, _rng().career_seed)
+	return res
+
+
 func peek_slot(slot: int) -> Dictionary:
 	return service.peek(slot_path(slot))
 

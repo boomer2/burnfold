@@ -7,7 +7,7 @@ extends Control
 ##   --locale=ko                    show this language for this run (not saved)
 ##   --screenshot=/abs/path.png     save a screenshot after 3 frames and quit (needs a display, e.g. xvfb-run)
 ##   --screenshot-scale=N           enlarge the 640x360 viewport image N times (nearest)
-##   --bounty-board                 open the bounty board instead (dev preview; the board takes the same --seed/--locale/--screenshot flags)
+##   --bounty-board / --station     open the bounty board / the station hub instead (dev previews; they take the same --seed/--locale/--screenshot flags)
 ##   --screenshot-window            capture the real window instead (shows integer scaling + letterbox)
 
 const ENGINE_PIN: String = "4.7.2"
@@ -54,7 +54,7 @@ func _ready() -> void:
 	_cqb_trial.pressed.connect(_on_cqb_trial)
 	_ship_trial.pressed.connect(_on_ship_trial)
 	_contract_btn.pressed.connect(_on_contract)
-	_bounty_btn = Button.new()   # minimal entry point to the bounty board (there is no station screen yet)
+	_bounty_btn = Button.new()   # entry point to the run flow: the station hub
 	_bounty_btn.pressed.connect(_on_bounty)
 	_cqb_trial.get_parent().add_child(_bounty_btn)
 	var l10n: Node = get_node_or_null("/root/L10n")
@@ -70,6 +70,9 @@ func _ready() -> void:
 		_self_test()
 		return
 	if _has_arg("--bounty-board"):   # dev preview: jump straight to the board
+		_on_board_preview.call_deferred()
+		return
+	if _has_arg("--station"):   # dev preview: jump straight to the station
 		_on_bounty.call_deferred()
 		return
 	var shot: String = _arg("--screenshot=")
@@ -107,7 +110,7 @@ func refresh() -> void:
 	_cqb_trial.text = tr("UI_DEBUG_CQB_TRIAL")
 	_ship_trial.text = tr("UI_DEBUG_SHIP_TRIAL")
 	_contract_btn.text = tr(CqbPlay.contract_key())
-	_bounty_btn.text = tr("UI_DEBUG_BOUNTY")
+	_bounty_btn.text = tr("UI_DEBUG_STATION")
 	var current: String = Localization.match_supported(TranslationServer.get_locale())
 	for b: Button in _lang_buttons.get_children():
 		b.set_pressed_no_signal(b.name == "Lang_" + current)
@@ -133,7 +136,12 @@ func _on_cqb_trial() -> void:
 		get_tree().change_scene_to_file(CqbPlay.SCREEN)
 
 
-func _on_bounty() -> void:
+func _on_bounty() -> void:   # the station hub (it opens the board)
+	if is_inside_tree():
+		get_tree().change_scene_to_file(StationScreen.SCENE)
+
+
+func _on_board_preview() -> void:
 	if is_inside_tree():
 		get_tree().change_scene_to_file(BountyScreen.SCENE)
 

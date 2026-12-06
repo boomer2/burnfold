@@ -10,14 +10,14 @@
     "issuers": ["administration", "malek_concern"]
   },
   "systems": [
-    {"id": "alpha_centauri", "name_key": "UI_BOUNTY_SYS_ALPHA_CENTAURI"},
-    {"id": "barnards_star", "name_key": "UI_BOUNTY_SYS_BARNARDS_STAR"},
-    {"id": "wolf_359", "name_key": "UI_BOUNTY_SYS_WOLF_359"},
-    {"id": "sirius", "name_key": "UI_BOUNTY_SYS_SIRIUS"},
-    {"id": "tau_ceti", "name_key": "UI_BOUNTY_SYS_TAU_CETI"},
-    {"id": "epsilon_eridani", "name_key": "UI_BOUNTY_SYS_EPSILON_ERIDANI"},
-    {"id": "ross_128", "name_key": "UI_BOUNTY_SYS_ROSS_128"},
-    {"id": "procyon", "name_key": "UI_BOUNTY_SYS_PROCYON"}
+    {"id": "alpha_centauri", "name_key": "UI_BOUNTY_SYS_ALPHA_CENTAURI", "station_key": "UI_STATION_NAME_ALPHA_CENTAURI"},
+    {"id": "barnards_star", "name_key": "UI_BOUNTY_SYS_BARNARDS_STAR", "station_key": "UI_STATION_NAME_BARNARDS_STAR"},
+    {"id": "wolf_359", "name_key": "UI_BOUNTY_SYS_WOLF_359", "station_key": "UI_STATION_NAME_WOLF_359"},
+    {"id": "sirius", "name_key": "UI_BOUNTY_SYS_SIRIUS", "station_key": "UI_STATION_NAME_SIRIUS"},
+    {"id": "tau_ceti", "name_key": "UI_BOUNTY_SYS_TAU_CETI", "station_key": "UI_STATION_NAME_TAU_CETI"},
+    {"id": "epsilon_eridani", "name_key": "UI_BOUNTY_SYS_EPSILON_ERIDANI", "station_key": "UI_STATION_NAME_EPSILON_ERIDANI"},
+    {"id": "ross_128", "name_key": "UI_BOUNTY_SYS_ROSS_128", "station_key": "UI_STATION_NAME_ROSS_128"},
+    {"id": "procyon", "name_key": "UI_BOUNTY_SYS_PROCYON", "station_key": "UI_STATION_NAME_PROCYON"}
   ],
   "targets": [
     {"id": "idris_vane", "face": "wanted_0", "variant": 0, "name_key": "UI_BOUNTY_T_IDRIS_NAME", "alias_key": "UI_BOUNTY_T_IDRIS_ALIAS", "crimes": ["UI_BOUNTY_T_IDRIS_C1", "UI_BOUNTY_T_IDRIS_C2"]},

@@ -16,7 +16,7 @@ scripted input, same inputs → same result) is borrowed from the kega engine; n
 With a dev flag the ship screen is paused (`live=false`) and no screen auto-transitions to the result
 screen, so scripts are deterministic.
 
-Bounty board (draft rules B1-B14, `docs/rules/BOUNTY_BOARD.md`): `--bounty-board` on the boot screen jumps to the board. The board scene
+Station + bounty board (rules B1-B14 `docs/rules/BOUNTY_BOARD.md`, draft S1-S5 `docs/rules/STATION.md`): `--station` / `--bounty-board` on the boot screen jump to the station hub / the board. The station scene (`res://game/scenes/station/station_screen.tscn`) takes `--seed= --locale= --screenshot= --station-accept=I`. The board scene
 (`res://game/scenes/bounty/bounty_screen.tscn`) takes `--seed=N --locale=ko --screenshot=/abs/path.png --screenshot-scale=2`, `--bounty-accept=I`
 (accept offer I first) and `--bounty-detail=I` (open offer I's detail view). Example:
 `godot --path . res://game/scenes/bounty/bounty_screen.tscn -- --seed=6 --locale=en --bounty-detail=0 --screenshot=/tmp/detail.png`.
