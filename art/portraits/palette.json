@@ -1,23 +1,15 @@
 {
   "_meta": {
     "schema": "asf_portrait_palette",
-    "schema_version": 1,
-    "note": "Locked colours for Agent Sprite Forge-style crew portraits, taken from the existing CrewPortraitPainter / ISO-4b busts and the CRT backing (no new hues). tools/asf_pixelize.py snaps every pixel to the nearest entry; pass --look <id> to use only that look's swatch so one face cannot snap to another look's skin."
+    "schema_version": 2,
+    "note": "Locked colours for Agent Sprite Forge-style crew portraits, taken from the existing CrewPortraitPainter / ISO-4b busts and the CRT backing (no new hues; hair_lo, nostril and similar are the painter's own darkened variants). A look's swatch is shared + looks[id]: tools/asf_pixelize.py snaps every pixel to the nearest entry of that swatch only, so one face cannot snap to another look's skin. tools/asf_crew_source.py paints the large source from the same table."
   },
   "background": "crt",
   "outline": "ink",
-  "colors": {
+  "shared": {
     "ink": [10, 11, 14],
     "crt": [18, 34, 40],
-    "crt_lo": [14, 26, 30],
-    "skin": [196, 150, 118],
-    "skin_lo": [150, 108, 84],
-    "hair": [168, 170, 172],
-    "hair_lo": [134, 136, 138],
-    "brow": [120, 120, 122],
-    "eyes": [30, 26, 26],
     "sclera": [232, 228, 220],
-    "mouth": [96, 56, 48],
     "suit": [222, 228, 236],
     "suit_lo": [160, 168, 182],
     "suit_hi": [248, 250, 252],
@@ -27,25 +19,29 @@
     "collar_hi": [102, 107, 115],
     "visor": [30, 46, 66],
     "glint": [140, 222, 246],
-    "pad": [44, 48, 56],
-    "deckhand_skin": [236, 196, 166],
-    "deckhand_skin_lo": [196, 150, 124],
-    "deckhand_hair": [170, 74, 40],
-    "deckhand_brow": [130, 52, 30],
-    "deckhand_eyes": [34, 52, 60],
-    "human_skin": [150, 104, 76],
-    "human_skin_lo": [112, 74, 54],
-    "human_hair": [36, 30, 28],
-    "human_brow": [28, 22, 20],
-    "human_eyes": [24, 20, 20],
-    "turgan_skin": [124, 146, 112],
-    "turgan_skin_lo": [88, 108, 80],
-    "turgan_hair": [96, 116, 88],
-    "turgan_brow": [70, 86, 62],
-    "turgan_eyes": [246, 186, 60],
-    "tusk": [236, 226, 196]
+    "pad": [44, 48, 56]
   },
   "looks": {
-    "captain": ["ink", "crt", "crt_lo", "skin", "skin_lo", "hair", "hair_lo", "brow", "eyes", "sclera", "mouth", "suit", "suit_lo", "suit_hi", "band", "band_hi", "collar", "collar_hi", "visor", "glint", "pad"]
+    "captain": {
+      "skin": [196, 150, 118], "skin_lo": [150, 108, 84],
+      "hair": [168, 170, 172], "hair_lo": [134, 136, 138],
+      "brow": [120, 120, 122], "eyes": [30, 26, 26], "mouth": [96, 56, 48]
+    },
+    "deckhand": {
+      "skin": [236, 196, 166], "skin_lo": [196, 150, 124],
+      "hair": [170, 74, 40], "hair_lo": [136, 59, 32],
+      "brow": [130, 52, 30], "eyes": [34, 52, 60], "mouth": [120, 62, 54]
+    },
+    "human": {
+      "skin": [150, 104, 76], "skin_lo": [112, 74, 54],
+      "hair": [36, 30, 28], "hair_lo": [29, 24, 22],
+      "brow": [28, 22, 20], "eyes": [24, 20, 20], "mouth": [120, 62, 54],
+      "scar": [214, 160, 140]
+    },
+    "turgan": {
+      "skin": [124, 146, 112], "skin_lo": [88, 108, 80],
+      "brow": [70, 86, 62], "eyes": [246, 186, 60], "mouth": [52, 60, 46],
+      "tusk": [236, 226, 196], "nostril": [57, 70, 52]
+    }
   }
 }

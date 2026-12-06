@@ -13,11 +13,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 if Image is not None:
     import asf_pixelize  # noqa: E402
-    from asf_captain_source import paint_captain  # noqa: E402
-    PAL = asf_pixelize.load_palette(ROOT / "art" / "portraits" / "palette.json", look="captain")
+    import asf_crew_source  # noqa: E402
+    PAL_PATH = ROOT / "art" / "portraits" / "palette.json"
+    PAL = asf_pixelize.load_palette(PAL_PATH, look="captain")
 else:
     asf_pixelize = None
-    paint_captain = None
+    asf_crew_source = None
+    PAL_PATH = None
     PAL = None
 
 
@@ -103,43 +105,79 @@ class Outline(unittest.TestCase):
 
 
 @unittest.skipUnless(Image is not None, "Pillow is required for the ASF pipeline tests")
-class CaptainPipeline(unittest.TestCase):
-    def test_captain_pipeline_is_32_on_swatch_and_has_face_parts(self):
-        stages = asf_pixelize.pixelize(paint_captain(), 32, PAL)
-        final = stages["outline"]
-        self.assertEqual(final.size, (32, 32))
-        allowed = set(PAL["list"])
-        counts = {}
-        off = []
-        for y in range(32):
-            for x in range(32):
-                c = final.getpixel((x, y))
-                if c not in allowed:
-                    off.append((x, y, c))
-                counts[c] = counts.get(c, 0) + 1
-        self.assertEqual(off, [])
-        self.assertGreater(counts.get(PAL["colors"]["band"], 0) + counts.get(PAL["colors"]["band_hi"], 0), 20)
-        self.assertGreater(counts.get(PAL["colors"]["skin"], 0) + counts.get(PAL["colors"]["skin_lo"], 0), 10)
-        self.assertGreater(counts.get(PAL["ink"], 0), 20)
-        self.assertGreater(counts.get(PAL["colors"]["eyes"], 0) + counts.get(PAL["colors"]["sclera"], 0), 2)
-        # The 3x5 "1" stencil on the right chest leaves collar pixels there.
-        collar = PAL["colors"]["collar"]
-        chest = sum(1 for y in range(24, 29) for x in range(18, 21) if final.getpixel((x, y)) == collar)
-        self.assertGreaterEqual(chest, 5)
+class CrewPipeline(unittest.TestCase):
+    LOOKS = ("captain", "deckhand", "human", "turgan")
 
-    def test_committed_png_matches_a_fresh_run(self):
-        committed = Image.open(ROOT / "art" / "portraits" / "crew_captain.png").convert("RGB")
-        fresh = asf_pixelize.pixelize(paint_captain(), 32, PAL)["outline"]
-        self.assertEqual(committed.tobytes(), fresh.tobytes())
+    def _doc(self):
+        import json
+        return json.loads(PAL_PATH.read_text(encoding="utf-8"))
 
-    def test_stages_strip_writes(self):
-        stages = asf_pixelize.pixelize(paint_captain(), 32, PAL)
+    def _run(self, look):
+        pal = asf_pixelize.load_palette(PAL_PATH, look=look)
+        src = asf_crew_source.paint_look(look, asf_crew_source.swatch(self._doc(), look))
+        return pal, asf_pixelize.pixelize(src, 32, pal)
+
+    def test_palette_is_per_look(self):
+        skins = {}
+        for look in self.LOOKS:
+            pal = asf_pixelize.load_palette(PAL_PATH, look=look)
+            skins[look] = pal["colors"]["skin"]
+            # No other look's skin can be a snap target for this look.
+            for other in self.LOOKS:
+                if other != look:
+                    self.assertNotIn(tuple(self._doc()["looks"][other]["skin"]), pal["list"], f"{look} sees {other} skin")
+        self.assertEqual(len(set(skins.values())), len(self.LOOKS))
+        with self.assertRaises(SystemExit):
+            asf_pixelize.load_palette(PAL_PATH, look="nobody")
+
+    def test_every_look_is_32_on_its_swatch_with_face_parts_and_outline(self):
+        for look in self.LOOKS:
+            pal, stages = self._run(look)
+            final = stages["outline"]
+            self.assertEqual(final.size, (32, 32), look)
+            allowed = set(pal["list"])
+            counts = {}
+            for y in range(32):
+                for x in range(32):
+                    c = final.getpixel((x, y))
+                    self.assertIn(c, allowed, f"{look} off swatch at {x},{y}")
+                    counts[c] = counts.get(c, 0) + 1
+            col = pal["colors"]
+            self.assertGreater(counts.get(col["band"], 0) + counts.get(col["band_hi"], 0), 20, look)
+            self.assertGreater(counts.get(col["skin"], 0) + counts.get(col["skin_lo"], 0), 30, look)
+            self.assertGreater(counts.get(pal["ink"], 0), 20, look)
+            self.assertGreaterEqual(counts.get(col["eyes"], 0), 1, f"{look} eyes survive the vote")
+            self.assertGreaterEqual(counts.get(col["mouth"], 0), 2, f"{look} mouth survives the vote")
+            self.assertEqual(final.getpixel((0, 0)), pal["bg"], "corner stays background")
+
+    def test_looks_are_distinct(self):
+        data = {look: self._run(look)[1]["outline"].tobytes() for look in self.LOOKS}
+        self.assertEqual(len(set(data.values())), len(self.LOOKS))
+
+    def test_no_baked_chest_number(self):
+        # The HUD stamps the roster number at runtime, so the cells it uses stay suit-coloured.
+        for look in self.LOOKS:
+            pal, stages = self._run(look)
+            collar = pal["colors"]["collar"]
+            hits = sum(1 for y in range(24, 29) for x in range(18, 21) if stages["outline"].getpixel((x, y)) == collar)
+            self.assertEqual(hits, 0, look)
+
+    def test_committed_pngs_match_a_fresh_run(self):
+        for look in self.LOOKS:
+            committed = Image.open(ROOT / "art" / "portraits" / f"crew_{look}.png").convert("RGB")
+            fresh = self._run(look)[1]["outline"]
+            self.assertEqual(committed.tobytes(), fresh.tobytes(), look)
+
+    def test_stages_strip_and_sheet_write(self):
+        pal, stages = self._run("turgan")
         with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "stages.png"
-            canvas = asf_pixelize.write_stages(stages, path)
-            self.assertTrue(path.is_file())
+            canvas = asf_pixelize.write_stages(stages, Path(d) / "stages.png")
+            self.assertTrue((Path(d) / "stages.png").is_file())
             self.assertGreaterEqual(canvas.size[0], 800)
             self.assertEqual(len(stages), 4)
+            sheet = asf_pixelize.write_sheet([("turgan", stages["source"], stages["outline"])], Path(d) / "sheet.png")
+            self.assertTrue((Path(d) / "sheet.png").is_file())
+            self.assertGreater(sheet.size[1], 500)
 
 
 if __name__ == "__main__":
