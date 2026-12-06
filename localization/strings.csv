@@ -321,3 +321,21 @@ UI_SHIP_ALERT_FIRE,Fire · {room},화재 · {room},火災 · {room},起火 · {r
 UI_SHIP_ALERT_BREACH,Breach · {room},파공 · {room},破孔 · {room},破口 · {room}
 UI_SHIP_RESUME,Resume,재생,再開,继续
 UI_SHIP_TIP_CHARGE,Charge {pct}%,충전 {pct}%,チャージ {pct}%,充能 {pct}%
+CQB_HUD_PART_WOUNDED,Wounded,부상,負傷,受伤
+CQB_HUD_PART_DISABLED,Disabled,불능,機能不全,失能
+CQB_HUD_PART_TIP_HP,{part}: {hp}/{max_hp} · {state},{part}: {hp}/{max_hp} · {state},{part}: {hp}/{max_hp} · {state},{part}: {hp}/{max_hp} · {state}
+CQB_HUD_SLOT_IMPLANT,Implant: {name},임플란트: {name},インプラント: {name},植入物: {name}
+CQB_IMPLANT_RETINAL_IR_OVERLAY_NAME,Retinal IR overlay,망막 적외선 덧씌움,網膜赤外線オーバーレイ,视网膜红外叠层
+CQB_IMPLANT_RETINAL_IR_OVERLAY_DESC,Vision +1. Glare: aim -5 outside blackouts.,시야 +1. 눈부심: 정전이 아니면 명중 -5.,視界+1。眩光: 停電時以外は命中-5。,视野+1。眩光: 非断电时命中-5。
+CQB_IMPLANT_CRANIAL_CERAMIC_CAP_NAME,Cranial ceramic cap,두개 세라믹 캡,頭蓋セラミックキャップ,颅骨陶瓷盖
+CQB_IMPLANT_CRANIAL_CERAMIC_CAP_DESC,Head HP +2. Headaches: aim -3 (not Turgan).,머리 HP +2. 두통: 명중 -3 (투르간 제외).,頭HP+2。頭痛: 命中-3 (トゥルガン除く)。,头部HP+2。头痛: 命中-3 (图尔干除外)。
+CQB_IMPLANT_HEMOSTATIC_MESH_NAME,Hemostatic mesh,지혈 망,止血メッシュ,止血网
+CQB_IMPLANT_HEMOSTATIC_MESH_DESC,Bleeding -1 HP per turn.,출혈 피해 턴당 -1.,出血ダメージ毎ターン-1。,流血伤害每回合-1。
+CQB_IMPLANT_CERAMIC_RIB_LATTICE_NAME,Ceramic rib lattice,세라믹 갈비 격자,セラミック肋骨格子,陶瓷肋骨格架
+CQB_IMPLANT_CERAMIC_RIB_LATTICE_DESC,Torso HP +3. Extra mass: high-g strain +10%.,몸통 HP +3. 무게 때문에 고중력 부담 +10%.,胴体HP+3。重量増: 高G負担+10%。,躯干HP+3。增重: 高G负担+10%。
+CQB_IMPLANT_SERVO_TENDON_SLEEVE_NAME,Servo-tendon sleeve,서보 힘줄 슬리브,サーボ腱スリーブ,伺服肌腱套
+CQB_IMPLANT_SERVO_TENDON_SLEEVE_DESC,Aim +5. Two-handed with one arm out. Servo whine.,명중 +5. 한 팔 불능에도 양손 무기. 서보 소음.,命中+5。片腕不全でも両手武器可。駆動音。,命中+5。单臂失能仍可用双手武器。伺服噪音。
+CQB_IMPLANT_ANKLE_EXO_BRACE_NAME,Ankle exo-brace,발목 외골격,足首外骨格,踝部外骨骼
+CQB_IMPLANT_ANKLE_EXO_BRACE_DESC,Ignores one disabled leg. Sprint aim -5.,다리 하나 불능 무시. 질주 명중 -5.,片脚の不全を無視。疾走時命中-5。,忽略一条腿失能。冲刺命中-5。
+CQB_IMPLANT_PAIN_GATE_SHUNT_NAME,Pain-gate shunt,통증 차단 션트,痛覚遮断シャント,痛觉阻断分流器
+CQB_IMPLANT_PAIN_GATE_SHUNT_DESC,Downed: +1 turn before death. AP -1 after.,쓰러짐: 사망까지 +1턴. 이후 AP -1.,ダウン: 死亡まで+1ターン。後でAP-1。,倒地: 死亡前+1回合。之后AP-1。

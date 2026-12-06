@@ -106,15 +106,22 @@ func _ready() -> void:
 			var contract: String = _arg("--contract=")
 			if contract == "":
 				contract = CqbPlay.contract
+			var opts: Dictionary = {"contract": contract}
+			if _has_arg("--cqb-part-hp"):
+				opts["part_hp"] = true   # R1 dev flag: per-part HP and implants on for this battle
 			if _has_arg("--cqb-preview") or _arg("--cqb-preview=") != "":
 				# ISO-5 art previews: a three-man squad in the airlock, two hostiles behind cover.
-				start_battle(data.registry, MAP_ID, seed_value, PREVIEW_SQUAD, {"contract": contract, "enemies": PREVIEW_ENEMIES})
+				opts["enemies"] = PREVIEW_ENEMIES
+				var psq: Array = PREVIEW_SQUAD.duplicate(true)
+				if opts.has("part_hp"):   # R18 preview: the captain wears two implants
+					psq[0]["implants"] = {"head": "retinal_ir_overlay", "arms": "servo_tendon_sleeve"}
+				start_battle(data.registry, MAP_ID, seed_value, psq, opts)
 				if _arg("--cqb-preview=") == "cutaway":
 					_preview_cutaway()
 				elif _arg("--cqb-preview=") == "poses":
 					_preview_poses()
 			else:
-				start_battle(data.registry, MAP_ID, seed_value, CqbPlay.default_squad(), {"contract": contract})
+				start_battle(data.registry, MAP_ID, seed_value, CqbPlay.default_squad(), opts)
 			if _has_arg("--cqb-demo"):
 				_run_demo()
 			_apply_cursor_arg(_arg("--cqb-cursor="))
@@ -943,6 +950,14 @@ func dev_command(cmd: String, args: PackedStringArray) -> String:
 			pk.shift_pressed = true
 			pk.pressed = true
 			get_viewport().push_input(pk)
+			return ""
+		"part_hit":
+			# Dev (R3): part_hit <unit> <part> <damage>, lethal, no roll for the hit itself.
+			if args.size() < 3 or battle.unit(args[0]) == null:
+				return "usage: part_hit <unit> <part> <damage>"
+			var hr: Dictionary = {"damage": args[2].to_int(), "nonlethal": false, "part": args[1], "dead_units": [] as Array[String]}
+			battle._apply_hit(battle.unit(args[0]), hr)
+			refresh()
 			return ""
 	return "unknown command '%s'" % cmd
 

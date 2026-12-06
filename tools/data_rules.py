@@ -706,6 +706,11 @@ def extra_keys(docs):
     for it in st.get("items", []) if isinstance(st, dict) else []:
         if isinstance(it, dict) and it.get("name_key"):
             out.append((f"cqb_rules.stances.{it.get('id')}.name_key", it["name_key"]))
+    imp = docs.get("cqb_rules", {}).get("implants", {})
+    for it in imp.get("items", []) if isinstance(imp, dict) else []:
+        for f in ("name_key", "desc_key"):
+            if isinstance(it, dict) and it.get(f):
+                out.append((f"cqb_rules.implants.{it.get('id')}.{f}", it[f]))
     for name, m in sorted(docs.get(MAP_DIR, {}).items()):
         if m.get("name_key"):
             out.append((f"{MAP_DIR}/{name}.name_key", m["name_key"]))

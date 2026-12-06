@@ -14,6 +14,10 @@ var rules: Dictionary
 var cfg: Dictionary
 
 
+## R1/R22: play with per-part HP on (tests only; the sim report and golden hash use the data flag, off).
+var part_hp: bool = false
+
+
 func _init(registry: DataRegistry) -> void:
 	reg = registry
 	rules = reg.cqb_rules()
@@ -101,8 +105,10 @@ func enemies(size: int, tier_index: int, seed_value: int) -> Array:
 ## Plays one battle to the end or bot_sim.max_turns. -> {"outcome", "turns", "ship_seconds", "captain_alive",
 ## "crew_dead", "enemies"} (ints and strings only).
 func play(size: int, tier_index: int, seed_value: int) -> Dictionary:
-	var b: CqbBattle = CqbBattle.create(reg, str(cfg["map"]), seed_value, squad(size),
-			{"contract": str(cfg["contract"]), "enemies": enemies(size, tier_index, seed_value)})
+	var opts: Dictionary = {"contract": str(cfg["contract"]), "enemies": enemies(size, tier_index, seed_value)}
+	if part_hp:
+		opts["part_hp"] = true   # R22 flag-on sanity runs; the default report keeps M1 rules
+	var b: CqbBattle = CqbBattle.create(reg, str(cfg["map"]), seed_value, squad(size), opts)
 	var bot: CqbBot = CqbBot.new(b)
 	var ai: CqbAi = CqbAi.new(b)
 	var max_turns: int = int(cfg["max_turns"])

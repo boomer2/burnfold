@@ -40,6 +40,12 @@ var patrol: Array[Vector2i] = []   # enemies: patrol points from the spawn entry
 var move_cells_per_ap_delta: int = 0
 ## Species: limb injuries ignored per battle (Turgan 1). M1-06 spends these when injuries exist.
 var injury_ignores_left: int = 0
+## Part HP (R2-R14): filled only when part_hp is enabled; empty otherwise (to_dict leaves them out then).
+var part_hp: Dictionary = {}     # part id -> HP left
+var part_max: Dictionary = {}    # part id -> max HP (R2, implant bonus included)
+## Implants (R15): slot -> implant id ("" = empty). Active only when part_hp is enabled.
+var implants: Dictionary = {}
+var implant_fx: Dictionary = {}  # CqbImplants.effects() of the active loadout (empty when off)
 
 ## Per-turn bookkeeping.
 var acted_this_turn: bool = false   # any AP spent or action taken; stance is locked afterwards
@@ -53,7 +59,7 @@ func can_act() -> bool:
 
 ## Snapshot used for replay comparison and saves. Keys are sorted by Godot's JSON writer when needed.
 func to_dict() -> Dictionary:
-	return {
+	var d: Dictionary = {
 		"id": id, "side": side, "species": species, "weapon": weapon, "enemy_type": enemy_type,
 		"max_hp": max_hp, "hp": hp, "stance": stance, "ap": ap, "cell": [cell.x, cell.y],
 		"captain": captain, "target": target, "downed": downed, "restrained": restrained, "dead": dead, "alerted": alerted,
@@ -64,3 +70,8 @@ func to_dict() -> Dictionary:
 		"move_cells_per_ap_delta": move_cells_per_ap_delta, "injury_ignores_left": injury_ignores_left,
 		"acted_this_turn": acted_this_turn, "move_left": move_left,
 	}
+	if not part_hp.is_empty():
+		d["part_hp"] = part_hp.duplicate()
+		d["part_max"] = part_max.duplicate()
+		d["implants"] = implants.duplicate()
+	return d

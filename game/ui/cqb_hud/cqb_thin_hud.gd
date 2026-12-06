@@ -6,12 +6,12 @@ extends CqbIsoHud
 ##   top-right     map, contract, ship time, alarm pips; the action list under it
 ##   bottom-left   log (lines coloured by kind), then the selected unit: 32x32 ASF portrait
 ##                 (24x24 code-painted fallback when the file is missing), HP, stance
-##                 chips, a small body silhouette and three kit slots (weapon, crew traits, then
-##                 empty implant slots: there is no implant data yet); hover a slot for its name
+##                 chips, a small body silhouette and three kit slots (weapon, implants, crew
+##                 traits, then empty implant slots); hover a slot for its name
 ##   bottom        part readout: HEAD / TORSO / L.ARM / R.ARM / L.LEG / R.LEG, each coloured by
 ##                 its state with a state mark (OK green bar, fracture or stabilised bleed amber,
-##                 bleeding red drop); hover a part for the words. The battle has no per-part
-##                 HP, so the state is shown instead of numbers
+##                 bleeding red drop); hover a part for the words. With part HP on (R4) each cell
+##                 shows "R.ARM 3/5" in 3x5 digits coloured ok / wounded / disabled instead
 ##   bottom-right  squad roster (click to select)
 ##   shot tooltip  thin amber plate placed beside the target, clear of figures and the line of fire
 ## Same screen calls as CqbIsoHud (hit_at / click_at / hud_command): every button, hotkey and
@@ -40,6 +40,15 @@ const PART_KEYS: Dictionary = {
 const PART_ORDER: Array[String] = ["head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"]
 const T_RED: Color = Color8(236, 84, 72)
 const SLOT_N: int = 3
+## Our 3x5 digits (and slash) for the R4 part HP numbers: 4 px advance, so "10/10" is 19 px.
+const MINI_DIGITS: Dictionary = {
+	"0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "010", "010", "111"],
+	"2": ["110", "001", "010", "100", "111"], "3": ["110", "001", "010", "001", "110"],
+	"4": ["101", "101", "111", "001", "001"], "5": ["111", "100", "110", "001", "110"],
+	"6": ["011", "100", "111", "101", "111"], "7": ["111", "001", "010", "010", "010"],
+	"8": ["111", "101", "111", "101", "111"], "9": ["111", "101", "111", "001", "110"],
+	"/": ["001", "001", "010", "100", "100"],
+}
 const ACT_X: float = 537.0
 const ACT_Y: float = 38.0
 const ACT_W: float = 99.0
@@ -138,7 +147,9 @@ func hit_at(p: Vector2) -> String:
 
 ## Readout row for a part: {"part", "label_key", "state_key", "color"} from the unit's injuries
 ## (CqbUnitPanel.part_state): OK (green), bleeding (red), stabilised bleed or fracture (amber).
-static func part_row(u: CqbUnit, part: String) -> Dictionary:
+static func part_row(u: CqbUnit, part: String, wounded_pct: int = 50) -> Dictionary:
+	if not u.part_hp.is_empty():
+		return part_hp_row(u, part, wounded_pct)
 	var st: Dictionary = CqbUnitPanel.part_state(u.injuries, part)
 	var t: String = str(st["type"])
 	var key: String = "CQB_HUD_PART_OK"
@@ -152,6 +163,21 @@ static func part_row(u: CqbUnit, part: String) -> Dictionary:
 	var mark: String = "ok" if t == "" else ("stable" if t == "bleed" and bool(st["stabilized"]) else t)
 	return {"part": part, "label_key": PART_KEYS[part], "name_key": "CQB_PART_" + part.to_upper(),
 			"state_key": key, "color": col, "mark": mark}
+
+
+## R4 row (part HP on): adds "hp"/"max"; colour and words by state (ok green, wounded amber, disabled red).
+## "bleeding" turns the side bar red while the numbers keep the state colour.
+static func part_hp_row(u: CqbUnit, part: String, wounded_pct: int) -> Dictionary:
+	var hp: int = int(u.part_hp.get(part, 0))
+	var mx: int = int(u.part_max.get(part, 1))
+	var state: String = CqbPartHp.state({"wounded_pct": wounded_pct}, hp, mx)
+	var col: Color = {"ok": GREEN, "wounded": T_AMBER, "disabled": T_RED}[state]
+	var key: String = {"ok": "CQB_HUD_PART_OK", "wounded": "CQB_HUD_PART_WOUNDED", "disabled": "CQB_HUD_PART_DISABLED"}[state]
+	var st: Dictionary = CqbUnitPanel.part_state(u.injuries, part)
+	var bleeding: bool = str(st["type"]) == "bleed" and not bool(st["stabilized"])
+	return {"part": part, "label_key": PART_KEYS[part], "name_key": "CQB_PART_" + part.to_upper(),
+			"state_key": key, "color": col, "mark": "bleed" if bleeding else state, "hp": hp, "max": mx,
+			"bar": T_RED if bleeding else col}
 
 
 func part_cell(i: int) -> Rect2:
@@ -169,7 +195,7 @@ func slot_rect(i: int) -> Rect2:
 
 
 ## What fills the three kit slots, from data the unit already has: its weapon (cqb_weapons),
-## then its crew traits (crew_traits), then empty implant slots (implants have no data yet).
+## then installed implants (R15, cqb_rules.implants), then crew traits (crew_traits), then empty slots.
 func slots(u: CqbUnit) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if u == null:
@@ -178,6 +204,12 @@ func slots(u: CqbUnit) -> Array[Dictionary]:
 	if u.weapon != "":
 		var w: Dictionary = reg.cqb_weapon(u.weapon) if reg != null else {}
 		out.append({"kind": "weapon", "id": u.weapon, "name_key": str(w.get("name_key", u.weapon)), "class": str(w.get("class", ""))})
+	if reg != null:
+		for s: String in CqbImplants.slots(reg.cqb_rules()):   # R15: installed implants, slot order
+			var iid: String = str(u.implants.get(s, ""))
+			if iid != "" and out.size() < SLOT_N:
+				var idef: Dictionary = CqbImplants.implant_def(reg.cqb_rules(), iid)
+				out.append({"kind": "implant", "id": iid, "name_key": str(idef.get("name_key", iid)), "slot": s})
 	for t: String in u.traits:
 		if out.size() >= SLOT_N:
 			break
@@ -195,6 +227,8 @@ func slot_text(slot: Dictionary) -> String:
 			return Localization.format(tr("CQB_HUD_SLOT_WEAPON"), {"name": tr(str(slot["name_key"]))})
 		"trait":
 			return Localization.format(tr("CQB_HUD_SLOT_TRAIT"), {"name": tr(str(slot["name_key"]))})
+		"implant":
+			return Localization.format(tr("CQB_HUD_SLOT_IMPLANT"), {"name": tr(str(slot["name_key"]))})
 	return tr("CQB_HUD_SLOT_EMPTY")
 
 
@@ -547,9 +581,25 @@ func _draw_parts(u: CqbUnit) -> void:
 		var col: Color = row["color"]
 		if hover == "part:" + PART_ORDER[i]:
 			draw_rect(r, Color(GREEN, 0.15))
+		if row.has("hp"):
+			var num: String = "%d/%d" % [int(row["hp"]), int(row["max"])]
+			var nw: float = float(num.length() * 4 - 1)
+			draw_rect(Rect2(r.position + Vector2(0, 5), Vector2(2, 6)), row["bar"])
+			_text(r.position + Vector2(4, 0), tr(str(row["label_key"])), T_MAIN if col == GREEN else col, r.size.x - nw - 3.0)
+			_mini_number(Vector2(r.end.x - nw, r.position.y + 6.0), num, col)
+			continue
 		draw_rect(Rect2(r.position + Vector2(0, 5), Vector2(2, 6)), col)
 		_text(r.position + Vector2(4, 0), tr(str(row["label_key"])), T_MAIN if col == GREEN else col, r.size.x - 14.0)
 		_part_mark(Vector2(r.end.x - 8.0, r.position.y + 4.0), str(row["mark"]), col)
+
+
+func _mini_number(p: Vector2, s: String, col: Color) -> void:
+	for i: int in s.length():
+		var rows: Array = MINI_DIGITS.get(s[i], [])
+		for y: int in rows.size():
+			for x: int in 3:
+				if str(rows[y])[x] == "1":
+					draw_rect(Rect2(p + Vector2(float(i * 4 + x), float(y)), Vector2.ONE), col)
 
 
 ## 7x8 state marks: a full bar (OK), a drop (bleeding), a hollow drop (stabilised), a break.
@@ -592,6 +642,13 @@ func _slot_icon(p: Vector2, slot: Dictionary) -> void:
 				draw_rect(Rect2(p + Vector2(3, 1), Vector2(1, 5)), tc)
 			if pol == "flavor":
 				draw_rect(Rect2(p + Vector2(2, 2), Vector2(3, 3)), tc)
+		"implant":
+			# a chip: 5x5 hollow square with pins (our own mark)
+			draw_rect(Rect2(p + Vector2(1, 1), Vector2(5, 5)), CqbHudStyle.CYAN, false)
+			draw_rect(Rect2(p + Vector2(3, 3), Vector2(1, 1)), CqbHudStyle.CYAN)
+			for k: int in 2:
+				draw_rect(Rect2(p + Vector2(2 + k * 2, 0), Vector2(1, 1)), CqbHudStyle.CYAN)
+				draw_rect(Rect2(p + Vector2(2 + k * 2, 6), Vector2(1, 1)), CqbHudStyle.CYAN)
 		_:
 			draw_rect(Rect2(p + Vector2(3, 1), Vector2(1, 5)), Color(GREEN_DIM, 0.6))
 			draw_rect(Rect2(p + Vector2(1, 3), Vector2(5, 1)), Color(GREEN_DIM, 0.6))
@@ -618,6 +675,12 @@ func hover_text() -> String:
 		return slot_text(kit[i]) if i >= 0 and i < kit.size() else ""
 	if hover.begins_with("part:") and PART_KEYS.has(hover.substr(5)):
 		var row: Dictionary = part_row(u, hover.substr(5))
+		if row.has("hp"):
+			var words: String = tr(str(row["state_key"]))
+			if str(row["mark"]) == "bleed":
+				words = tr("CQB_INJURY_BLEED")
+			return Localization.format(tr("CQB_HUD_PART_TIP_HP"), {"part": tr(str(row["name_key"])),
+					"hp": str(row["hp"]), "max_hp": str(row["max"]), "state": words})
 		return Localization.format(tr("CQB_HUD_PART_TIP"), {"part": tr(str(row["name_key"])), "state": tr(str(row["state_key"]))})
 	return ""
 
