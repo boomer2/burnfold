@@ -97,25 +97,62 @@ def turret():
     return m
 
 
+# Two-part sentry (articulated pilot). `turret_base` stays on the deck; `turret_gun` turns on the pivot.
+# Both are baked with the pivot as their ground anchor (see ARTICULATED), so drawing them at the same
+# point lines them up. Same palette as turret().
+PIVOT = (7, 7)         # turret_base volume centre; turret_gun / turret_wreck use (7, 12) / (7, 7)
+GUN_Z = 7              # the gun starts on top of the base drum
+
+
+def turret_base():
+    m = Vox(14, 14, 8)
+    m.box(1, 13, 1, 13, 0, 3, (86, 96, 114))
+    m.box(1, 13, 1, 2, 2, 3, (214, 170, 52))              # hazard edges
+    m.box(1, 13, 12, 13, 2, 3, (214, 170, 52))
+    m.cyl_z(7, 7, 4.0, 3, GUN_Z, (118, 130, 152), (160, 172, 192))   # pivot drum
+    return m
+
+
+def turret_gun(kick=0):
+    """Housing, barrel and eye around the pivot (7, 12), nose to +y. `kick` 1 is the recoil pose: the
+    housing slips back a voxel and the barrel slides three back into it."""
+    m = Vox(14, 24, 12)
+    house, house_lo, barrel = (140, 152, 172), (96, 106, 126), (44, 50, 62)
+    h = -1 if kick else 0
+    b = -3 if kick else 0
+    m.box(4, 10, 10 + h, 19 + h, GUN_Z, 11, house)        # gun housing
+    m.box(4, 10, 10 + h, 13 + h, GUN_Z, 11, house_lo)
+    m.box(6, 8, 19 + b, 24 + b, 8, 10, barrel)            # barrel
+    m.box(6, 8, 21 + b, 23 + b, 10, 11, barrel)
+    m.box(6, 8, 15 + h, 16 + h, 11, 12, (110, 222, 232))  # sensor eye
+    m.box(4, 10, 13 + h, 14 + h, 9, 10, (214, 170, 52))
+    return m
+
+
+def turret_gun_recoil():
+    return turret_gun(1)
+
+
 
 def turret_wreck():
     """Collapsed, scorched sentry: the base stays, the housing has fallen over, the barrel is snapped
-    off on the deck, the eye is dark. Same palette as turret(), sooted."""
-    m = Vox(14, 16, 7)
+    off on the deck, the eye is dark. Same palette and base as turret_base(), sooted; baked about the
+    same pivot so a wreck replaces a live turret without shifting."""
+    m = Vox(14, 24, 8)
     base, soot, rust = (52, 58, 70), (28, 26, 24), (92, 48, 32)
     house, house_lo, barrel = (86, 92, 104), (60, 64, 74), (36, 38, 44)
-    m.box(2, 12, 1, 11, 0, 3, base)
-    m.box(2, 12, 1, 2, 2, 3, (140, 108, 36))              # faded hazard
-    m.box(2, 12, 10, 11, 2, 3, soot)
-    m.cyl_z(7, 6, 3.2, 3, 5, (70, 76, 88), (44, 48, 56))  # stub of the pivot
+    m.box(1, 13, 1, 13, 0, 3, base)
+    m.box(1, 13, 1, 2, 2, 3, (140, 108, 36))              # faded hazard
+    m.box(1, 13, 12, 13, 2, 3, soot)
+    m.cyl_z(7, 7, 3.4, 3, 5, (70, 76, 88), (44, 48, 56))  # stub of the pivot
     # housing dumped on its side toward the barrel's old heading ( +y )
-    m.box(4, 10, 6, 13, 2, 6, house)
-    m.box(4, 10, 6, 8, 2, 6, house_lo)
-    m.box(5, 9, 11, 16, 3, 5, barrel)                     # snapped barrel on the deck
-    m.box(6, 8, 14, 16, 3, 4, barrel)
+    m.box(4, 10, 7, 15, 2, 6, house)
+    m.box(4, 10, 7, 10, 2, 6, house_lo)
+    m.box(5, 9, 14, 21, 3, 5, barrel)                     # snapped barrel on the deck
+    m.box(6, 8, 18, 21, 3, 4, barrel)
     m.box(6, 8, 9, 10, 5, 6, soot)                        # dead eye
-    m.box(3, 6, 4, 7, 3, 5, rust)                         # scorch on the base
-    m.box(8, 11, 3, 6, 1, 3, soot)
+    m.box(2, 6, 3, 7, 3, 5, rust)                         # scorch on the base
+    m.box(8, 12, 3, 7, 1, 3, soot)
     return m
 
 
@@ -160,8 +197,21 @@ ASSETS = {
     "missile": (missile, 0.6, 0.6),
     "drone": (drone, 0.62, 0.6),
     "turret": (turret, 0.78, 0.72),
+    "turret_base": (turret_base, 0.78, 0.72),
+    "turret_gun": (turret_gun, 0.78, 0.72),
+    "turret_gun_recoil": (turret_gun_recoil, 0.78, 0.72),
     "turret_wreck": (turret_wreck, 0.78, 0.72),
     "crate": (crate, 0.78, 0.72),
     "barrel": (barrel, 0.78, 0.72),
     "console": (console, 0.78, 0.72),
+}
+
+
+# Assets that are cropped to their occupied box before slicing and baked about a pivot (voxel x, y):
+# id -> (pivot_x, pivot_y). Their sheets all share the pivot as ground anchor.
+ARTICULATED = {
+    "turret_base": (7, 7),
+    "turret_gun": (7, 12),
+    "turret_gun_recoil": (7, 12),
+    "turret_wreck": (7, 7),
 }

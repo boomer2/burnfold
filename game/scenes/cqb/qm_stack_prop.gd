@@ -10,6 +10,38 @@ var frame: int = 0
 var level: float = 1.0
 ## Turrets turn toward the nearest visible hostile; plain props keep their frame.
 var aims: bool = false
+## Seconds of recoil left for a two-part turret (the gun shows its kicked-back sheet while > 0).
+var recoil_left: float = 0.0
+## Dev previews freeze the recoil pose.
+var recoil_hold: bool = false
+
+const RECOIL_SEC: float = 0.16
+
+
+func _ready() -> void:
+	set_process(false)
+
+
+## A shot: the gun kicks back for a moment. Plain props and wrecks have no gun part, so this is a no-op there.
+func kick(sec: float = RECOIL_SEC, hold: bool = false) -> void:
+	if not StackArt.has_parts(art_id):
+		return
+	recoil_left = sec
+	recoil_hold = hold
+	set_process(not hold)
+	queue_redraw()
+
+
+func recoiling() -> bool:
+	return recoil_hold or recoil_left > 0.0
+
+
+func _process(delta: float) -> void:
+	recoil_left -= delta
+	if recoil_left <= 0.0:
+		recoil_left = 0.0
+		set_process(false)
+	queue_redraw()
 
 
 func set_frame(f: int) -> void:
@@ -27,4 +59,5 @@ func set_level(l: float) -> void:
 
 
 func _draw() -> void:
-	StackArt.draw(self, art_id, Vector2.ZERO, frame)
+	if not StackArt.draw_parts(self, art_id, Vector2.ZERO, frame, recoiling()):
+		StackArt.draw(self, art_id, Vector2.ZERO, frame)

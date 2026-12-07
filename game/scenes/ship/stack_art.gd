@@ -10,6 +10,11 @@ const DIR := "res://art/stack/"
 ## Hull sheet per ship id (data/ships/*.json); ships without one get no heading chip.
 const HULLS := {"sparrow": "sparrow", "smuggler_runner": "smuggler"}
 
+## Two-part props (tools/sprite_stack ARTICULATED): a base that never turns plus a gun that turns on
+## the pivot, each its own 16-direction sheet with the pivot as ground anchor. `recoil` is the gun
+## sheet for the short kick after a shot. Drawn as two blits; there is no runtime slice stacking.
+const PARTS := {"turret": {"base": "turret_base", "gun": "turret_gun", "recoil": "turret_gun_recoil"}}
+
 static var _cache: Dictionary = {}
 
 
@@ -50,6 +55,27 @@ static func draw(ci: CanvasItem, id: String, at: Vector2, frame: int, tint: Colo
 	var src: Rect2 = Rect2(float(posmod(frame, DIRS) * fw), 0.0, float(fw), float(fh))
 	var pos: Vector2 = at.floor() - Vector2(float(anchor[0]), float(anchor[1]))
 	ci.draw_texture_rect_region(s["tex"] as Texture2D, Rect2(pos, Vector2(float(fw), float(fh))), src, tint)
+	return true
+
+
+## True when `id` is a two-part prop whose sheets are all present.
+static func has_parts(id: String) -> bool:
+	if not PARTS.has(id):
+		return false
+	for part: Variant in (PARTS[id] as Dictionary).values():
+		if sheet(str(part)).is_empty():
+			return false
+	return true
+
+
+## Draw a two-part prop: the base at its fixed frame 0, then the gun turned to `frame` (or its
+## recoil pose). False, and nothing drawn, when `id` has no parts, so callers fall back to draw().
+static func draw_parts(ci: CanvasItem, id: String, at: Vector2, frame: int, recoil: bool = false, tint: Color = Color.WHITE) -> bool:
+	if not has_parts(id):
+		return false
+	var parts: Dictionary = PARTS[id]
+	draw(ci, str(parts["base"]), at, 0, tint)
+	draw(ci, str(parts["recoil"] if recoil else parts["gun"]), at, frame, tint)
 	return true
 
 

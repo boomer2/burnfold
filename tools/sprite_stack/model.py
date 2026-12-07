@@ -72,5 +72,16 @@ class Vox:
                         self.put(x, y, z, col_top if (col_top and z == z1 - 1) else col)
 
 
+def crop(m):
+    """(tight copy of m, (x0, y0, z0)): views_to_slices.py stretches whatever it is given to fill its
+    box, so articulated parts are cropped to their occupied box first and baked with the offset."""
+    xs, ys, zs = zip(*m.v.keys())
+    x0, y0, z0 = min(xs), min(ys), min(zs)
+    c = Vox(max(xs) - x0 + 1, max(ys) - y0 + 1, max(zs) - z0 + 1)
+    for (x, y, z), col in m.v.items():
+        c.put(x - x0, y - y0, z - z0, col)
+    return c, (x0, y0, z0)
+
+
 def shade(col, k):
     return tuple(max(0, min(255, int(c * k))) for c in col)
