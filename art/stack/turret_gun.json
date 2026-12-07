@@ -1,0 +1,14 @@
+{
+ "id": "turret_gun",
+ "frames": 16,
+ "fw": 29,
+ "fh": 34,
+ "anchor": [
+  14,
+  21
+ ],
+ "squash": 0.78,
+ "zk": 0.72,
+ "slices": 5,
+ "z0": 7
+}

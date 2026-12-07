@@ -286,6 +286,13 @@ func add_stack_prop(art_id: String, at: Vector2i, aims: bool = false, face: int 
 	return p
 
 
+## A turret's gun kicks back after it fires (visual only). `hold` freezes the pose for dev previews.
+func kick_turret(unit_id: String, hold: bool = false) -> void:
+	var spr: QmCrewSprite = _units.get(unit_id, null) as QmCrewSprite
+	if spr != null and spr.has_node("stack_turret"):
+		(spr.get_node("stack_turret") as QmStackProp).kick(QmStackProp.RECOIL_SEC, hold)
+
+
 func stack_props() -> Array[QmStackProp]:
 	return _stack_props
 
@@ -414,6 +421,7 @@ func play_action(unit_id: String, action: Dictionary, res: Dictionary, prev_path
 				if t.cell != u.cell:
 					spr.dir8 = QmCrewPainter.dir_of(Vector2(t.cell - u.cell))
 				_effects.append(shot_fx(u.cell, t.cell, bool(res.get("hit", false)), battle.turn * 31 + u.ammo))
+				kick_turret(unit_id)
 				_play_shot_sounds(bool(res.get("hit", false)))
 				record_combat(unit_id, action, res)
 				if not (res.get("dead_units", []) as Array).is_empty() or not (res.get("downed_units", []) as Array).is_empty():

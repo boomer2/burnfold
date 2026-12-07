@@ -1,0 +1,14 @@
+{
+ "id": "turret_gun_recoil",
+ "frames": 16,
+ "fw": 23,
+ "fh": 29,
+ "anchor": [
+  11,
+  18
+ ],
+ "squash": 0.78,
+ "zk": 0.72,
+ "slices": 5,
+ "z0": 7
+}

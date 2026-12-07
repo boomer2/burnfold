@@ -823,6 +823,8 @@ func _preview_turret() -> void:
 			best = m
 	if best != null and _map.has_method("board") and _map.board() != null:
 		_map.board().preview_shot_fx(tur.cell, best.cell, true)
+		if _map.board().has_method("kick_turret"):
+			_map.board().kick_turret(tur.id, true)
 	cursor = tur.cell
 	refresh()
 

@@ -3,7 +3,13 @@ extends GutTest
 ## with its heading, the ship heading chips and the CQB turret / props. Visual only: nothing here
 ## touches sim state (the golden summary_hash stays as it was).
 
-const IDS: Array[String] = ["sparrow", "smuggler", "missile", "drone", "turret", "turret_wreck", "crate", "barrel", "console"]
+const IDS: Array[String] = ["sparrow", "smuggler", "missile", "drone", "turret", "turret_base", "turret_gun", "turret_gun_recoil", "turret_wreck", "crate", "barrel", "console"]
+
+## Same squad as test_cqb_turret.gd.
+const SQUAD: Array = [
+	{"id": "cap", "species": "human", "weapon": "stun_pistol", "captain": true},
+	{"id": "gun", "species": "human", "weapon": "carbine"},
+]
 
 var reg: DataRegistry
 
@@ -31,7 +37,7 @@ func test_every_sheet_has_sixteen_drawn_frames() -> void:
 			assert_gt(opaque, 20, "%s frame %d is drawn" % [id, f])
 			seen[hash(fr.get_data())] = true
 		# A round barrel looks the same from every side and a box repeats every quarter turn.
-		var want: int = 1 if id == "barrel" else (4 if id == "crate" else StackArt.DIRS)
+		var want: int = 1 if id == "barrel" else (4 if id == "crate" or id == "turret_base" else StackArt.DIRS)
 		assert_gte(seen.size(), want, "%s: distinct frames" % id)
 
 
@@ -128,3 +134,67 @@ func test_cqb_turret_faces_the_nearest_visible_hostile_and_props_light_up() -> v
 	assert_eq(turret.frame, StackArt.frame_of(atan2(d.y, d.x)))
 	assert_gt(turret.level, 0.3, "floored light keeps it readable")
 	assert_eq(str(s.battle.state_dict()).hash(), hash_before, "props never touch the battle")
+
+
+# ------------------------------------------- two-part turret (base + gun) ----
+
+func test_the_sentry_is_a_fixed_base_plus_a_gun_with_a_recoil_pose() -> void:
+	assert_true(StackArt.has_parts("turret"))
+	assert_false(StackArt.has_parts("crate"), "plain props are one sheet")
+	assert_false(StackArt.has_parts("turret_wreck"), "a wreck is one sheet")
+	var base: Dictionary = StackArt.sheet("turret_base")
+	var gun: Dictionary = StackArt.sheet("turret_gun")
+	var rec: Dictionary = StackArt.sheet("turret_gun_recoil")
+	assert_eq(int(gun["z0"]), int(rec["z0"]), "recoil sits at the same height")
+	assert_gt(int(gun["z0"]), 0, "the gun is lifted onto the base")
+	assert_eq(int(base.get("z0", 0)), 0, "the base stands on the deck")
+	# Frame 0 of the gun and of its recoil pose differ (the barrel slides back), and every pose draws.
+	var g0: Image = (gun["tex"] as Texture2D).get_image().get_region(Rect2i(0, 0, int(gun["fw"]), int(gun["fh"])))
+	var r0: Image = (rec["tex"] as Texture2D).get_image().get_region(Rect2i(0, 0, int(rec["fw"]), int(rec["fh"])))
+	var opaque := func(im: Image) -> int:
+		var n: int = 0
+		for y: int in im.get_height():
+			for x: int in im.get_width():
+				if im.get_pixel(x, y).a > 0.0:
+					n += 1
+		return n
+	assert_lt(int(opaque.call(r0)), int(opaque.call(g0)), "the kicked-back barrel hides inside the housing")
+
+
+func test_a_shot_kicks_the_gun_for_a_moment_and_only_turrets_have_one() -> void:
+	var gun: QmStackProp = QmStackProp.new()
+	gun.art_id = "turret"
+	add_child_autofree(gun)
+	assert_false(gun.recoiling())
+	gun.kick()
+	assert_true(gun.recoiling())
+	gun._process(QmStackProp.RECOIL_SEC + 0.01)
+	assert_false(gun.recoiling(), "the gun settles back")
+	gun.kick(0.1, true)
+	gun._process(5.0)
+	assert_true(gun.recoiling(), "a held preview pose stays")
+	var wreck: QmStackProp = QmStackProp.new()
+	wreck.art_id = "turret_wreck"
+	add_child_autofree(wreck)
+	wreck.kick()
+	assert_false(wreck.recoiling(), "a wreck does not kick")
+	var crate: QmStackProp = QmStackProp.new()
+	crate.art_id = "crate"
+	add_child_autofree(crate)
+	crate.kick()
+	assert_false(crate.recoiling())
+
+
+func test_a_turret_shot_on_the_board_kicks_its_gun_without_touching_the_battle() -> void:
+	var s: Control = load("res://game/scenes/cqb/cqb_screen.tscn").instantiate()
+	add_child_autofree(s)
+	s.start_battle(reg, "m1_three_rooms", 5, SQUAD, {"contract": "dead_or_alive", "turrets": true,
+			"enemies": [{"enemy": "turret_sentry", "cell": [8, 2], "facing": 4}]})
+	var t: CqbUnit = s.battle.unit("turret_sentry_0")
+	var board: CqbTopBoard = (s.get_node("%MapView") as CqbMapView).top_board()
+	var gun: QmStackProp = board.unit_sprite(t.id).get_node("stack_turret") as QmStackProp
+	var before: int = str(s.battle.state_dict()).hash()
+	assert_false(gun.recoiling())
+	board.play_action(t.id, {"kind": CqbAction.SHOOT, "unit": t.id, "target": "cap"}, {"ok": true, "hit": true}, [] as Array[Vector2i])
+	assert_true(gun.recoiling(), "firing kicks the gun")
+	assert_eq(str(s.battle.state_dict()).hash(), before, "visual only")

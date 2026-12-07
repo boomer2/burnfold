@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "bounds": {
+    "w": 14,
+    "l": 24,
+    "h": 12
+  },
+  "center": [
+    6.5,
+    11.5,
+    0.0
+  ],
+  "parts": [
+    {
+      "name": "turret_base",
+      "w": 14,
+      "l": 14,
+      "h": 8,
+      "offset": [
+        0.0,
+        5.0,
+        0.0
+      ],
+      "pivot": [
+        7.0,
+        12.0,
+        0.0
+      ],
+      "axis": null,
+      "slices": "turret_base_slices.png",
+      "voxels": 640
+    },
+    {
+      "name": "turret_gun",
+      "w": 14,
+      "l": 24,
+      "h": 12,
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "pivot": [
+        7.0,
+        12.0,
+        7.0
+      ],
+      "axis": "z",
+      "slices": "turret_gun_slices.png",
+      "voxels": 242
+    }
+  ]
+}
