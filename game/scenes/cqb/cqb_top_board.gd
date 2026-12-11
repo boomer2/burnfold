@@ -67,6 +67,9 @@ var _top: _Layer
 var _door_open: Dictionary = {}  # Vector2i -> bool shown
 var _units: Dictionary = {}      # unit id -> QmCrewSprite
 var _stack_props: Array[QmStackProp] = []   # sprite-stacking pilot (dev flag only)
+var _retro_floor: Sprite2D
+var _retro_props: Array[Sprite2D] = []
+var _retro_img: Image
 var _queues: Dictionary = {}     # unit id -> Array[Vector2] waypoints still to walk
 var _work_left: Dictionary = {}  # unit id -> seconds of the reload pose
 var _effects: Array[Dictionary] = []
@@ -155,11 +158,60 @@ func build(b: CqbBattle) -> void:
 	_light_sig = ""
 	_field = QmLight.new_field(g)
 	_fog_img = null
+	_build_retro()
 	_built = true
 
 
 func deck_image() -> Image:
 	return _deck_img
+
+
+## Retro tiles sit over the procedural deck (which stays in deck_image for the palette tests).
+func _build_retro() -> void:
+	for n: Sprite2D in _retro_props:
+		n.free()
+	_retro_props.clear()
+	if battle == null:
+		return
+	if _retro_floor == null:
+		_retro_floor = Sprite2D.new()
+		_retro_floor.name = "RetroFloor"
+		_retro_floor.centered = false
+		_retro_floor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		add_child(_retro_floor)
+		move_child(_retro_floor, _deck.get_index() + 1)
+	_rebake_retro()
+	for spec: Dictionary in RetroCqb.props(battle.grid):
+		var tex: Texture2D = RetroArt.texture(str(spec["id"]))
+		if tex == null:
+			continue
+		var spr: Sprite2D = Sprite2D.new()
+		spr.name = "RetroProp"
+		spr.centered = false
+		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		spr.texture = tex
+		spr.offset = -Vector2(tex.get_width() * 0.5, tex.get_height())
+		spr.position = spec["at"]
+		spr.set_meta("cell", spec["cell"])
+		_sorted.add_child(spr)
+		_retro_props.append(spr)
+	_deck.visible = _retro_floor.texture == null
+
+
+func _rebake_retro() -> void:
+	if battle == null or _retro_floor == null:
+		return
+	_retro_img = RetroCqb.bake(battle.grid, _door_open)
+	if _retro_floor.texture == null:
+		_retro_floor.texture = ImageTexture.create_from_image(_retro_img)
+	else:
+		(_retro_floor.texture as ImageTexture).update(_retro_img)
+
+
+func _sync_retro_props() -> void:
+	for spr: Sprite2D in _retro_props:
+		var c: Vector2i = spr.get_meta("cell")
+		spr.visible = bool(seen.get(c, false))
 
 
 func unit_sprite(id: String) -> QmCrewSprite:
@@ -193,6 +245,7 @@ func sync(p_seen: Dictionary, p_visible: Dictionary, p_cursor: Vector2i, p_path:
 	_sync_doors()
 	_sync_units()
 	_sync_stack_props()
+	_sync_retro_props()
 	_refresh_light()
 	_ground.queue_redraw()
 	_top.queue_redraw()
@@ -214,6 +267,7 @@ func _sync_doors() -> void:
 	if dirty:
 		(_deck.texture as ImageTexture).update(_deck_img)
 		_lamp_patch.clear()  # a door opening or closing moves the shadows
+		_rebake_retro()
 
 
 func door_shown_open(c: Vector2i) -> bool:
@@ -319,6 +373,7 @@ func _sync_stack_props() -> void:
 func _spawn(u: CqbUnit, slot: int) -> QmCrewSprite:
 	var spr: QmCrewSprite = QmCrewSprite.new()
 	spr.look = QmCrewPainter.look_for_unit(u, slot)
+	spr.retro_role = RetroCqb.role_for(u, slot)
 	# Crew face into the ship (+x); boarders face the airlock (-x).
 	spr.dir8 = 4 if u.side == CqbUnit.Side.ENEMY else 0
 	spr.name = "unit_" + u.id
@@ -420,6 +475,7 @@ func play_action(unit_id: String, action: Dictionary, res: Dictionary, prev_path
 			if t != null:
 				if t.cell != u.cell:
 					spr.dir8 = QmCrewPainter.dir_of(Vector2(t.cell - u.cell))
+				spr.retro_fire = 0.36
 				_effects.append(shot_fx(u.cell, t.cell, bool(res.get("hit", false)), battle.turn * 31 + u.ammo))
 				kick_turret(unit_id)
 				_play_shot_sounds(bool(res.get("hit", false)))
@@ -957,6 +1013,7 @@ func _draw_top(ci: CanvasItem) -> void:
 	for e: Dictionary in _effects:
 		if str(e["kind"]) == "tracer":
 			CqbIsoBoard.draw_shot_fx(ci, e)
+			RetroCqb.draw_shot(ci, e)
 		elif str(e["kind"]) == "puff":
 			_draw_puff(ci, e)
 

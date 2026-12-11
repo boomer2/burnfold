@@ -203,15 +203,10 @@ func _draw() -> void:
 	_ensure_world()
 	if _build_key() != _built_key:
 		_rebuild()
-	var sh: Vector2i = shot_fx.feel.offset()
-	draw_set_transform(Vector2(sh))
-	_draw_ship_hud(combat.player, area_for(false), false, player_cursor)
-	if combat.enemy != null:
-		_draw_ship_hud(combat.enemy, area_for(true), true, aim_cursor)
-		_draw_attack_arrow()
-		shot_fx.draw(self, fx_pos)
+	# Hard-SF hulls, kinetic mounts and FX. The iso room overlay stays off this plate
+	# so it does not draw shield-like rings or laser blooms over the sprites.
 	draw_set_transform(Vector2.ZERO)
-	_draw_heading_chips()
+	RetroShips.draw(self, combat, shot_fx, Vector2(shot_fx.feel.offset()))
 
 
 ## Sprite-stacking pilot: a small chip in the free top corner of each board with the hull turned
@@ -418,8 +413,12 @@ func _ensure_world() -> void:
 	host.offset_bottom = 0.0
 	host.stretch = true
 	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# A-10: the painted ship is opaque, so pips / reticles (this Control's _draw) go on top.
-	host.show_behind_parent = true
+	# The retro hull plate is the combat view. The iso world stays in the tree for the
+	# layout tests; it is not drawn over the space backdrop.
+	# show_behind_parent ignores visible/modulate in this engine, so the iso plate
+	# would draw through the retro hulls. Keep the world in the tree and don't show it.
+	host.show_behind_parent = false
+	host.visible = false
 	host.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(host)
 	_viewport = SubViewport.new()
