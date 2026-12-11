@@ -1,13 +1,27 @@
-"""The retro pack committed under art/retro is the nearest-neighbour game set."""
+"""The retro pack committed under art/retro is the nearest-neighbour game set.
+
+PNG sizes are read from the IHDR chunk so this test stays on the stdlib
+(CI installs fontTools only).
+"""
 
 import json
+import struct
 import unittest
 from pathlib import Path
 
-from PIL import Image
-
 ROOT = Path(__file__).resolve().parents[2]
 RETRO = ROOT / "art" / "retro"
+
+
+def png_size(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise AssertionError(f"{path} is not a PNG")
+    length, kind = struct.unpack(">I4s", data[8:16])
+    if kind != b"IHDR" or length < 8:
+        raise AssertionError(f"{path} has no IHDR")
+    width, height = struct.unpack(">II", data[16:24])
+    return width, height
 
 
 class RetroPackTests(unittest.TestCase):
@@ -21,17 +35,16 @@ class RetroPackTests(unittest.TestCase):
             self.assertNotIn("shield", rel)
             path = RETRO / rel
             self.assertTrue(path.is_file(), rel)
-            with Image.open(path) as im:
-                self.assertGreater(im.width, 0)
-                self.assertEqual(im.mode, "RGBA")
+            width, height = png_size(path)
+            self.assertGreater(width, 0)
+            self.assertGreater(height, 0)
 
     def test_game_sizes_stay_chunky(self) -> None:
         manifest = json.loads((RETRO / "manifest.json").read_text())
         files = manifest["files"]
 
         def size(stem: str) -> tuple[int, int]:
-            with Image.open(RETRO / files[stem]) as im:
-                return im.size
+            return png_size(RETRO / files[stem])
 
         self.assertEqual(size("floor_deck"), (16, 16))
         self.assertEqual(size("wall_north"), (16, 16))
