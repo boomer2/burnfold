@@ -816,9 +816,11 @@ func _draw_target_iso() -> void:
 		var cr: Rect2 = Rect2(sx + 4.0 + cw * float(i2), r.position.y + 5.0, cw - 2.0, 38.0)
 		var alive: bool = bool(em.get("alive", true))
 		# SH-LAYOUT2: the same bare-headed bust as the player's, in the enemy suit colour.
-		var img: Image = CrewPortraitPainter.portrait(CrewPortraitPainter.look_for(em, i2), true, i2, not alive, i2)
+		var img: Image = RetroArt.bust(RetroArt.ship_role(em, i2, true), not alive, 24)
+		if img == null:
+			img = CrewPortraitPainter.portrait(CrewPortraitPainter.look_for(em, i2), true, i2, not alive, i2)
 		draw_texture(_texture(img), cr.position)
-		draw_rect(Rect2(cr.position, Vector2(24, 24)), IsoHudStyle.INK, false)
+		draw_rect(Rect2(cr.position, Vector2(24, 24)), RetroArt.OCHRE, false)
 		var tx: float = cr.position.x + 27.0
 		var hpm: int = maxi(1, int(em.get("hp_max", em.get("hp", 1))))
 		IsoHudStyle.draw_bar(self, Rect2(tx, cr.position.y + 8.0, cr.size.x - 28.0, 5.0), float(int(em.get("hp", 0))) / float(hpm), _hp_color(int(em.get("hp", 0)), hpm), mini(hpm, 10))
@@ -920,7 +922,9 @@ func _draw_roster_card(cr: Rect2, m: Dictionary, i: int) -> void:
 	# Row 1: the name across the whole card (the longest, ja "Turgan", is 60px).
 	_text(Vector2(cr.position.x + 4.0, cr.position.y + 1.0), crew_name(m, i), tag_col if alive else CqbHudStyle.TEXT_DIM, cr.size.x - 8.0)
 	# Row 2: portrait with its number tag, hull text and bar beside it.
-	var img: Image = CrewPortraitPainter.portrait(CrewPortraitPainter.look_for(m, i), false, i + 1, not alive, i)
+	var img: Image = RetroArt.bust(RetroArt.ship_role(m, i, false), not alive, 24)
+	if img == null:
+		img = CrewPortraitPainter.portrait(CrewPortraitPainter.look_for(m, i), false, i + 1, not alive, i)
 	var pp: Vector2 = cr.position + Vector2(5, 14)
 	draw_rect(Rect2(pp - Vector2(1, 1), Vector2(26, 26)), tag_col if alive else IsoHudStyle.BEVEL_LO)
 	draw_texture(_texture(img), pp)

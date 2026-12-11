@@ -447,8 +447,9 @@ func _draw_card(b: CqbBattle) -> void:
 	var o: Vector2 = CARD.position
 	IsoHudStyle.draw_tag(self, o + Vector2(6, 4), idx + 1, IsoHudStyle.tag_color(idx), u.dead)
 	# Portrait in an ink frame.
-	draw_rect(Rect2(o + Vector2(5, 19), Vector2(26, 26)), IsoHudStyle.INK)
-	blit_portrait(AsfPortrait.for_unit(u, maxi(0, idx)), Rect2(o + Vector2(6, 20), Vector2(24, 24)))
+	draw_rect(Rect2(o + Vector2(5, 19), Vector2(26, 26)), RetroArt.WELL)
+	var bust: Image = RetroCqb.bust_for(u, maxi(0, idx), 24)
+	blit_portrait(bust if bust != null else AsfPortrait.for_unit(u, maxi(0, idx)), Rect2(o + Vector2(6, 20), Vector2(24, 24)))
 	draw_rect(Rect2(o + Vector2(5, 19), Vector2(26, 26)), IsoHudStyle.BEVEL_HI, false)
 	var w: Dictionary = b.weapon_def(u)
 	_text(o + Vector2(38, 18), tr(str(w.get("name_key", ""))), CqbHudStyle.TEXT_DIM)
@@ -536,7 +537,8 @@ func _draw_roster(b: CqbBattle) -> void:
 		elif hot:
 			draw_rect(r, IsoHudStyle.BEVEL_HI, false)
 		draw_rect(Rect2(r.position + Vector2(3, 3), Vector2(26, 26)), IsoHudStyle.INK)
-		blit_portrait(AsfPortrait.for_unit(u, i), Rect2(r.position + Vector2(4, 4), Vector2(24, 24)))
+		var bust: Image = RetroCqb.bust_for(u, i, 24)
+		blit_portrait(bust if bust != null else AsfPortrait.for_unit(u, i), Rect2(r.position + Vector2(4, 4), Vector2(24, 24)))
 		IsoHudStyle.draw_tag(self, r.position + Vector2(2, 2), i + 1, IsoHudStyle.tag_color(i), u.dead)
 		var nm: String = screen.unit_name(u)
 		_text(r.position + Vector2(32, 2), nm, IsoHudStyle.tag_color(i) if not u.dead else CqbHudStyle.TEXT_DIM, r.size.x - 34.0)
@@ -571,8 +573,9 @@ func _draw_tooltip(b: CqbBattle) -> void:
 	var t: CqbUnit = screen._enemy_at(screen.cursor)
 	var o: Vector2 = tr_.position
 	if t != null:
-		draw_rect(Rect2(o + Vector2(5, 19), Vector2(26, 26)), IsoHudStyle.INK)
-		blit_portrait(AsfPortrait.for_unit(t, 0, portrait_salt()), Rect2(o + Vector2(6, 20), Vector2(24, 24)))
+		draw_rect(Rect2(o + Vector2(5, 19), Vector2(26, 26)), RetroArt.WELL)
+		var foe: Image = RetroCqb.bust_for(t, 0, 24)
+		blit_portrait(foe if foe != null else AsfPortrait.for_unit(t, 0, portrait_salt()), Rect2(o + Vector2(6, 20), Vector2(24, 24)))
 		_text(o + Vector2(36, 17), screen.unit_name(t), CqbHudStyle.TEXT_DIM, tr_.size.x - 40.0)
 	_text(o + Vector2(36, 31), Localization.format(tr("CQB_HIT_PCT"), {"pct": pct}), col)
 	_text(o + Vector2(36, 31), Localization.format(tr("CQB_HUD_AP_COST"), {"ap": int(shot.get("ap_cost", 0))}), CqbHudStyle.TEXT_DIM, tr_.size.x - 42.0, HORIZONTAL_ALIGNMENT_RIGHT)

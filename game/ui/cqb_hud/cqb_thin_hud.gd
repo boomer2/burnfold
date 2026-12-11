@@ -526,8 +526,10 @@ func _draw_unit(b: CqbBattle) -> void:
 	var o: Vector2 = UNIT_R.position
 	var idx: int = maxi(0, crew().find(u))
 	var box: Rect2 = portrait_rect()
-	draw_rect(box, CqbHudStyle.INK)
-	blit_portrait(AsfPortrait.for_unit(u, idx), box)
+	draw_rect(box, RetroArt.WELL)
+	draw_rect(box, RetroArt.OCHRE, false)
+	var bust: Image = RetroCqb.bust_for(u, idx, int(box.size.x))
+	blit_portrait(bust if bust != null else AsfPortrait.for_unit(u, idx), box)
 	draw_rect(box, GREEN_DIM, false)
 	IsoHudStyle.draw_tag(self, o + Vector2(2, 2), idx + 1, IsoHudStyle.tag_color(idx), u.dead)
 	# HP: label, segmented thin bar, numbers.
@@ -745,8 +747,10 @@ func _draw_thin_tooltip() -> void:
 	if t != null:
 		# Target bust (32x32, 1:1); the wanted target gets a gold frame.
 		var box: Rect2 = Rect2(o + Vector2(3, 3), Vector2(AsfPortrait.SIZE, AsfPortrait.SIZE))
-		draw_rect(box, CqbHudStyle.INK)
-		blit_portrait(AsfPortrait.for_unit(t, 0, portrait_salt()), box)
+		draw_rect(box, RetroArt.WELL)
+		draw_rect(box, RetroArt.OCHRE, false)
+		var foe: Image = RetroCqb.bust_for(t, 0, int(box.size.x))
+		blit_portrait(foe if foe != null else AsfPortrait.for_unit(t, 0, portrait_salt()), box)
 		draw_rect(box, CqbHudStyle.HAZARD if t.target else GREEN_DIM, false)
 		tx = 39.0
 		_text(o + Vector2(tx, 2), screen.unit_name(t), T_DIM, tr_.size.x - tx - 5.0)

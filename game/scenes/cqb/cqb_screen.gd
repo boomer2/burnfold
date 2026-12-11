@@ -152,6 +152,8 @@ func _ready() -> void:
 	refresh()
 	if _has_arg("--cqb-stack-props"):
 		_preview_stack_props()
+	if _has_arg("--retro-showcase"):
+		_retro_showcase()
 	var shot: String = _arg("--screenshot=")
 	if DevScript.attach(self):  # SR-10 dev tools: --dump-state / --script=; no auto-transition
 		auto_transition = false
@@ -745,6 +747,42 @@ func _run_demo() -> void:
 		var p2: Dictionary = battle.preview_move("cap", step)
 		if p2.get("ok", false):
 			_apply(CqbAction.move("cap", step))
+
+
+## Screenshot dressing: the whole deck, open airlocks, and a frozen shot so the retro
+## tiles, both facings and the muzzle flash are in frame. Visual only.
+func _retro_showcase() -> void:
+	if battle == null or _map == null:
+		return
+	var g: CqbGrid = battle.grid
+	for c: Vector2i in g.door_cells():
+		g.set_door_open(c, true)
+	var all: Dictionary = {}
+	for y: int in g.height:
+		for x: int in g.width:
+			all[Vector2i(x, y)] = true
+	seen_cells = all
+	refresh()
+	_map.seen = all
+	_map.visible_now = all
+	var board: CqbTopBoard = _map.board() as CqbTopBoard
+	if board != null:
+		board.sync(all, all, cursor, [] as Array[Vector2i], selected_id)
+		board.preview_shot_fx(Vector2i(6, 6), Vector2i(12, 2), true, 0.35)
+		var gun: QmCrewSprite = board.unit_sprite("gun")
+		if gun != null:
+			gun.dir8 = 0
+			gun.retro_fire = 8.0
+			gun.refresh()
+		for foe_id: String in ["syndicate_thug_0", "turgan_bruiser_0"]:
+			var foe: QmCrewSprite = board.unit_sprite(foe_id)
+			if foe != null:
+				foe.dir8 = 4
+				foe.refresh()
+		var bru: QmCrewSprite = board.unit_sprite("turgan_bruiser_0")
+		if bru != null:
+			bru.retro_fire = 8.0
+			bru.refresh()
 
 
 ## ISO-5 cutaway preview: crew against the closed door and the front sill (positions only).
